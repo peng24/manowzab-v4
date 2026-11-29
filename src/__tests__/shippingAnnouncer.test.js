@@ -4,6 +4,7 @@ import {
   getLiveSalesSummary,
   formatLiveSalesSummarySpeech,
   announceShippingCustomers,
+  resetShippingAnnouncementGuard,
 } from "../utils/deliverySync";
 
 // Mock Firebase Realtime Database methods
@@ -50,6 +51,7 @@ vi.mock("../stores/nickname", () => ({
 describe("Shipping Announcer (Live Finished Shipping Voice Announcements)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetShippingAnnouncementGuard();
     mockSystemStore.isSoundOn = true;
     mockSystemStore.shippingCycle = "2026-08-19";
   });
@@ -396,6 +398,70 @@ describe("Shipping Announcer (Live Finished Shipping Voice Announcements)", () =
         "สรุปยอดขายไลฟ์นี้ ขายได้ทั้งหมด สี่สิบสอง ชิ้น รวมเป็นเงิน สามพันสี่ร้อยหกสิบ บาทค่ะ ขอบคุณลูกค้าทุกท่านค่ะ",
         { delayAfter: 500 }
       );
+    });
+
+    it("announces only ONCE per finished videoId even if re-triggered > 15s later or concurrently", async () => {
+      const { get } = await import("firebase/database");
+      let resolveDel;
+      get.mockImplementation((path) => {
+        if (path === "delivery_customers") {
+          return new Promise((resolve) => {
+            resolveDel = () => resolve({
+              val: () => ({
+                "cust-1": { name: "ปิ๊กกี้", deliveryDate: "2026-08-19", status: "pending" },
+              }),
+            });
+          });
+        }
+        if (path === "stock/vid-dedup-once") {
+          return Promise.resolve({ val: () => ({ 1: { owner: "ปิ๊กกี้", price: 100 } }) });
+        }
+        return Promise.resolve({ val: () => null });
+      });
+
+      // Fire two concurrent non-forced calls (simulating race/dual trigger)
+      const p1 = announceShippingCustomers("vid-dedup-once");
+      const p2 = announceShippingCustomers("vid-dedup-once");
+      resolveDel();
+      await Promise.all([p1, p2]);
+
+      expect(mockQueueAudio).toHaveBeenCalledTimes(4);
+
+      // Re-trigger later for the same videoId without force -> must be skipped
+      mockQueueAudio.mockClear();
+      await announceShippingCustomers("vid-dedup-once");
+      expect(mockQueueAudio).not.toHaveBeenCalled();
+
+      // Different videoId -> allowed to announce
+      get.mockImplementation((path) => {
+        if (path === "delivery_customers") return Promise.resolve({ val: () => ({}) });
+        if (path === "stock/vid-next-live") return Promise.resolve({ val: () => ({ 1: { owner: "พี่นก", price: 80 } }) });
+        return Promise.resolve({ val: () => null });
+      });
+      await announceShippingCustomers("vid-next-live");
+      expect(mockQueueAudio).toHaveBeenCalledTimes(2);
+
+      // Manual replay with force: true -> always allowed for same videoId
+      mockQueueAudio.mockClear();
+      await announceShippingCustomers("vid-next-live", { force: true });
+      expect(mockQueueAudio).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not consume the announcement slot when sound is muted", async () => {
+      const { get } = await import("firebase/database");
+      get.mockImplementation((path) => {
+        if (path === "delivery_customers") return Promise.resolve({ val: () => ({}) });
+        if (path === "stock/vid-muted-first") return Promise.resolve({ val: () => ({ 1: { owner: "พี่นก", price: 60 } }) });
+        return Promise.resolve({ val: () => null });
+      });
+
+      mockSystemStore.isSoundOn = false;
+      await announceShippingCustomers("vid-muted-first");
+      expect(mockQueueAudio).not.toHaveBeenCalled();
+
+      mockSystemStore.isSoundOn = true;
+      await announceShippingCustomers("vid-muted-first");
+      expect(mockQueueAudio).toHaveBeenCalledTimes(2);
     });
   });
 

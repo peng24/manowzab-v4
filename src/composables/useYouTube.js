@@ -8,7 +8,6 @@ import { useAudio } from "./useAudio";
 import { useChatProcessor } from "./useChatProcessor";
 import { CONSTANTS } from "../config/constants";
 import { logger } from "../utils/logger";
-import { announceShippingCustomers } from "../utils/deliverySync";
 import Swal from "sweetalert2";
 
 const rawKeys = import.meta.env.VITE_YOUTUBE_API_KEYS || "";
@@ -51,7 +50,6 @@ export function useYouTube() {
   const activeChatId = ref("");
   const viewerIntervalId = ref(null);
   const subscriberIntervalId = ref(null);
-  let announceShippingTimer = null;
   let autoDisconnectTimer = null;
 
 
@@ -218,10 +216,6 @@ export function useYouTube() {
           clearInterval(subscriberIntervalId.value);
           subscriberIntervalId.value = null;
         }
-        if (announceShippingTimer) {
-          clearTimeout(announceShippingTimer);
-          announceShippingTimer = null;
-        }
         if (autoDisconnectTimer) {
           clearTimeout(autoDisconnectTimer);
           autoDisconnectTimer = null;
@@ -342,13 +336,8 @@ export function useYouTube() {
             clearInterval(viewerIntervalId.value);
             viewerIntervalId.value = null;
 
-            // 🔊 Read out names of customers who requested delivery with 5s delay after stream ends
-            if (announceShippingTimer) clearTimeout(announceShippingTimer);
-            announceShippingTimer = setTimeout(() => {
-              announceShippingTimer = null;
-              announceShippingCustomers(videoId);
-            }, CONSTANTS.YOUTUBE.ANNOUNCE_SHIPPING_DELAY_MS);
-
+            // Note: Live-finish shipping & sales voice announcement is triggered once
+            // via the Firebase `system/isLiveFinished` watcher in Header.vue (avoiding dual-trigger).
             const delaySec = CONSTANTS.YOUTUBE.DISCONNECT_DELAY_MS / 1000;
             logger.youtube(`Disconnecting in ${delaySec} seconds...`);
             if (autoDisconnectTimer) clearTimeout(autoDisconnectTimer);
@@ -386,11 +375,6 @@ export function useYouTube() {
     if (subscriberIntervalId.value) {
       clearInterval(subscriberIntervalId.value);
       subscriberIntervalId.value = null;
-    }
-
-    if (announceShippingTimer) {
-      clearTimeout(announceShippingTimer);
-      announceShippingTimer = null;
     }
 
     if (autoDisconnectTimer) {

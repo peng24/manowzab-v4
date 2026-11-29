@@ -226,9 +226,48 @@ export async function syncDeliveryCustomerForOwner(
   }
 }
 
-// 🚀 Track last live finish announcement to prevent double announcements
-let _lastAnnouncedVideoId = null;
+// 🚀 Track announced finished live sessions to guarantee once-per-video auto-announcement
+const ANNOUNCED_FINISH_STORAGE_KEY = "manowzab_announced_live_finish_vid";
+const _announcedVideoIds = new Set();
+let _isAnnouncingShipping = false;
 let _lastAnnounceTimestamp = 0;
+
+function readLastAnnouncedVideoId() {
+  try {
+    return typeof localStorage !== "undefined"
+      ? (localStorage.getItem(ANNOUNCED_FINISH_STORAGE_KEY) || "")
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+function writeLastAnnouncedVideoId(videoId) {
+  if (!videoId) return;
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(ANNOUNCED_FINISH_STORAGE_KEY, videoId);
+    }
+  } catch {
+    /* Storage may be unavailable */
+  }
+}
+
+/**
+ * Resets in-memory and persisted live-finish announcement deduplication state (for tests).
+ */
+export function resetShippingAnnouncementGuard() {
+  _announcedVideoIds.clear();
+  _isAnnouncingShipping = false;
+  _lastAnnounceTimestamp = 0;
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(ANNOUNCED_FINISH_STORAGE_KEY);
+    }
+  } catch {
+    /* Storage may be unavailable */
+  }
+}
 
 function getCountdownDays(deliveryDate) {
   const diff = getLocalDiffDays(deliveryDate);
@@ -396,43 +435,99 @@ export async function announceShippingCustomers(videoId = null, options = {}) {
   const now = Date.now();
 
   const systemStore = useSystemStore();
+  if (!systemStore.isSoundOn) return;
 
-  const activeVid = videoId || systemStore.currentVideoId;
+  const activeVid = typeof (videoId || systemStore.currentVideoId) === "string"
+    ? (videoId || systemStore.currentVideoId).trim()
+    : "";
 
-  // Deduplication guard: don't repeat within 15s for the same video unless force=true
-  if (
-    !force &&
-    activeVid &&
-    _lastAnnouncedVideoId === activeVid &&
-    now - _lastAnnounceTimestamp < 15000
-  ) {
-    logger.tts("Skipping duplicate live finish shipping announcement for:", activeVid);
+  // Guard against concurrent overlapping runs (including rapid double-clicks or dual triggers)
+  if (_isAnnouncingShipping) {
+    logger.tts("Skipping concurrent live finish shipping announcement for:", activeVid || "(no-id)");
     return;
   }
 
-  _lastAnnouncedVideoId = activeVid;
+  // Once-per-video deduplication guard (persisted across reloads/tabs) unless force=true
+  if (!force) {
+    if (activeVid) {
+      if (_announcedVideoIds.has(activeVid) || readLastAnnouncedVideoId() === activeVid) {
+        logger.tts("Skipping duplicate live finish shipping announcement for:", activeVid);
+        return;
+      }
+    } else if (now - _lastAnnounceTimestamp < 60000) {
+      logger.tts("Skipping duplicate live finish shipping announcement (no videoId)");
+      return;
+    }
+  }
+
+  // Claim synchronously before awaiting Firebase reads to close async race windows
+  _isAnnouncingShipping = true;
   _lastAnnounceTimestamp = now;
+  if (activeVid) {
+    _announcedVideoIds.add(activeVid);
+    writeLastAnnouncedVideoId(activeVid);
+  }
 
-  if (!systemStore.isSoundOn) return;
+  try {
+    const { queueAudio } = useAudio();
+    const nicknameStore = useNicknameStore();
 
-  const { queueAudio } = useAudio();
-  const nicknameStore = useNicknameStore();
+    const cycleSetting = cycle || systemStore.shippingCycle || "today";
+    const cycleLabel = formatShippingCycleLabel(cycleSetting);
 
-  const cycleSetting = cycle || systemStore.shippingCycle || "today";
-  const cycleLabel = formatShippingCycleLabel(cycleSetting);
+    const [customers, salesSummary] = await Promise.all([
+      getShippingRequestedCustomers(cycleSetting),
+      getLiveSalesSummary(activeVid),
+    ]);
+    const salesSummarySpeech = formatLiveSalesSummarySpeech(salesSummary);
 
-  const [customers, salesSummary] = await Promise.all([
-    getShippingRequestedCustomers(cycleSetting),
-    getLiveSalesSummary(activeVid),
-  ]);
-  const salesSummarySpeech = formatLiveSalesSummarySpeech(salesSummary);
+    if (!customers || customers.length === 0) {
+      if (salesSummarySpeech) {
+        queueAudio(
+          null,
+          "",
+          `ไลฟ์จบแล้วค่ะ ยังไม่มีรายชื่อลูกค้าที่แจ้งจัดส่งรอบ${cycleLabel}ค่ะ`,
+          { delayAfter: 800 },
+        );
+        queueAudio(
+          null,
+          "",
+          `${salesSummarySpeech} ขอบคุณลูกค้าทุกท่านค่ะ`,
+          { delayAfter: 500 },
+        );
+        return;
+      }
 
-  if (!customers || customers.length === 0) {
+      queueAudio(
+        null,
+        "",
+        `ไลฟ์จบแล้วค่ะ ยังไม่มีรายชื่อลูกค้าที่แจ้งจัดส่งรอบ${cycleLabel}ค่ะ ขอบคุณค่ะ`,
+        { delayAfter: 500 },
+      );
+      return;
+    }
+
+    // 1. Initial Opening Announcement
+    queueAudio(
+      "success",
+      "",
+      `ไลฟ์จบแล้วค่ะ ขอแจ้งรายชื่อลูกค้าที่ให้จัดส่งรอบ${cycleLabel} มีทั้งหมด ${customers.length} ท่าน มีดังนี้ค่ะ`,
+      { delayAfter: 800 },
+    );
+
+    // 2. Read each customer name with clear 800ms spacing
+    customers.forEach((cust, index) => {
+      const phoneticName = nicknameStore.getPhoneticName(cust.uid, cust.name);
+      const msg = `คนที่ ${index + 1} ${phoneticName}`;
+      queueAudio(null, "", msg, { delayAfter: 800 });
+    });
+
+    // 3. Closing shipping count + post-live sales revenue summary
     if (salesSummarySpeech) {
       queueAudio(
         null,
         "",
-        `ไลฟ์จบแล้วค่ะ ยังไม่มีรายชื่อลูกค้าที่แจ้งจัดส่งรอบ${cycleLabel}ค่ะ`,
+        `รวมทั้งหมด ${customers.length} ท่านค่ะ`,
         { delayAfter: 800 },
       );
       queueAudio(
@@ -441,54 +536,16 @@ export async function announceShippingCustomers(videoId = null, options = {}) {
         `${salesSummarySpeech} ขอบคุณลูกค้าทุกท่านค่ะ`,
         { delayAfter: 500 },
       );
-      return;
+    } else {
+      queueAudio(
+        null,
+        "",
+        `รวมทั้งหมด ${customers.length} ท่าน ขอบคุณลูกค้าทุกท่านค่ะ`,
+        { delayAfter: 500 },
+      );
     }
-
-    queueAudio(
-      null,
-      "",
-      `ไลฟ์จบแล้วค่ะ ยังไม่มีรายชื่อลูกค้าที่แจ้งจัดส่งรอบ${cycleLabel}ค่ะ ขอบคุณค่ะ`,
-      { delayAfter: 500 },
-    );
-    return;
-  }
-
-  // 1. Initial Opening Announcement
-  queueAudio(
-    "success",
-    "",
-    `ไลฟ์จบแล้วค่ะ ขอแจ้งรายชื่อลูกค้าที่ให้จัดส่งรอบ${cycleLabel} มีทั้งหมด ${customers.length} ท่าน มีดังนี้ค่ะ`,
-    { delayAfter: 800 },
-  );
-
-  // 2. Read each customer name with clear 800ms spacing
-  customers.forEach((cust, index) => {
-    const phoneticName = nicknameStore.getPhoneticName(cust.uid, cust.name);
-    const msg = `คนที่ ${index + 1} ${phoneticName}`;
-    queueAudio(null, "", msg, { delayAfter: 800 });
-  });
-
-  // 3. Closing shipping count + post-live sales revenue summary
-  if (salesSummarySpeech) {
-    queueAudio(
-      null,
-      "",
-      `รวมทั้งหมด ${customers.length} ท่านค่ะ`,
-      { delayAfter: 800 },
-    );
-    queueAudio(
-      null,
-      "",
-      `${salesSummarySpeech} ขอบคุณลูกค้าทุกท่านค่ะ`,
-      { delayAfter: 500 },
-    );
-  } else {
-    queueAudio(
-      null,
-      "",
-      `รวมทั้งหมด ${customers.length} ท่าน ขอบคุณลูกค้าทุกท่านค่ะ`,
-      { delayAfter: 500 },
-    );
+  } finally {
+    _isAnnouncingShipping = false;
   }
 }
 

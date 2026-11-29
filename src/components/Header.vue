@@ -467,18 +467,29 @@ watch(
   },
 );
 
-// ✅ Watcher: เมื่อจบไลฟ์ อ่านรายชื่อลูกค้าที่ให้จัดส่ง (รอ 5s) โดยไม่เด้งหน้าต่างสรุปอัตโนมัติ (สามารถกดดูเองได้จากปุ่มบน Header)
+// ✅ Watcher: เมื่อจบไลฟ์ อ่านรายชื่อลูกค้าที่ให้จัดส่ง + สรุปยอดขาย (รอ 5s) จุดเดียวทั้ง Host และเครื่องอื่น
 let announceTimer = null;
 
 watch(
   () => systemStore.isLiveFinished,
   (isFinished, oldVal) => {
+    if (!isFinished) {
+      if (announceTimer) {
+        clearTimeout(announceTimer);
+        announceTimer = null;
+      }
+      return;
+    }
     if (isFinished && !oldVal) {
-      logger.log("🎉 Stream finished detected!");
+      const finishedVideoId = systemStore.currentVideoId;
+      if (!finishedVideoId || finishedVideoId === "demo") return;
+      logger.log("🎉 Stream finished detected for:", finishedVideoId);
       if (announceTimer) clearTimeout(announceTimer);
       announceTimer = setTimeout(() => {
-        announceShippingCustomers(systemStore.currentVideoId);
         announceTimer = null;
+        if (systemStore.isLiveFinished && systemStore.currentVideoId === finishedVideoId) {
+          announceShippingCustomers(finishedVideoId);
+        }
       }, CONSTANTS.YOUTUBE.ANNOUNCE_SHIPPING_DELAY_MS);
     }
   },

@@ -255,4 +255,22 @@ describe('actual chat processor log safety', () => {
     }
     expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
   });
+
+  it('auto-schedules Nov 29 shipping typo สง่เเลยคะ, books 39ด้วยนะ, and blocks ใด้จ้า/สง่เเลยคะ from nicknames', async () => {
+    state.nick.hasNickname.mockReturnValue(false);
+    const shipChat = await process('สง่เเลยคะ');
+    expect(shipChat.type).toBe('shipping');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(true);
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+
+    state.stock.processOrder.mockClear();
+    const buyChat = await process('39ด้วยนะ');
+    expect(state.stock.processOrder).toHaveBeenCalledTimes(1);
+    expect(state.stock.processOrder.mock.calls[0][0]).toBe(39);
+    expect(buyChat.type).toBe('buy');
+
+    state.update.mockClear();
+    await process('ใด้จ้า');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+  });
 });

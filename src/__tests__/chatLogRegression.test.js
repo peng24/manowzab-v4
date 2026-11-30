@@ -346,4 +346,29 @@ describe('reviewed chat log regressions — 2026-10-31', () => {
     expect(parseIntentDetails('นาวใส่41')).toMatchObject({ type: 'TRY_ITEM', itemId: 41 });
     expect(parseIntentDetails('4 13 17 วาศินา')).toMatchObject({ type: 'MULTI_BUY', itemIds: [4, 13, 17], customerName: 'วาศินา' });
   });
+
+  // Audited Nov 29 live chat CSV (_rRO4IY6D5Q, 45 rows)
+  it('handles Nov 29 shipping typo สง่เเลยคะ, polite booking 39ด้วยนะ, question typos อะไหร/ไฃร้, and blocks ใด้จ้า/สง่เเลยคะ self-names', () => {
+    expect(parseIntentDetails('สง่เเลยคะ')).toEqual({
+      type: 'SHIPPING',
+      customerName: null,
+      method: 'shipping-keyword',
+    });
+    expect(extractCustomerSelfName('สง่เเลยคะ')).toBeNull();
+    expect(extractCustomerSelfName('ใด้จ้า')).toBeNull();
+    expect(parseIntentDetails('ใด้จ้า').type).toBe('UNKNOWN');
+    expect(parseIntentDetails('39ด้วยนะ')).toEqual({
+      type: 'SINGLE_BUY',
+      itemId: 39,
+      method: 'polite-number',
+    });
+    expect(parseIntentDetails('สีม่วงเบอร์อะไหรค่ะเอาค่ะ').type).toBe('QUESTION');
+    expect(parseIntentDetails('ตัวข้างหลังเมื่อกี้ไฃร้อะไร').type).toBe('QUESTION');
+    expect(parseIntentDetails('50นาวพุงได้ไหมคะ').type).toBe('QUESTION');
+    expect(parseIntentDetails(',9')).toEqual({
+      type: 'SINGLE_BUY',
+      itemId: 9,
+      method: 'fuzzy-number',
+    });
+  });
 });

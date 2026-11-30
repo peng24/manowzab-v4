@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { extractMessageRuns } from "../services/YouTubeLiveChat";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import {
+  YouTubeLiveChat,
+  extractMessageRuns,
+  isLiveChatEndedError,
+} from "../services/YouTubeLiveChat";
 
 describe("YouTubeLiveChat - extractMessageRuns", () => {
   it("extracts plain string from textMessageDetails", () => {
@@ -92,5 +96,96 @@ describe("YouTubeLiveChat - extractMessageRuns", () => {
     };
     const runs = extractMessageRuns(item);
     expect(runs).toEqual([{ text: "ทักทาย" }]);
+  });
+});
+
+describe("YouTubeLiveChat - Fast Stream End Detection (offlineAt / liveChatEnded)", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("identifies liveChatEnded and liveChatNotFound API errors without confusing quotaExceeded", () => {
+    expect(isLiveChatEndedError({
+      code: 403,
+      message: "The live chat is no longer live.",
+      errors: [{ reason: "liveChatEnded" }],
+    })).toBe(true);
+
+    expect(isLiveChatEndedError({
+      code: 404,
+      message: "Chat not found",
+      errors: [{ reason: "liveChatNotFound" }],
+    })).toBe(true);
+
+    expect(isLiveChatEndedError({
+      code: 403,
+      message: "The request cannot be completed because you have exceeded your quota.",
+      errors: [{ reason: "quotaExceeded" }],
+    })).toBe(false);
+  });
+
+  it("notifies onChatEnded and stops polling immediately on 403 liveChatEnded without rotating API keys", async () => {
+    const chat = new YouTubeLiveChat(["key-1", "key-2"], 0);
+    const onChatEnded = vi.fn();
+    const onKeyRotate = vi.fn();
+    chat.onChatEnded = onChatEnded;
+    chat.onKeyRotate = onKeyRotate;
+    chat.liveChatId = "chat-abc";
+    chat.isPolling = true;
+    chat.pollGeneration = 1;
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      json: async () => ({
+        error: {
+          code: 403,
+          message: "The live chat is no longer live.",
+          errors: [{ reason: "liveChatEnded" }],
+        },
+      }),
+    });
+
+    await chat.loadChat(0, 1);
+
+    expect(onChatEnded).toHaveBeenCalledTimes(1);
+    expect(onChatEnded).toHaveBeenCalledWith({
+      reason: "liveChatEnded",
+      message: "The live chat is no longer live.",
+    });
+    expect(onKeyRotate).not.toHaveBeenCalled();
+    expect(chat.isPolling).toBe(false);
+    expect(chat.currentKeyIndex).toBe(0);
+  });
+
+  it("processes final items first then notifies onChatEnded once when offlineAt is returned", async () => {
+    const chat = new YouTubeLiveChat(["key-1"], 0);
+    const events = [];
+    chat.onMessage = vi.fn(() => events.push("message"));
+    chat.onChatEnded = vi.fn((info) => events.push(`ended:${info.reason}`));
+    chat.liveChatId = "chat-xyz";
+    chat.isPolling = true;
+    chat.pollGeneration = 1;
+    chat.pollingInterval = 60000;
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      json: async () => ({
+        offlineAt: "2026-11-30T01:00:00.000Z",
+        pollingIntervalMillis: 60000,
+        items: [
+          {
+            id: "msg-last",
+            snippet: { publishedAt: "2026-11-30T00:59:59.000Z", displayMessage: "ขอบคุณค่ะ" },
+          },
+        ],
+      }),
+    });
+
+    await chat.loadChat(0, 1);
+    chat.stopPolling();
+
+    expect(events).toEqual(["message", "ended:offlineAt"]);
+    expect(chat.onChatEnded).toHaveBeenCalledTimes(1);
   });
 });

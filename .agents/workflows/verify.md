@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.9.6 — Post-Live Single-Fire Announcement Dedup Fix + Sales Revenue Summary — 2026-11-29 (42 Test Files / 985 Tests + Vite Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.9.7 — Fast Stream-End Detection via Live Chat offlineAt/liveChatEnded — 2026-11-30 (42 Test Files / 988 Tests + Vite Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -17,7 +17,7 @@ description: Mandatory verification checklist after every code change
 | 1.1 | `connectVideo(videoId)` | `src/composables/useYouTube.js` | เชื่อมต่อ YouTube Video + เริ่ม polling แชท + นับผู้ชม |
 | 1.2 | `disconnect()` | `src/composables/useYouTube.js` | ตัดการเชื่อมต่อ หยุด polling ทั้งหมด |
 | 1.3 | `smartFetch(url)` | `src/composables/useYouTube.js` | Round-Robin API Key — key หมดโควตาต้องหมุนไป key ถัดไปอัตโนมัติ |
-| 1.4 | `updateViewerCount(videoId)` | `src/composables/useYouTube.js` | อัปเดตจำนวนผู้ชมสด + ตรวจจับว่าไลฟ์จบหรือยัง |
+| 1.4 | `updateViewerCount(videoId)` & Fast Stream-End Detection | `src/composables/useYouTube.js`, `src/services/YouTubeLiveChat.js` | อัปเดตจำนวนผู้ชมสด + ตรวจจับว่าไลฟ์จบหรือยัง; เมื่อ `YouTubeLiveChat` พบ `data.offlineAt` (หลังประมวลผลแชทชุดสุดท้าย) หรือ `liveChatEnded`/`liveChatNotFound` (ไม่หมุน API Key เสียโควตา) ต้องเรียก `onChatEnded` กระตุ้น `triggerFastStreamEndCheck` ทันที (สูงสุด 3 รอบห่าง 5 วินาที) แทนการรอครบ 60 วินาที |
 
 ---
 
@@ -741,3 +741,4 @@ description: Mandatory verification checklist after every code change
   2. **`src/components/LiveSummaryModal.vue`**: เพิ่มการคำนวณและแสดง `ยอดขายรวมประจำไลฟ์` (`฿... บาท` + สัดส่วนชิ้นที่ระบุราคา), แสดงยอดรวมในข้อความคัดลอก (`copySummaryText`), และอัปเดตปุ่มอ่านเสียงเป็น `อ่านรายชื่อจัดส่ง + สรุปยอด`
   3. **ผลตรวจ Automated**: `npm test` **✓ 42/42 Test Files / 983/983 Tests** (เพิ่ม 5 เคสใน `src/__tests__/shippingAnnouncer.test.js` ครอบคลุมทั้งกรณีมี/ไม่มีผู้จัดส่ง, sparse array, fallback `history/`, guard คีย์ไม่ปลอดภัย และรูปแบบคำอ่านภาษาไทย), `npm run build` **✓ ผ่าน (`2.43s`)**
   4. **แก้จุดอ่านสรุปท้ายไลฟ์ซ้ำ 2 รอบ (2026-11-29)**: ถอดทริกเกอร์ซ้ำใน `useYouTube.js` เหลือจุดเดียวใน `Header.vue` ที่ฟัง `system/isLiveFinished` (จับ `finishedVideoId` ก่อน `setTimeout` และล้าง timer เมื่อ `isLiveFinished` เป็น `false`) และเปลี่ยน dedup ใน `deliverySync.js` จาก 15 วินาทีใน RAM เป็นแบบครั้งเดียวต่อ `videoId` (`_announcedVideoIds` + `localStorage` + `_isAnnouncingShipping` lock โดยไม่นับสิทธิ์ขณะปิดเสียง) — `npm test` **✓ 42/42 Test Files / 985/985 Tests**, `npm run build` **✓ ผ่าน (`6.38s`)**
+  5. **ตรวจจับจบไลฟ์เร็วขึ้นผ่าน `offlineAt` / `liveChatEnded` (2026-11-30)**: เพิ่ม `isLiveChatEndedError()` + `onChatEnded` ใน `YouTubeLiveChat.js` (หยุดหมุน API Key เสียโควตาเมื่อเจอ `403 liveChatEnded`/`404 liveChatNotFound` และตรวจ `data.offlineAt` หลังประมวลผลแชทชุดสุดท้าย) เชื่อมเข้า `triggerFastStreamEndCheck()` ใน `useYouTube.js` (เช็ก `updateViewerCount` ทันที สูงสุด 3 รอบห่าง 5 วินาที โดยไม่เพิ่ม Quota ระหว่างไลฟ์) — `npm test` **✓ 42/42 Test Files / 988/988 Tests**, `npm run build` **✓ ผ่าน (`4.59s`)**

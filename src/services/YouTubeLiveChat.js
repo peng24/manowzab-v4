@@ -1,6 +1,25 @@
 import { logger } from "../utils/logger";
 import { parseYouTubeEmotesToRuns, hasYouTubeEmotes } from "../data/youtubeEmotes";
 
+/**
+ * Detects YouTube Data API errors indicating the live chat has permanently ended
+ * (so we stop rotating keys / backing off and can trigger stream-end verification immediately).
+ *
+ * @param {Object|null} apiError
+ * @returns {boolean}
+ */
+export function isLiveChatEndedError(apiError) {
+  if (!apiError || typeof apiError !== "object") return false;
+  const reasons = Array.isArray(apiError.errors)
+    ? apiError.errors.map((e) => String(e?.reason || "").toLowerCase())
+    : [];
+  if (reasons.includes("livechatended") || reasons.includes("livechatnotfound")) {
+    return true;
+  }
+  const msg = String(apiError.message || "");
+  return /live chat is no longer live|live chat.*ended/i.test(msg);
+}
+
 export class YouTubeLiveChat {
   constructor(apiKeys, initialKeyIndex = 0) {
     this.apiKeys = Array.isArray(apiKeys) ? apiKeys : [apiKeys];
@@ -18,6 +37,8 @@ export class YouTubeLiveChat {
     this.onStatusChange = null; // Callback for status updates ('ok' | 'err')
     this.onRecovery = null; // Callback when polling recovers after errors
     this.onKeyRotate = null; // ✅ Callback to sync key index externally
+    this.onChatEnded = null; // ⚡ Callback when YouTube signals offlineAt / liveChatEnded
+    this.chatEndedNotified = false;
 
     // ✅ Exponential backoff state
     this.retryCount = 0;
@@ -98,6 +119,7 @@ export class YouTubeLiveChat {
     this.nextPageToken = null;
     this.retryCount = 0;
     this.wasInErrorState = false;
+    this.chatEndedNotified = false;
 
     try {
       if (!this.liveChatId) {
@@ -125,6 +147,7 @@ export class YouTubeLiveChat {
     this.nextPageToken = null;
     this.retryCount = 0;
     this.wasInErrorState = false;
+    this.chatEndedNotified = false;
     if (this.timeoutId) {
       clearTimeout(this.timeoutId);
       this.timeoutId = null;
@@ -155,6 +178,21 @@ export class YouTubeLiveChat {
       if (!this.isPolling || _gen !== this.pollGeneration) return;
 
       if (data.error) {
+        // ⚡ Detect ended live chat immediately instead of rotating all API keys & backing off
+        if (isLiveChatEndedError(data.error)) {
+          logger.youtube("Live chat ended signal from YouTube API:", data.error.message);
+          const shouldNotify = !this.chatEndedNotified;
+          this.chatEndedNotified = true;
+          this.stopPolling();
+          if (shouldNotify && this.onChatEnded) {
+            this.onChatEnded({
+              reason: "liveChatEnded",
+              message: data.error.message || "",
+            });
+          }
+          return;
+        }
+
         logger.error(
           "API Error during poll:",
           data.error.message,
@@ -268,6 +306,18 @@ export class YouTubeLiveChat {
               logger.error("Message processing error:", res.reason);
             }
           }
+        }
+      }
+
+      // ⚡ Detect stream offline signal from liveChatMessages response (after processing final items)
+      if (data.offlineAt && !this.chatEndedNotified && _gen === this.pollGeneration) {
+        this.chatEndedNotified = true;
+        logger.youtube("Live chat offlineAt detected:", data.offlineAt);
+        if (this.onChatEnded) {
+          this.onChatEnded({
+            reason: "offlineAt",
+            offlineAt: data.offlineAt,
+          });
         }
       }
     } catch (error) {

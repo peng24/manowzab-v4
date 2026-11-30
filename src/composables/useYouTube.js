@@ -51,6 +51,7 @@ export function useYouTube() {
   const viewerIntervalId = ref(null);
   const subscriberIntervalId = ref(null);
   let autoDisconnectTimer = null;
+  let streamEndCheckTimer = null;
 
 
   // ✅ เริ่มจาก key ถัดจากครั้งก่อน (Round-Robin)
@@ -220,6 +221,16 @@ export function useYouTube() {
           clearTimeout(autoDisconnectTimer);
           autoDisconnectTimer = null;
         }
+        if (streamEndCheckTimer) {
+          clearTimeout(streamEndCheckTimer);
+          streamEndCheckTimer = null;
+        }
+
+        // ⚡ Trigger immediate stream-end check when live chat reports offlineAt / liveChatEnded
+        chatService.onChatEnded = (info) => {
+          logger.youtube("⚡ Chat ended signal received, verifying stream end immediately:", info);
+          triggerFastStreamEndCheck(videoId, gen, 3);
+        };
 
         // Start Chat Service
         chatService.liveChatId = activeChatId.value;
@@ -306,15 +317,42 @@ export function useYouTube() {
   }
 
   /**
+   * Runs an immediate stream-end verification when live chat signals offlineAt / liveChatEnded,
+   * retrying briefly (up to 3 checks spaced 5s apart) in case YouTube videos.list lags behind chat.
+   */
+  function triggerFastStreamEndCheck(videoId, expectedGen, attemptsLeft = 3) {
+    if (!videoId || expectedGen !== connectGeneration || !viewerIntervalId.value) return;
+    if (streamEndCheckTimer) {
+      clearTimeout(streamEndCheckTimer);
+      streamEndCheckTimer = null;
+    }
+
+    const runCheck = async (remaining) => {
+      if (expectedGen !== connectGeneration || !viewerIntervalId.value) return;
+      const ended = await updateViewerCount(videoId, expectedGen);
+      if (ended || remaining <= 1 || expectedGen !== connectGeneration || !viewerIntervalId.value) {
+        return;
+      }
+      streamEndCheckTimer = setTimeout(() => {
+        streamEndCheckTimer = null;
+        runCheck(remaining - 1);
+      }, 5000);
+    };
+
+    runCheck(attemptsLeft);
+  }
+
+  /**
    * Updates Concurrent Viewers and Detects Stream End.
    * @param {string} videoId
+   * @returns {Promise<boolean>} True if stream end (actualEndTime) was confirmed.
    */
   async function updateViewerCount(videoId, expectedGen = connectGeneration) {
     try {
       const url = `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}`;
       const data = await smartFetch(url);
       if (expectedGen !== connectGeneration || (systemStore.currentVideoId && systemStore.currentVideoId !== videoId)) {
-        return;
+        return false;
       }
       const details = data.items?.[0]?.liveStreamingDetails;
 
@@ -326,6 +364,11 @@ export function useYouTube() {
         // Check if Stream Ended
         if (details.actualEndTime) {
           logger.youtube("Stream Finished:", details.actualEndTime);
+
+          if (streamEndCheckTimer) {
+            clearTimeout(streamEndCheckTimer);
+            streamEndCheckTimer = null;
+          }
 
           // Update Firebase status
           set(dbRef(db, "system/isLiveFinished"), true).catch(
@@ -350,10 +393,13 @@ export function useYouTube() {
               }
             }, CONSTANTS.YOUTUBE.DISCONNECT_DELAY_MS);
           }
+          return true;
         }
       }
+      return false;
     } catch (e) {
       logger.error("Viewer Count Error:", e);
+      return false;
     }
   }
 
@@ -381,6 +427,13 @@ export function useYouTube() {
       clearTimeout(autoDisconnectTimer);
       autoDisconnectTimer = null;
     }
+
+    if (streamEndCheckTimer) {
+      clearTimeout(streamEndCheckTimer);
+      streamEndCheckTimer = null;
+    }
+
+    chatService.onChatEnded = null;
 
 
 

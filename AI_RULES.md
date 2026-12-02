@@ -309,6 +309,7 @@ _Please acknowledge that you understand these rules. If I ask for a change, ensu
 - Give the print iframe real off-screen dimensions (`width: pageWidth; height: pageHeight; left: -9999px; visibility: hidden;`) rather than `0x0`, and await both the stylesheet `<link id="label-font-link">` load event and `document.fonts.ready` (bounded by an 800ms timeout guard) before invoking `print()`.
 - Use valid W3C `@page { size: <width> <height>; margin: 0mm; }` syntax (never combine two explicit `<length>` values with the `landscape` keyword such as `size: 130mm 76mm landscape;`, which browsers reject as invalid CSS Paged Media syntax).
 - Maintain high-legibility thermal font sizes calibrated 1:1 with on-screen preview (`receiver-name: 13.5pt / 700`, `receiver-addr: 11pt / 600` with adaptive long-address sizing, `receiver-zip: 14pt / 800`, `receiver-phone: 11pt / 700`, `sender-name: 10pt / 700`, `meta-payment-row: 9.5pt / 800`, `card-footer: 9pt / 600`) and support user-selectable font scaling (`preview` 100% default / `compact` 90% / `large` 120%) persisted in `localStorage('manowzab_label_font_scale')` so print output matches preview proportions.
+- Keep the top-right manual item count blank (`สินค้า` + blank write-in gap `.item-count-blank` + `ชิ้น`, right-aligned in `.ls-item-count-note` / `.item-count-note`) on both Landscape and Portrait preview and print templates so staff can hand-write the piece count on printed labels.
 
 ## Chirp 3: HD with Standard-A/Native Fallback (2026-11-16)
 

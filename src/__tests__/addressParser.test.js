@@ -217,6 +217,10 @@ describe('Smart Address Parser Suite', () => {
       expect(modalSource).toContain('fSize(13.5)');
       expect(modalSource).toContain('fSize(11)');
       expect(modalSource).toContain('fSize(14)');
+      // Must include top-right manual item count blank ("สินค้า     ชิ้น") in both preview and print templates
+      expect(modalSource).toContain('class="ls-item-count-note"');
+      expect(modalSource).toContain('class="item-count-note"');
+      expect(modalSource).toContain('<span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span>');
     });
   });
 });

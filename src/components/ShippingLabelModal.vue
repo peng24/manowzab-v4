@@ -290,17 +290,22 @@
               </div>
             </div>
 
-            <!-- Right Column: Receiver (TO) - Shifted down towards bottom with 10% bottom margin -->
+            <!-- Right Column: Top-Right Item Count Note + Receiver (TO) -->
             <div class="ls-receiver-col">
-              <div class="ls-receiver-name">{{ getRecipientDisplayName(customer) }}</div>
-              <div class="ls-receiver-addr">
-                {{ getCustomerCleanAddress(customer) || '⚠️ ยังไม่มีที่อยู่จัดส่ง (กรุณานำเข้าจาก Note หรือพิมพ์เพิ่ม)' }}
+              <div class="ls-item-count-note">
+                <span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span>
               </div>
-              <div class="ls-receiver-zip" v-if="getCustomerZip(customer)">
-                <span class="zip-big">{{ getCustomerZip(customer) }}</span>
-              </div>
-              <div class="ls-receiver-phone">
-                โทร {{ getCustomerPhone(customer) || '-' }}
+              <div class="ls-receiver-info">
+                <div class="ls-receiver-name">{{ getRecipientDisplayName(customer) }}</div>
+                <div class="ls-receiver-addr">
+                  {{ getCustomerCleanAddress(customer) || '⚠️ ยังไม่มีที่อยู่จัดส่ง (กรุณานำเข้าจาก Note หรือพิมพ์เพิ่ม)' }}
+                </div>
+                <div class="ls-receiver-zip" v-if="getCustomerZip(customer)">
+                  <span class="zip-big">{{ getCustomerZip(customer) }}</span>
+                </div>
+                <div class="ls-receiver-phone">
+                  โทร {{ getCustomerPhone(customer) || '-' }}
+                </div>
               </div>
             </div>
           </div>
@@ -318,6 +323,9 @@
             </div>
 
             <div class="label-receiver-block">
+              <div class="ls-item-count-note portrait-item-count">
+                <span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span>
+              </div>
               <div class="receiver-body">
                 <div class="receiver-name">{{ getRecipientDisplayName(customer) }}</div>
                 <div class="receiver-address">
@@ -1029,12 +1037,15 @@ function handlePrint() {
                   </div>
                 </div>
 
-                <!-- Right: Receiver -->
+                <!-- Right: Top-Right Item Count Note + Receiver -->
                 <div class="ls-receiver">
-                  <div class="receiver-name ${nameSizeClass}">${recipient}</div>
-                  <div class="receiver-addr ${addrSizeClass}">${address}</div>
-                  ${zip ? `<div class="receiver-zip">${zip}</div>` : ""}
-                  <div class="receiver-phone">โทร ${phone}</div>
+                  <div class="item-count-note"><span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span></div>
+                  <div class="receiver-info-wrap">
+                    <div class="receiver-name ${nameSizeClass}">${recipient}</div>
+                    <div class="receiver-addr ${addrSizeClass}">${address}</div>
+                    ${zip ? `<div class="receiver-zip">${zip}</div>` : ""}
+                    <div class="receiver-phone">โทร ${phone}</div>
+                  </div>
                 </div>
               </div>
 
@@ -1054,10 +1065,13 @@ function handlePrint() {
               </div>
 
               <div class="port-receiver">
-                <div class="receiver-name ${nameSizeClass}">${recipient}</div>
-                <div class="receiver-addr ${addrSizeClass}">${address}</div>
-                ${zip ? `<div class="receiver-zip">${zip}</div>` : ""}
-                <div class="receiver-phone">โทร ${phone}</div>
+                <div class="item-count-note"><span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span></div>
+                <div class="receiver-info-wrap">
+                  <div class="receiver-name ${nameSizeClass}">${recipient}</div>
+                  <div class="receiver-addr ${addrSizeClass}">${address}</div>
+                  ${zip ? `<div class="receiver-zip">${zip}</div>` : ""}
+                  <div class="receiver-phone">โทร ${phone}</div>
+                </div>
               </div>
 
               <!-- Portrait Bottom-Left Meta (Plain Text) -->
@@ -1203,13 +1217,31 @@ function handlePrint() {
             flex: 1;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
+            justify-content: space-between;
             padding-bottom: 5.5mm;
-            padding-top: 0;
+            padding-top: 0.5mm;
             padding-left: 0;
             word-break: break-word;
             overflow-wrap: break-word;
             min-width: 0;
+          }
+          .item-count-note {
+            display: flex;
+            align-items: baseline;
+            justify-content: flex-end;
+            font-size: ${fSize(10.5)};
+            font-weight: 700;
+            color: #000000;
+            line-height: 1.25;
+            white-space: nowrap;
+            margin-bottom: 2mm;
+          }
+          .item-count-blank {
+            display: inline-block;
+            min-width: 18mm;
+          }
+          .receiver-info-wrap {
+            margin-top: auto;
           }
           .port-sender {
             font-size: ${fSize(8.5)};
@@ -1219,9 +1251,9 @@ function handlePrint() {
             flex: 1;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
+            justify-content: space-between;
             padding-bottom: 7mm;
-            padding-top: 0;
+            padding-top: 1.5mm;
             word-break: break-word;
             overflow-wrap: break-word;
           }
@@ -2210,17 +2242,38 @@ function exportExcelForApp() {
   border: 1px dashed rgba(148, 163, 184, 0.35);
 }
 
-/* Right Column: Receiver (TO) - Shifted down towards bottom with 10% bottom margin */
+/* Right Column: Top-Right Item Count Note + Receiver (TO) */
 .ls-receiver-col {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: space-between;
   padding-left: 0;
   padding-bottom: 28px;
-  padding-top: 0;
+  padding-top: 4px;
   word-break: break-word;
   overflow-wrap: break-word;
+}
+
+.ls-item-count-note {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  font-size: 1.05em;
+  font-weight: 700;
+  color: #000000;
+  line-height: 1.25;
+  white-space: nowrap;
+  margin-bottom: 8px;
+}
+
+.item-count-blank {
+  display: inline-block;
+  min-width: 64px;
+}
+
+.ls-receiver-info {
+  margin-top: auto;
 }
 
 .ls-receiver-name {
@@ -2287,9 +2340,13 @@ function exportExcelForApp() {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: space-between;
   padding-bottom: 12px;
-  padding-top: 0;
+  padding-top: 2px;
+}
+
+.receiver-body {
+  margin-top: auto;
 }
 
 .receiver-name {
@@ -2427,7 +2484,8 @@ function exportExcelForApp() {
   }
 
   .shipping-label-card.layout-landscape .ls-receiver-col {
-    padding-top: 20mm !important;
+    justify-content: space-between !important;
+    padding-top: 0.5mm !important;
     padding-left: 0 !important;
   }
 
@@ -2439,7 +2497,8 @@ function exportExcelForApp() {
   }
 
   .shipping-label-card.layout-portrait .label-receiver-block {
-    padding-top: 60mm !important;
+    justify-content: space-between !important;
+    padding-top: 2mm !important;
   }
 
   .label-thankyou-footer {

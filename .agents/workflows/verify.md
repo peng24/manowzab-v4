@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.9.8 — Nov 29 Live Chat & AI v1.5.9 Regex Hardening — 2026-11-30 (42 Test Files / 990 Tests + Vite Build + AI 126/126 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.9.9 — Shipping Label Top-Right Item Count Blank (`สินค้า     ชิ้น`) — 2026-12-02 (42 Test Files / 990 Tests + Vite Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -755,3 +755,10 @@ description: Mandatory verification checklist after every code change
   2. `product_parser.py`: รองรับ `อบ 5 6`/`อก 5 6` (`#6`), `4 8 6 3 8 40 ยาว 25` + `4850` (`#48`), `6 4 4 6 ยาว 28` (`#57`), `6442 ความยาว 28` (`#68`)
   3. `price_resolution.py`: เลือก match สุดท้ายใน `promo_give_regex` ให้แก้ราคาในประโยคเดียว (`"ราคา 30 ราคา 80 บาท"` ➔ `฿80` บน `#10`)
   4. **ผลตรวจ Automated & Replay**: `compileall` 0 errors, `unittest` **✓ 126/126 Tests** (`1.381s`), Replay สด 29 พ.ย. **50/50 (100%, `missing=[]`, `weird=[]`)**, Replay สด 28 พ.ย. **70/70 (100%, `missing=[]`, `weird=[]`)**
+
+## 🏷️ ผลตรวจเพิ่มช่องเขียนจำนวนชิ้นบนใบปะหน้า (`สินค้า     ชิ้น`) (2026-12-02)
+
+- **สิ่งที่แก้ไข (`src/components/ShippingLabelModal.vue`, `src/__tests__/addressParser.test.js`)**:
+  1. เพิ่มข้อความ `สินค้า` + ช่องว่างสำหรับเขียนมือ (`.item-count-blank`: `64px` ในพรีวิว / `18mm` ในหน้าพิมพ์) + `ชิ้น` ชิดขวาบนในคอลัมน์ผู้รับ (`.ls-item-count-note` / `.item-count-note`) ครบทั้งโหมด **Landscape (130x76mm)** และ **Portrait (76x130mm)** ทั้งหน้าพรีวิว, `@media print`, และ `iframe` สั่งพิมพ์ โดยยังคงตำแหน่งข้อมูลผู้รับด้านล่างเหมือนเดิม
+  2. เพิ่ม regression check ใน `src/__tests__/addressParser.test.js` ตรวจทั้ง `ls-item-count-note`, `item-count-note`, และ `<span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span>`
+  3. **ผลตรวจ Automated**: `npx vitest run src/__tests__/addressParser.test.js` **✓ 20/20 Tests**, `npm run build` **✓ ผ่าน (`3.39s`)**

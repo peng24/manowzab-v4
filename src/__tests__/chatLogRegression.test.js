@@ -371,4 +371,36 @@ describe('reviewed chat log regressions — 2026-10-31', () => {
       method: 'fuzzy-number',
     });
   });
+
+  // Audited Dec 1 (ebZYqhvcMr8, 21 rows) & Dec 2 (yOTK2YtXrPg, 17 rows) live chat CSVs
+  it('handles Dec 1-2 dot-space multi-buy (18. 39 รับ 2 ตัวจ๊ะ), greeting+shipping parity, admin try suffix (ขอดู 16 มะลิ), and blocks false names (โอเคค่ะน้อง, จัดไปพี่, มีปก)', () => {
+    expect(parseIntentDetails('18. 39 รับ 2 ตัวจ๊ะ')).toMatchObject({
+      type: 'MULTI_BUY',
+      itemIds: [18, 39],
+      customerName: null,
+    });
+    expect(parseIntentDetails('ยกเลิก 18. 39')).toMatchObject({
+      type: 'CANCEL_ITEM',
+      itemId: 18,
+      itemIds: [18, 39],
+    });
+    // Decimal numbers without whitespace after dot must NOT split into multi-buy
+    expect(parseIntentDetails('38.5').type).not.toBe('MULTI_BUY');
+
+    expect(extractCustomerSelfName('โอเคค่ะน้อง')).toBeNull();
+    expect(extractCustomerSelfName('จัดไปพี่')).toBeNull();
+    expect(parseIntentDetails('โอเคค่ะน้อง').type).toBe('UNKNOWN');
+    expect(parseIntentDetails('จัดไปพี่').type).toBe('UNKNOWN');
+
+    expect(extractAdminCustomerName('ขอดู 16 มะลิ')).toBe('มะลิ');
+    expect(parseIntentDetails('ขอดู 16 มะลิ')).toMatchObject({ type: 'TRY_ITEM', itemId: 16 });
+    expect(extractAdminCustomerName('อยากดู อก 42-44 มีปก')).toBeNull();
+
+    expect(parseIntentDetails('สวัสดีค่ะน้องนาว พี่โอนยอดให้เรียบร้อยนะคะ พี่เห็นน้องยังไม่อ่านข้อความในไลน์ เลยแจ้งทางนี้อีกรอบค่ะ')).toMatchObject({
+      type: 'SHIPPING',
+      customerName: null,
+    });
+    expect(parseIntentDetails('สวัสดีค่ะ')).toMatchObject({ type: 'ADMIN_STOPWORD' });
+    expect(parseIntentDetails('24-25')).toMatchObject({ type: 'MULTI_BUY', itemIds: [24, 25] });
+  });
 });

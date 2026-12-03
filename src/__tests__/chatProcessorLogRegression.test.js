@@ -273,4 +273,24 @@ describe('actual chat processor log safety', () => {
     await process('ใด้จ้า');
     expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
   });
+
+  it('books Dec 1 dot-space multi-buy (18. 39 รับ 2 ตัวจ๊ะ) for both items and blocks โอเคค่ะน้อง / จัดไปพี่ from nicknames', async () => {
+    state.nick.hasNickname.mockReturnValue(false);
+    const mbChat = await process('18. 39 รับ 2 ตัวจ๊ะ');
+    expect(state.stock.processOrder).toHaveBeenCalledTimes(2);
+    expect(state.stock.processOrder.mock.calls.map(c => c[0])).toEqual([18, 39]);
+    expect(mbChat).toMatchObject({
+      type: 'buy',
+      detectionMethod: 'multi-buy',
+      ttsText: 'รายการที่ สิบแปด รายการที่ สามสิบเก้า รับ สอง ตัวจ๊ะ ทั้งหมด สอง รายการ',
+    });
+
+    state.update.mockClear();
+    await process('โอเคค่ะน้อง');
+    await process('จัดไปพี่');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+
+    const tryChat = await process('ขอดู 16 มะลิ', true);
+    expect(tryChat).toMatchObject({ type: 'question', proxyCustomerName: 'มะลิ' });
+  });
 });

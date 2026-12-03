@@ -85,7 +85,7 @@ import {
 } from "../utils/chatParserUtils";
 
 // 🚀 Pre-compiled Module-Scoped Regexes (Zero allocation per chat message)
-const SPLIT_NUMS_REGEX = /(?:[\s,_/-]+|\s*(?:และ|เเละ|กับ|กะ)\s*)+/;
+const SPLIT_NUMS_REGEX = /(?:[\s,_/-]+|\.\s+|\s*(?:และ|เเละ|กับ|กะ)\s*)+/;
 const BACKDATED_ORDER_REGEX = /เมื่อวาน|เมือวาน|ย้อนหลัง|รอบเมื่อวาน/i;
 const STRIP_LEADING_NON_LETTER_REGEX = /^[^\u0E00-\u0E7Fa-zA-Z]+/;
 const STRIP_EDGE_PUNCT_REGEX = /^[^\w\u0E00-\u0E7F]+|[^\w\u0E00-\u0E7F]+$/g;

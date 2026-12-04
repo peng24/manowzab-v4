@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { ref as dbRef, get, set, remove, child, update } from "firebase/database";
 import { db } from "./useFirebase";
+import { extractPreservedProductFields } from "../utils/productImageUtils";
 import { isPriceAnnouncementMessage } from "../stores/chat";
 import { useNicknameStore } from "../stores/nickname";
 import { useSystemStore } from "../stores/system";
@@ -152,12 +153,10 @@ export function useHistory() {
                 
                 await update(itemRef, updateData);
             } else {
-                // Clear Owner while preserving AI-synced price & size/details if present
+                // Clear Owner while preserving AI-synced price, details, and R2 product images if present
                 const existingSnap = await get(itemRef);
                 const existing = existingSnap.exists() ? existingSnap.val() : null;
-                const preserved = {};
-                if (existing?.price > 0) preserved.price = existing.price;
-                if (existing?.details) preserved.details = existing.details;
+                const preserved = extractPreservedProductFields(existing);
                 if (Object.keys(preserved).length > 0) {
                     await set(itemRef, preserved);
                 } else {

@@ -137,6 +137,8 @@
           getStockItem(i).price,
           getStockItem(i).details,
           getStockItem(i).size,
+          getStockItem(i).imageUrl,
+          getStockItem(i).tryonImageUrl,
           getStockItem(i).backdated,
           getStockItem(i).time,
           getOwnerCount(getStockItem(i).owner, getStockItem(i).uid),
@@ -219,6 +221,14 @@
             </div>
           </div>
           <div class="queue-body">
+            <!-- 📸 Product Photo Card Preview (Cloudflare R2) -->
+            <ProductPhotoViewer
+              v-if="editingId"
+              :item-id="editingId"
+              :image-url="getStockItem(editingId).imageUrl || ''"
+              :tryon-image-url="getStockItem(editingId).tryonImageUrl || ''"
+            />
+
             <!-- 🏷️ Price Section (แสดงและแก้ไขราคาสินค้า) -->
             <div class="price-input-section">
               <label class="price-label">
@@ -427,6 +437,7 @@
 import { isOutstandingBooking } from "../utils/deliveryState";
 import { computed, ref, watch, nextTick, inject, onMounted, onUnmounted } from "vue";
 import StockItemCard from "./StockItemCard.vue";
+import ProductPhotoViewer from "./ProductPhotoViewer.vue";
 import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useNicknameStore } from "../stores/nickname";

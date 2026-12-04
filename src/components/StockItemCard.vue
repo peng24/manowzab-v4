@@ -5,6 +5,8 @@
       item.price,
       item.details,
       item.size,
+      item.imageUrl,
+      item.tryonImageUrl,
       item.backdated,
       item.time,
       ownerCount,
@@ -62,8 +64,8 @@
       </div>
     </div>
 
-    <!-- Bottom Micro-Meta Row (Subtle, Non-intrusive: Count, Address, Smart Compact Size) -->
-    <div class="card-meta-row" v-if="item.owner || compactSize">
+    <!-- Bottom Micro-Meta Row (Subtle, Non-intrusive: Count, Address, Smart Compact Size, Photo Indicator) -->
+    <div class="card-meta-row" v-if="item.owner || compactSize || hasPhoto">
       <div
         v-if="item.owner && ownerCount >= 1"
         class="owner-count-badge"
@@ -85,6 +87,15 @@
         class="stock-size-meta"
         :title="`สเปกสินค้า: ${fullDetails} (คลิกการ์ดเพื่อแก้ไข)`"
       >{{ compactSize }}</span>
+
+      <span
+        v-if="hasPhoto"
+        class="stock-photo-icon"
+        title="มีรูปการ์ดสินค้า — คลิกการ์ดเพื่อดูรูป"
+        aria-label="มีรูปสินค้า"
+      >
+        <i class="fa-solid fa-camera"></i>
+      </span>
     </div>
 
     <!-- ✨ Floating "ใหม่" Pill (ชัดเจน ดูง่ายจากระยะไกล ไม่บังเบอร์/ชื่อ/ราคา) -->
@@ -113,6 +124,7 @@
 import { computed } from 'vue';
 import { getBookingTooltip } from '../utils/timeFormatUtils.js';
 import { formatCompactStockSize, formatFullStockDetails } from '../utils/stockSizeUtils.js';
+import { hasProductImage } from '../utils/productImageUtils.js';
 
 const props = defineProps({
   index: { type: Number, required: true },
@@ -136,6 +148,7 @@ const backdatedTooltip = computed(() => {
 
 const fullDetails = computed(() => formatFullStockDetails(props.item));
 const compactSize = computed(() => formatCompactStockSize(props.item));
+const hasPhoto = computed(() => hasProductImage(props.item));
 
 function isUnsavedOwner(name) {
   return typeof name === 'string' && name.trim().startsWith('@');
@@ -678,6 +691,25 @@ function isUnsavedOwner(name) {
 .stock-item.sold .stock-size-meta {
   color: #bae6fd;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+}
+
+/* 📸 Subtle Background-Free Camera Indicator (60fps GPU-safe) */
+.stock-photo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72em;
+  color: #fcd34d;
+  opacity: 0.88;
+  background: transparent;
+  border: none;
+  padding: 0 1px;
+  line-height: 1;
+}
+
+.stock-item.sold .stock-photo-icon {
+  color: #fef08a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
 /* ======================================================

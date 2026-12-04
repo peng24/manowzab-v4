@@ -13,6 +13,7 @@ import { db } from "../composables/useFirebase";
 import { useSystemStore } from "./system";
 import { useVoiceLearningStore } from "./voiceLearning";
 import { syncDeliveryCustomerForOwner } from "../utils/deliverySync";
+import { extractPreservedProductFields } from "../utils/productImageUtils";
 
 /**
  * Normalizes a Firebase RTDB stock snapshot into a plain object without null/undefined holes.
@@ -454,17 +455,10 @@ export const useStockStore = defineStore("stock", () => {
             };
             return committedItem;
           } else {
-            // No one in queue: preserve AI-synced price and details if set, otherwise delete the item
-            const preservedPrice = Number(currentData.price);
-            const hasPrice = !isNaN(preservedPrice) && preservedPrice > 0;
-            const preservedDetails =
-              typeof currentData.details === "string" && currentData.details.trim()
-                ? currentData.details.trim()
-                : "";
-            if (hasPrice || preservedDetails) {
-              committedItem = {};
-              if (hasPrice) committedItem.price = preservedPrice;
-              if (preservedDetails) committedItem.details = preservedDetails;
+            // No one in queue: preserve AI-synced price, details, and R2 product images if set
+            const kept = extractPreservedProductFields(currentData);
+            if (Object.keys(kept).length > 0) {
+              committedItem = kept;
               return committedItem;
             }
             committedItem = null;

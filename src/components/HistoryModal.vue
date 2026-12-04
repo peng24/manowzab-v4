@@ -492,7 +492,7 @@
                           </div>
                         </div>
                         
-                        <div class="grid-card-meta" v-if="(!item.isEmpty && getOwnerCount(item.owner, item.uid) >= 1) || formatCompactStockSize(item)">
+                        <div class="grid-card-meta" v-if="(!item.isEmpty && getOwnerCount(item.owner, item.uid) >= 1) || formatCompactStockSize(item) || hasProductImage(item)">
                           <div
                             v-if="!item.isEmpty && getOwnerCount(item.owner, item.uid) >= 1"
                             class="owner-count-badge"
@@ -505,6 +505,14 @@
                             class="history-size-meta"
                             :title="`สเปกสินค้า: ${formatFullStockDetails(item)}`"
                           >{{ formatCompactStockSize(item) }}</span>
+
+                          <span
+                            v-if="hasProductImage(item)"
+                            class="history-photo-icon"
+                            title="มีรูปการ์ดสินค้า — คลิกเพื่อดูรูป"
+                          >
+                            <i class="fa-solid fa-camera"></i>
+                          </span>
                         </div>
                     </div>
                 </div>
@@ -752,6 +760,13 @@
         </div>
         
         <div class="queue-body">
+          <ProductPhotoViewer
+            v-if="editingId"
+            :item-id="editingId"
+            :image-url="getStockItem(editingId).imageUrl || ''"
+            :tryon-image-url="getStockItem(editingId).tryonImageUrl || ''"
+          />
+
           <div class="price-input-section">
             <label class="price-label">
               <i class="fa-solid fa-tag"></i> ราคา
@@ -881,6 +896,8 @@ import { escapeHtml } from "../utils/dbUtils";
 import { normalizeCustomerName, isProxyUid, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
 import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } from "../utils/timeFormatUtils";
 import { formatCompactStockSize, formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
+import { hasProductImage, extractPreservedProductFields } from "../utils/productImageUtils";
+import ProductPhotoViewer from "./ProductPhotoViewer.vue";
 import { useSystemStore } from "../stores/system";
 import { useStockStore } from "../stores/stock";
 import { useCustomerStore } from "../stores/customer";
@@ -2053,11 +2070,13 @@ async function saveQueueChanges(preventClose = false) {
   if (newData) {
     await history.updateHistoryItem(videoId, num, newData);
   } else {
-    const preserved = {};
-    if (cleanPrice > 0) preserved.price = cleanPrice;
-    if (cleanDetails) preserved.details = cleanDetails;
+    const preserved = extractPreservedProductFields({
+      ...currentDbItem,
+      price: cleanPrice > 0 ? cleanPrice : null,
+      details: cleanDetails || null,
+    });
     if (Object.keys(preserved).length > 0) {
-      // Atomic single write: clears owner/uid/queue/size while preserving price & details with zero flash
+      // Atomic single write: clears owner/uid/queue/size while preserving price, details & R2 product images
       await set(dbRef(db, `stock/${videoId}/${num}`), preserved);
     } else {
       await history.updateHistoryItem(videoId, num, null);
@@ -2111,16 +2130,8 @@ async function processHistoryCancel(num, uid = null, ownerName = null) {
             backdated: next.backdated || null,
           };
         } else {
-          const preservedPrice = Number(currentData.price);
-          const hasPrice = !isNaN(preservedPrice) && preservedPrice > 0;
-          const preservedDetails =
-            typeof currentData.details === "string" && currentData.details.trim()
-              ? currentData.details.trim()
-              : "";
-          if (hasPrice || preservedDetails) {
-            const kept = {};
-            if (hasPrice) kept.price = preservedPrice;
-            if (preservedDetails) kept.details = preservedDetails;
+          const kept = extractPreservedProductFields(currentData);
+          if (Object.keys(kept).length > 0) {
             return kept;
           }
           return null;
@@ -4311,6 +4322,24 @@ async function openCleanupModal() {
 .grid-item.sold .history-size-meta {
   color: #bae6fd;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+}
+
+.history-photo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72em;
+  color: #fcd34d;
+  opacity: 0.88;
+  background: transparent;
+  border: none;
+  padding: 0 1px;
+  line-height: 1;
+}
+
+.grid-item.sold .history-photo-icon {
+  color: #fef08a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
 .history-list-spec {

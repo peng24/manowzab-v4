@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '5.10.0',
+    date: '2026-12-04',
+    changes: {
+      added: [
+        'เปิดตัวระบบ **แสดงรูปการ์ดสินค้า 3:4 จาก Cloudflare R2** (`ProductPhotoViewer.vue`, `productImageUtils.js`, `StockItemCard.vue`, `StockGrid.vue`, `HistoryModal.vue`) — แสดงไอคอนกล้องเล็กๆ ไร้กรอบบนการ์ดสต็อกที่มีรูป (คงความลื่น 60fps และ `v-memo` ครบถ้วน) และเมื่อคลิกรายการในหน้ากระดานไลฟ์หรือประวัติย้อนหลังจะเห็นการ์ดรูปเสื้อ 3:4 พร้อมป้าย **วันที่ • #เบอร์ • ไซส์/อก/ยาว • ฿ราคา** ขยายเต็มจอ Lightbox (ปิดด้วย `Esc`), สลับดูรูปหลัก/ลองใส่, ปุ่ม **คัดลอกรูป** ลง Clipboard และปุ่ม **บันทึกรูป**',
+        'เปิดใช้งาน **AI แคปรูปสินค้าอัจฉริยะ v2 + ซิงค์ Cloudflare R2 อัตโนมัติ** (`live-product-capture-ai` v1.6.0) — คัดเฟรมด้วย Studio ROI + Empty-Rack Rejection + `YOLOv8n-pose` ONNX + Cross-Item Visual Change & Primary-Plateau Anchor (0% ภาพซ้ำข้ามรายการ, 0 เสาเปล่า), เรนเดอร์การ์ดครอป 3:4 ด้วยฟอนต์ไทย `Kanit` ผ่าน DirectWrite ไร้สระลอย, เก็บไฟล์คลีน `clean_3x4/` เพื่อ **รีเจนป้ายทับอัตโนมัติ** เมื่อแก้ราคา/ไซส์, รองรับสตรีมไลฟ์แนวตั้ง `720×1280` (120s JPEG Ring Buffer) และ 2-Pass Replay Fast-Seek แบบ Crash-Isolated 100% พร้อมปุ่ม `[C]` สลับแคปรูปและ `[R]` ตั้งค่า Cloudflare R2 ใน Launcher',
+      ],
+      fixed: [
+        'รักษาข้อมูลรูปสินค้า (`imageUrl`, `tryonImageUrl`, `imageUpdatedAt`) ไว้ครบทุกจุดเมื่อลูกค้ายกเลิกรายการหรือล้างคิว (`stock.js`, `useHistory.js`, `HistoryModal.vue`) และบังคับตรวจสอบเฉพาะลิงก์ `https://` ทั้งฝั่ง Python และฝั่งเว็บป้องกัน Base64 หรือ URL ไม่ปลอดภัย (ผ่านครบ 43 ไฟล์ / 997 tests + AI 141 tests)',
+      ],
+    },
+  },
+  {
     version: '5.9.10',
     date: '2026-12-03',
     changes: {
@@ -228,18 +241,6 @@ export const changelog = [
       improved: [
         'ยกระดับความแม่นยำระบบตรวจจับแชทจากไลฟ์จริง (`chatParserUtils.js`) — รองรับคำเชื่อมจองหลายรายการ `และ`/`เเละ`/`กับ`/`กะ` (เช่น `"รับ12เเละ13"` ➔ `[12, 13]`), แยกคำถามไซส์พิมพ์ผิด `"สีเำหลัง64พี่ใส่ได้ไหคะ"` เป็น `QUESTION`, กัน `"พี่ขอดูไปเรื่อยๆก่อนค่ะ"` และ `"พรุ่งนี้ส่งรูปให้พี่ดูด้วย"` ไม่ให้เด้งผิดแท็บ, และกรองวลีสนทนา (`"พึ่งเข้ามา"`, `"นี่ค่ะ"`, `"ของพี่จ่ายวันนี้หมดเลยแต่ฝากไว้ก่อนค่ะ"`) ออกจากระบบจำชื่อลูกค้า',
         'อัปเกรดระบบ AI จับราคาคู่หู (`live-product-capture-ai` v1.5.5) — เพิ่ม **Start-at-Item-1 Gate** รอ `"รายการที่ 1"` ก่อนเริ่มล็อกราคา (กันเสียงเกริ่นเปิดร้าน `"20 100 บาท"` / `"20 ถึง 100 บาท"` / `"รายการที่ 19"` ไม่ให้ขึ้น `#20 = ฿100` เป็นอันแรก พร้อมปลดล็อกกลางไลฟ์อัตโนมัติ), กันราคาที่ล็อกแล้วโดนทับเป็น `฿180` จาก `trailing_text` เก่า/ASR compound, แก้บั๊กสเปกความยาวบล็อกรายการถัดไป (`#29`, `#31`, `#52`, `#54`), และกันรายการเลขเรียงช่วง 3 ตัว (`"พิมพ์ให้หน่อย 15 20 25"`)',
-      ],
-    },
-  },
-  {
-    version: '5.7.8',
-    date: '2026-11-24',
-    changes: {
-      fixed: [
-        'เสริมความปลอดภัยข้อมูล Firebase & สต็อก — ป้องกันการลบหรือเขียน `stock/` เมื่อ `currentVideoId` ว่าง, capture `videoId` ก่อน `await`, รอโหลดสต็อก (`loadedVideoId`) ก่อน reconcile ยอดลูกค้าเพื่อไม่ให้ทับยอดเป็น 0, รวม concurrent proxy booking (`_pendingProxyUids`) ป้องกันลูกค้าแตกแถว, และรองรับ Firebase sparse array (`stock.js`, `useDeliveryReconciliation.js`, `deliverySync.js`)',
-        'แก้ไขบั๊กหน้าประวัติย้อนหลัง ใบปะหน้า และสมุดที่อยู่ — แก้ `HistoryModal.vue` (`initCustomerListeners` + ใช้ store กลางไร้ listener ซ้ำ), แก้ `ShippingLabelModal.vue` ไม่ให้ล้างตัวเลือกรายบุคคลและเพิ่ม `escapeHtml()` ป้องกัน Print XSS, แก้ `AddressPage.vue` ส่ง props ครบให้ import modal และลบลูกค้าแบบ Non-destructive เฉพาะฟิลด์ที่อยู่, แก้ `ShippingPage.vue` แท็บส่งแล้ว (`done`) และแก้คอลัมน์สลับใน `Dashboard.vue`',
-        'แก้ไขบั๊กระบบแชท แบล็กลิสต์ เสียง และไลฟ์ไซเคิล — ตรวจแบนครบทั้ง Channel ID / `realName` / `displayName` + `sanitizeDbKey`, กันชื่อเล่นแอดมินทับชื่อลูกค้า proxy, กันแอดมินยกเลิกไม่ให้ตกเป็น wildcard `null`, แก้ `multiBuyRegex` (`"เอา 12 15 มะระ"`), แก้ `isDateMismatch` (`"วันที่ 3 ส.ค. 15"` / `"รอบ 2 เอา 15"`), ปกป้องเบอร์โทรที่มี `555` ใน TTS (`thaiNumberWords.js`), แก้ `YouTubeLiveChat` `pollGeneration` & token reset และกัน `useOfflineQueue` ไม่ลบคิวเมื่อไม่มี processor',
-        'ยกระดับ AI จับราคา (`live-product-capture-ai` v1.5.1) — กันรีเซ็ตยอดขายเป็น 0 เมื่ออ่าน snapshot พลาดหรือ GET error, ค้นหาวันที่ย้อนหลังครบทั้ง 12 เดือนด้วยขอบเขต `(?<!\\d)`, ล้าง `recent_texts` เมื่อเปลี่ยนรายการไม่ให้ทิ้งคำพูดราคาซ้ำ (`"ราคา 60 บาทค่ะ"`), กัน `"ตั้งแต่ 20 เป็นจนถึง 100"`, รองรับรหัส 3 หลัก `100-120`, กัน `"อก 42 60 บาท"` และกัน Chrome Live Caption ไม่ให้จับแท็บเบราว์เซอร์หลัก',
       ],
     },
   },

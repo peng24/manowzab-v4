@@ -17,14 +17,14 @@
 ## 3. 🚨 CRITICAL RULES (DO NOT BREAK)
 
 ### 📌 กฎเหล็กประจำระบบ: ห้ามทำอะไร (DO NOT) & ให้ทำอะไร (MUST DO)
-*(อัปเดตล่าสุด: 28 พ.ย. 69 — ปฏิบัติตามอย่างเคร่งครัดและอัปเดตต่อเนื่องทุกครั้งที่มีการเปลี่ยนแปลง)*
+*(อัปเดตล่าสุด: 4 ธ.ค. 69 — ปฏิบัติตามอย่างเคร่งครัดและอัปเดตต่อเนื่องทุกครั้งที่มีการเปลี่ยนแปลง)*
 
 #### 🚫 สิ่งที่ห้ามทำเด็ดขาด (DO NOT / NEVER)
 1. **ห้ามส่งเสียงราคา และห้ามประกาศราคาลงช่องแชท (Zero Price TTS & Zero Chat Invariant):**
    - ราคาที่ AI ตรวจจับได้จากการฟังเสียงสดหรือย้อนหลัง **ห้าม** โพสต์ลง `chats/{videoId}`
    - **ห้าม** ออกเสียง TTS / SFX ราคา และห้ามรบกวนช่องแชททุกแท็บ ให้บันทึกราคาเงียบๆ (Silent Sync) เข้าไปที่ป้ายราคาสีทอง `.stock-price-pill` บนการ์ดสต็อกเท่านั้น
 2. **ห้ามให้ระบบแคปรูปสินค้าบล็อก/หน่วงระบบจับราคา และห้ามยัด Base64 รูปเข้า `stock/{videoId}` ตรงๆ (Crash-Isolated Image Capture v2 & Cloudflare R2 Invariant — อัปเดต 4 ธ.ค. 69):**
-   - ระบบแคปรูปสินค้า v2 (`smart_frame_selector.py`, `product_card_renderer.py`, `video_frame_buffer.py` ใน `live-product-capture-ai`) กลับมาเปิดใช้งานแบบ Toggle (`[C]` ใน Launcher / `--capture-images`) โดยต้องรันแยกเธรดแบบ Crash-Isolated (120s JPEG Ring Buffer, 2-Pass Replay, การ์ดครอป 3:4 แปะป้ายวันที่/#เบอร์/ไซส์/ราคาด้วย Kanit DirectWrite + เก็บ `clean_3x4/` รีเจนทับอัตโนมัติเมื่อราคา/ไซส์เปลี่ยน) และเมื่อซิงค์ขึ้นเว็บต้องใช้ **Cloudflare R2** เก็บเฉพาะ `imageUrl` เบาๆ ใน `stock/{videoId}/{item}` ห้ามยัด Base64 ลง `stock/` เด็ดขาด
+   - ระบบแคปรูปสินค้า v2 (`smart_frame_selector.py`, `product_card_renderer.py`, `video_frame_buffer.py` ใน `live-product-capture-ai`) กลับมาเปิดใช้งานแบบ Toggle (`[C]` ใน Launcher / `--capture-images`) โดยต้องรันแยกเธรดแบบ Crash-Isolated (120s JPEG Ring Buffer, 2-Pass Replay, การ์ดครอป 3:4 แปะป้ายวันที่/#เบอร์/ไซส์/ราคาด้วย Kanit DirectWrite + เก็บ `clean_3x4/` รีเจนทับอัตโนมัติเมื่อราคา/ไซส์เปลี่ยน) และเมื่อซิงค์ขึ้นเว็บต้องใช้ **Cloudflare R2** เก็บเฉพาะ `imageUrl` เบาๆ ใน `stock/{videoId}/{item}` ห้ามยัด Base64 ลง `stock/` เด็ดขาด; และฝั่งเว็บ `ProductPhotoToast.vue` แสดง Toast แนวนอนรูปสินค้าเข้าใหม่/อัปเดตขนาดชัดที่มุมล่างซ้ายอัตโนมัติ (กว้าง 392px, รูปการ์ด 3:4 ขนาด 120×160px, ซ้อนสูงสุด 2 รายการ, ปิดใน 12 วินาที, ชี้เมาส์หยุดเวลา, คลิกขยายเต็มจอ/คัดลอกรูป/กระโดดไปการ์ด) โดยต้องมี Hydration Guard (`hydratedVideoId` + `buildProductImageMap`/`detectNewProductImages`) กันเด้งซ้ำตอนโหลดหน้า/สลับไลฟ์, ใช้เฉพาะแอนิเมชัน GPU แบบ finite (ห้าม `infinite`), และห้ามส่งเสียง TTS/SFX หรือโพสต์ลงแชท
 3. **ห้ามลบโค้ดการทำงานเดิมโดยพลการ (Modification Policy):**
    - ห้ามลบฟีเจอร์เดิม ให้ใช้แนวทาง Additive Enhancements เสมอ
 4. **ห้ามใช้วันที่ปัจจุบันเป็นค่าเริ่มต้น เมื่อประมวลผลไลฟ์ย้อนหลัง (Replay Exact Date Invariant):**

@@ -5,6 +5,8 @@ import {
   getSafeProductImageUrl,
   hasProductImage,
   extractPreservedProductFields,
+  buildProductImageMap,
+  detectNewProductImages,
 } from "../utils/productImageUtils.js";
 
 describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)", () => {
@@ -86,5 +88,92 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(histSrc).toContain("ProductPhotoViewer");
     expect(histSrc).toContain("history-photo-icon");
     expect(histSrc).toContain("extractPreservedProductFields");
+  });
+
+  it("buildProductImageMap & detectNewProductImages detect only genuine new/updated HTTPS photos", () => {
+    const u1 = "https://pub-abc.r2.dev/products/vid1/1.webp?v=100";
+    const u2 = "https://pub-abc.r2.dev/products/vid1/2.webp?v=200";
+    const u2Updated = "https://pub-abc.r2.dev/products/vid1/2.webp?v=250";
+    const u3Tryon = "https://pub-abc.r2.dev/products/vid1/3_tryon.webp?v=300";
+
+    // Baseline hydration: existing photos should produce zero events when unchanged
+    const initialStock = {
+      1: { owner: "พี่นก", price: 80, imageUrl: u1, imageUpdatedAt: 100 },
+      bad: { imageUrl: "data:image/webp;base64,BAD" },
+    };
+    const baseline = buildProductImageMap(initialStock);
+    expect(baseline.size).toBe(1);
+    expect(baseline.get(1)?.imageUrl).toBe(u1);
+
+    // Owner/price edit on #1 without image change -> zero events
+    const afterBooking = {
+      1: { owner: "พี่อ้อย", price: 60, imageUrl: u1, imageUpdatedAt: 100 },
+    };
+    const bookingRes = detectNewProductImages(baseline, afterBooking);
+    expect(bookingRes.events).toHaveLength(0);
+
+    // Brand-new photo arrives on #2 -> emits isUpdated: false
+    const afterNewPhoto = {
+      1: { owner: "พี่อ้อย", price: 60, imageUrl: u1, imageUpdatedAt: 100 },
+      2: { price: 80, imageUrl: u2, imageUpdatedAt: 200 },
+      99: { imageUrl: "http://insecure.example/99.webp" }, // blocked
+    };
+    const newPhotoRes = detectNewProductImages(bookingRes.nextImageMap, afterNewPhoto);
+    expect(newPhotoRes.events).toHaveLength(1);
+    expect(newPhotoRes.events[0]).toMatchObject({
+      itemId: 2,
+      displayUrl: u2,
+      isUpdated: false,
+      isTryon: false,
+      imageUpdatedAt: 200,
+    });
+
+    // Multi-event batch: #2 regenerated + #3 try-on added -> sorted newest-first
+    const afterBatch = {
+      ...afterNewPhoto,
+      2: { price: 60, imageUrl: u2Updated, imageUpdatedAt: 250 },
+      3: { price: 80, tryonImageUrl: u3Tryon, imageUpdatedAt: 300 },
+    };
+    const batchRes = detectNewProductImages(newPhotoRes.nextImageMap, afterBatch);
+    expect(batchRes.events).toHaveLength(2);
+    expect(batchRes.events[0]).toMatchObject({
+      itemId: 3,
+      displayUrl: u3Tryon,
+      isTryon: true,
+      isUpdated: false,
+    });
+    expect(batchRes.events[1]).toMatchObject({
+      itemId: 2,
+      displayUrl: u2Updated,
+      isTryon: false,
+      isUpdated: true,
+    });
+
+    // Removing images (e.g. cleared board) produces zero events and clears map
+    const clearedRes = detectNewProductImages(batchRes.nextImageMap, {});
+    expect(clearedRes.events).toHaveLength(0);
+    expect(clearedRes.nextImageMap.size).toBe(0);
+  });
+
+  it("mounts bottom-left horizontal ProductPhotoToast in App.vue with GPU-only finite animations and zero audio/chat calls", () => {
+    const root = path.resolve(process.cwd(), "src");
+    const appSrc = fs.readFileSync(path.join(root, "App.vue"), "utf8");
+    const toastSrc = fs.readFileSync(path.join(root, "components/ProductPhotoToast.vue"), "utf8");
+
+    expect(appSrc).toContain("ProductPhotoToast");
+    expect(toastSrc).toContain("product-photo-toast-stack");
+    expect(toastSrc).toContain("left: 20px");
+    expect(toastSrc).toContain("bottom: 20px");
+    expect(toastSrc).toContain("width: 120px");
+    expect(toastSrc).toContain("height: 160px");
+    expect(toastSrc).toContain("TransitionGroup");
+    expect(toastSrc).toContain("buildProductImageMap");
+    expect(toastSrc).toContain("detectNewProductImages");
+    expect(toastSrc).toContain("hydratedVideoId");
+    // 60fps & Zero Price TTS / Zero Chat invariants
+    expect(toastSrc).not.toMatch(/\binfinite\b/);
+    expect(toastSrc).not.toContain("queueAudio");
+    expect(toastSrc).not.toContain("ttsService");
+    expect(toastSrc).toContain("prefers-reduced-motion");
   });
 });

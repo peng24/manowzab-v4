@@ -70,6 +70,7 @@
             <PhoneticManager v-if="showPhoneticManager" @close="showPhoneticManager = false" />
           </div>
           <NoteBanner />
+          <ProductPhotoToast />
         </div>
         <ChatPanel />
 
@@ -122,6 +123,7 @@ import StockGrid from "./components/StockGrid.vue";
 import ChatPanel from "./components/ChatPanel.vue";
 import UpdatePrompt from "./components/UpdatePrompt.vue"; // ✅ Import PWA Update Prompt
 import NoteBanner from "./components/NoteBanner.vue"; // ✅ Import Note Banner
+import ProductPhotoToast from "./components/ProductPhotoToast.vue"; // 📸 Bottom-left live product photo popup
 import AuthSplash from "./components/AuthSplash.vue"; // 🍋 Lightweight synchronous splash while authReady is false
 import { useVoiceLearningStore } from "./stores/voiceLearning";
 import { useCustomerStore } from "./stores/customer";

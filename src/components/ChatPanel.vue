@@ -1689,7 +1689,6 @@ async function refreshChat() {
   border-radius: 50%;
   background: #ef4444;
   box-shadow: 0 0 6px #ef4444;
-  animation: liveBlink 1.6s ease-in-out infinite;
 }
 
 .chat-live-pill .live-text {

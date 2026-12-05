@@ -239,8 +239,7 @@ defineExpose({ open, close });
 .tts-quota-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.78);
-  backdrop-filter: blur(6px);
+  background: rgba(4, 7, 15, 0.86);
   z-index: 10050;
   display: flex;
   align-items: center;
@@ -256,7 +255,7 @@ defineExpose({ open, close });
   background: linear-gradient(180deg, #111827 0%, #0b0f19 100%);
   border: 1px solid rgba(229, 184, 105, 0.24);
   border-radius: 18px;
-  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
   color: #f8fafc;
   animation: modalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }

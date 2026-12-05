@@ -575,7 +575,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   box-shadow:
-    0 24px 80px rgba(0, 0, 0, 0.7),
+    0 18px 38px rgba(0, 0, 0, 0.68),
     0 0 0 1px rgba(255, 255, 255, 0.06) inset;
   animation: modalPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   overflow: hidden;

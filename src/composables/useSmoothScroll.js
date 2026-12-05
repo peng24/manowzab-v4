@@ -24,8 +24,81 @@ function prefersReducedMotion() {
   );
 }
 
+function isLenisAnimating(instance) {
+  return Boolean(
+    instance &&
+      !instance.isStopped &&
+      (instance.animate?.isRunning || instance.isScrolling === "smooth")
+  );
+}
+
+/**
+ * On-demand rAF driver for Lenis (`autoRaf: false`).
+ * Runs `requestAnimationFrame` ONLY while wheel/touch inertia or `scrollTo()`
+ * is actively animating, then pauses completely at 0 FPS when idle so high-refresh
+ * displays (e.g. 144/165Hz) do not wake the main thread/GPU every frame.
+ */
+function attachOnDemandRaf(instance) {
+  let rafId = null;
+  let isFreshWake = true;
+  let detached = false;
+
+  const cancel = () => {
+    if (rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+    isFreshWake = true;
+  };
+
+  const tick = (now) => {
+    rafId = null;
+    if (detached || !instance || instance.isStopped) {
+      isFreshWake = true;
+      return;
+    }
+    if (isFreshWake) {
+      // Reset stale timestamp so resuming after idle never produces a giant deltaTime jump
+      if ("time" in instance) {
+        instance.time = 0;
+      }
+      isFreshWake = false;
+    }
+    if (typeof instance.raf === "function") {
+      instance.raf(now);
+    }
+    if (!detached && isLenisAnimating(instance) && typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      isFreshWake = true;
+    }
+  };
+
+  const wake = () => {
+    if (detached || rafId !== null || typeof requestAnimationFrame !== "function") return;
+    isFreshWake = true;
+    rafId = requestAnimationFrame(tick);
+  };
+
+  const offVirtualScroll =
+    typeof instance?.on === "function" ? instance.on("virtual-scroll", wake) : null;
+
+  const detach = () => {
+    detached = true;
+    cancel();
+    if (typeof offVirtualScroll === "function") {
+      offVirtualScroll();
+    } else if (typeof instance?.off === "function") {
+      instance.off("virtual-scroll", wake);
+    }
+  };
+
+  return { wake, cancel, detach };
+}
+
 export function useSmoothScroll(containerRef, options = {}) {
   const lenis = shallowRef(null);
+  let rafController = null;
   let resizeObserver = null;
   let mutationObserver = null;
 
@@ -38,7 +111,7 @@ export function useSmoothScroll(containerRef, options = {}) {
       wrapper: el,
       content: el,
       eventsTarget: el,
-      autoRaf: true,
+      autoRaf: false,
       smoothWheel: true,
       syncTouch: false, // Keep native touch gestures snappy & responsive on mobile
       duration: 1.0,
@@ -49,6 +122,9 @@ export function useSmoothScroll(containerRef, options = {}) {
     try {
       const instance = new Lenis(mergedOptions);
       lenis.value = instance;
+      if (!mergedOptions.autoRaf) {
+        rafController = attachOnDemandRaf(instance);
+      }
 
       // Monitor dimension changes on the container
       if (typeof ResizeObserver !== "undefined") {
@@ -84,6 +160,10 @@ export function useSmoothScroll(containerRef, options = {}) {
       mutationObserver.disconnect();
       mutationObserver = null;
     }
+    if (rafController) {
+      rafController.detach();
+      rafController = null;
+    }
     if (lenis.value) {
       lenis.value.destroy();
       lenis.value = null;
@@ -99,12 +179,14 @@ export function useSmoothScroll(containerRef, options = {}) {
   }
 
   function stop() {
+    rafController?.cancel();
     lenis.value?.stop();
   }
 
   function scrollTo(target, scrollOptions = {}) {
     if (lenis.value) {
       lenis.value.scrollTo(target, scrollOptions);
+      rafController?.wake();
     } else if (containerRef && containerRef.value) {
       const el = containerRef.value;
       if (typeof target === "number") {
@@ -161,18 +243,22 @@ export const vSmoothScroll = {
     if (typeof window === "undefined" || !el || prefersReducedMotion()) return;
     const userOpts = binding.value || {};
     try {
-      const lenis = new Lenis({
+      const mergedOptions = {
         wrapper: el,
         content: el,
         eventsTarget: el,
-        autoRaf: true,
+        autoRaf: false,
         smoothWheel: true,
         syncTouch: false,
         duration: 1.0,
         easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         ...userOpts
-      });
+      };
+      const lenis = new Lenis(mergedOptions);
       el.__lenis__ = lenis;
+      if (!mergedOptions.autoRaf) {
+        el.__lenis_raf__ = attachOnDemandRaf(lenis);
+      }
 
       if (typeof ResizeObserver !== "undefined") {
         const ro = new ResizeObserver(() => lenis.resize());
@@ -187,6 +273,10 @@ export const vSmoothScroll = {
     if (el.__lenis_ro__) {
       el.__lenis_ro__.disconnect();
       delete el.__lenis_ro__;
+    }
+    if (el.__lenis_raf__) {
+      el.__lenis_raf__.detach();
+      delete el.__lenis_raf__;
     }
     if (el.__lenis__) {
       el.__lenis__.destroy();

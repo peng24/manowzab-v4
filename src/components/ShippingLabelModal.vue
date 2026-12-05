@@ -1770,9 +1770,7 @@ function exportExcelForApp() {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(4, 7, 15, 0.88);
   display: flex;
   justify-content: center;
   align-items: center;

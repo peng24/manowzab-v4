@@ -374,9 +374,7 @@ defineExpose({ open })
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(6, 10, 18, 0.86);
   padding: 16px;
 }
 
@@ -391,8 +389,8 @@ defineExpose({ open })
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
   box-shadow:
-    0 25px 60px rgba(0, 0, 0, 0.5),
-    0 0 80px rgba(99, 102, 241, 0.08);
+    0 18px 38px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(99, 102, 241, 0.14);
   overflow: hidden;
 }
 

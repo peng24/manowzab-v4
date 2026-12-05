@@ -1074,8 +1074,7 @@ async function executeManualMerge() {
   position: fixed;
   inset: 0;
   z-index: 1200;
-  background: rgba(2, 6, 23, 0.78);
-  backdrop-filter: blur(6px);
+  background: rgba(4, 7, 15, 0.86);
   display: flex;
   align-items: center;
   justify-content: center;

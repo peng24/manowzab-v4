@@ -1329,7 +1329,7 @@ function deleteCustomer(id, name) {
   flex-direction: column;
   padding: 20px 24px;
   box-shadow:
-    0 32px 96px rgba(0, 0, 0, 0.85),
+    0 18px 40px rgba(0, 0, 0, 0.76),
     0 0 0 1px rgba(243, 200, 117, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -1968,8 +1968,8 @@ function deleteCustomer(id, name) {
   white-space: nowrap;
 }
 
-.cd-overdue { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5; box-shadow: 0 0 8px rgba(239, 68, 68, 0.2); animation: pulse-urgent-opacity 1.8s ease-in-out infinite; }
-.cd-red { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; animation: pulse-urgent-opacity 2.2s ease-in-out infinite; }
+.cd-overdue { background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.5); color: #fca5a5; box-shadow: 0 0 8px rgba(239, 68, 68, 0.24); }
+.cd-red { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(239, 68, 68, 0.38); color: #fca5a5; }
 .cd-orange { background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.3); color: #fcd34d; }
 .cd-yellow { background: rgba(234, 179, 8, 0.12); border: 1px solid rgba(234, 179, 8, 0.25); color: #fde047; }
 .cd-green { background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); color: #6ee7b7; }

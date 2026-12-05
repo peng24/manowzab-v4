@@ -326,8 +326,7 @@ defineExpose({
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background-color: rgba(15, 23, 42, 0.75);
-  backdrop-filter: blur(4px);
+  background-color: rgba(6, 10, 18, 0.85);
   display: flex;
   align-items: center;
   justify-content: center;

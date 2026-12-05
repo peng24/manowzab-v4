@@ -51,25 +51,38 @@ global.MutationObserver = class {
 };
 
 // Mock Lenis class
+const eventListeners = new Map();
 const mockLenisInstance = {
   resize: vi.fn(),
   scrollTo: vi.fn(),
   start: vi.fn(),
   stop: vi.fn(),
   destroy: vi.fn(),
-  on: vi.fn(),
-  off: vi.fn()
+  raf: vi.fn(),
+  on: vi.fn((event, cb) => {
+    if (!eventListeners.has(event)) eventListeners.set(event, new Set());
+    eventListeners.get(event).add(cb);
+    return () => eventListeners.get(event)?.delete(cb);
+  }),
+  off: vi.fn((event, cb) => {
+    eventListeners.get(event)?.delete(cb);
+  })
 };
 
 vi.mock("lenis", () => {
   return {
     default: vi.fn().mockImplementation(function (options) {
       this.options = options;
+      this.time = 0;
+      this.isStopped = false;
+      this.isScrolling = false;
+      this.animate = { isRunning: false };
       this.resize = mockLenisInstance.resize;
       this.scrollTo = mockLenisInstance.scrollTo;
       this.start = mockLenisInstance.start;
       this.stop = mockLenisInstance.stop;
       this.destroy = mockLenisInstance.destroy;
+      this.raf = mockLenisInstance.raf;
       this.on = mockLenisInstance.on;
       this.off = mockLenisInstance.off;
     })
@@ -84,11 +97,17 @@ describe("useSmoothScroll Composable", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    eventListeners.clear();
     mockEl = createMockElement("div");
     mockEl.className = "test-scroll-container";
   });
 
-  it("initializes Lenis with wrapper, content, and default options", () => {
+  afterEach(() => {
+    delete global.requestAnimationFrame;
+    delete global.cancelAnimationFrame;
+  });
+
+  it("initializes Lenis with wrapper, content, and autoRaf disabled by default (on-demand rAF)", () => {
     const elRef = ref(mockEl);
     const { lenis } = useSmoothScroll(elRef, { duration: 0.8 });
 
@@ -96,8 +115,66 @@ describe("useSmoothScroll Composable", () => {
     expect(lenis.value.options.wrapper).toStrictEqual(mockEl);
     expect(lenis.value.options.content).toStrictEqual(mockEl);
     expect(lenis.value.options.duration).toBe(0.8);
-    expect(lenis.value.options.autoRaf).toBe(true);
+    expect(lenis.value.options.autoRaf).toBe(false);
     expect(lenis.value.options.smoothWheel).toBe(true);
+  });
+
+  it("runs rAF strictly on-demand, resets stale time on wake, and stops cleanly when idle", () => {
+    let nextId = 1;
+    const queued = new Map();
+    global.requestAnimationFrame = vi.fn((cb) => {
+      const id = nextId++;
+      queued.set(id, cb);
+      return id;
+    });
+    global.cancelAnimationFrame = vi.fn((id) => {
+      queued.delete(id);
+    });
+
+    const elRef = ref(mockEl);
+    const scroll = useSmoothScroll(elRef);
+
+    // Idle after mount: zero rAF frames scheduled
+    expect(global.requestAnimationFrame).not.toHaveBeenCalled();
+
+    // Simulate stale timestamp from an earlier scroll before waking via virtual-scroll
+    scroll.lenis.value.time = 50000;
+    scroll.lenis.value.animate.isRunning = true;
+    scroll.lenis.value.isScrolling = "smooth";
+    for (const cb of eventListeners.get("virtual-scroll") || []) cb();
+    expect(global.requestAnimationFrame).toHaveBeenCalledTimes(1);
+
+    // Frame 1: resets stale time to 0 before calling lenis.raf(now), continues while active
+    const [firstId, firstTick] = queued.entries().next().value;
+    queued.delete(firstId);
+    mockLenisInstance.raf.mockImplementationOnce(function (now) {
+      expect(this.time).toBe(0);
+      this.time = now;
+    });
+    firstTick(60000);
+    expect(mockLenisInstance.raf).toHaveBeenCalledWith(60000);
+    expect(global.requestAnimationFrame).toHaveBeenCalledTimes(2);
+
+    // Frame 2: scroll finishes -> does NOT schedule another rAF
+    const [secondId, secondTick] = queued.entries().next().value;
+    queued.delete(secondId);
+    mockLenisInstance.raf.mockImplementationOnce(function () {
+      this.animate.isRunning = false;
+      this.isScrolling = false;
+    });
+    secondTick(60006);
+    expect(global.requestAnimationFrame).toHaveBeenCalledTimes(2);
+    expect(queued.size).toBe(0);
+
+    // stop() cancels any pending rAF immediately
+    scroll.scrollTo(200);
+    expect(queued.size).toBe(1);
+    scroll.stop();
+    expect(global.cancelAnimationFrame).toHaveBeenCalledTimes(1);
+    expect(queued.size).toBe(0);
+
+    scroll.destroy();
+    expect((eventListeners.get("virtual-scroll") || new Set()).size).toBe(0);
   });
 
   it("delegates scrollTo to Lenis instance", () => {

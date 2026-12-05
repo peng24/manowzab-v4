@@ -886,11 +886,10 @@ onUnmounted(() => {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.4) 50%,
-    transparent 100%
+    rgba(255, 255, 255, 0.22) 70%,
+    rgba(255, 255, 255, 0.35) 100%
   );
-  animation: shimmer 1.8s linear infinite;
-  will-change: transform;
+  pointer-events: none;
 }
 
 @keyframes shimmer {

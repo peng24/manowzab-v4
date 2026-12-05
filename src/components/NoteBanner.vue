@@ -141,9 +141,7 @@ onUnmounted(() => {
 
 .note-banner {
   pointer-events: auto;
-  background: rgba(24, 28, 38, 0.94);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(20, 24, 34, 0.97);
   border-radius: 10px;
   border-left: 4px solid var(--note-color);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255,255,255,0.08);

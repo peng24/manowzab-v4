@@ -1034,8 +1034,7 @@ html, body, #address-app {
 /* ============ STICKY HEADER ============ */
 .ap-header {
   height: 60px;
-  background: rgba(15, 23, 42, 0.95);
-  backdrop-filter: blur(12px);
+  background: rgba(15, 23, 42, 0.98);
   border-bottom: 1px solid #1e293b;
   display: flex;
   align-items: center;

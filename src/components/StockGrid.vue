@@ -1308,7 +1308,10 @@ async function showOwnerItems(ownerName) {
     showCloseButton: true,
     width: 420,
     willClose: () => {
-      // ✅ Phase 4.1: Clean up ONLY this modal's observer & event listener
+      // ✅ Clean up ONLY this modal's event listener & state (no body MutationObserver needed)
+      if (localCleanup) localCleanup();
+    },
+    didDestroy: () => {
       if (localCleanup) localCleanup();
     },
     didOpen: () => {
@@ -1444,11 +1447,7 @@ async function showOwnerItems(ownerName) {
       if (htmlContainer) {
         htmlContainer.addEventListener('click', delegatedClick);
       }
-      // cleanup เมื่อปิด
-      const swalEl = Swal.getPopup();
-      let observerTimeout = null;
-
-      let observer = null;
+      // cleanup เมื่อปิด (จัดการผ่าน SweetAlert2 willClose/didDestroy และ onUnmounted — ไม่ใช้ body subtree MutationObserver)
       let cleaned = false;
       localCleanup = () => {
         if (cleaned) return;
@@ -1459,31 +1458,11 @@ async function showOwnerItems(ownerName) {
         if (activeOwnerName.value === ownerName) {
           activeOwnerName.value = null;
         }
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (observerTimeout) {
-          clearTimeout(observerTimeout);
-          observerTimeout = null;
-        }
         if (cleanupOwnerModal === localCleanup) {
           cleanupOwnerModal = null;
         }
       };
       cleanupOwnerModal = localCleanup;
-
-      observer = new MutationObserver(() => {
-        if (!document.contains(swalEl)) {
-          localCleanup();
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-
-      // ✅ Phase 4.1: Safety timeout fallback (300,000ms = 5 mins) ป้องกัน observer ค้างใน Memory
-      observerTimeout = setTimeout(() => {
-        localCleanup();
-      }, 300000);
 
     },
   });
@@ -1729,7 +1708,6 @@ watch(
       cancelledItems.value = nextCancelled;
     }
   },
-  { deep: true },
 );
 
 function scrollToItem(num) {
@@ -2463,12 +2441,10 @@ watch(
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.45) 50%,
-    transparent 100%
+    rgba(255, 255, 255, 0.18) 75%,
+    rgba(255, 255, 255, 0.4) 100%
   );
-  transform: translate3d(-100%, 0, 0);
-  animation: mini-shimmer-slide 3.2s linear infinite;
-  will-change: transform;
+  pointer-events: none;
 }
 
 @keyframes mini-shimmer-slide {

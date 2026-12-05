@@ -17,6 +17,20 @@
 
 export const changelog = [
   {
+    version: '5.14.2',
+    date: '2026-12-05',
+    changes: {
+      fixed: [
+        'แก้ปัญหา **เปิดหน้าต่าง Modal ค้างไว้ระหว่างไลฟ์แล้ววิดีโอ YouTube Studio ค้าง/กระตุกบนจอความถี่สูง (165Hz) และการ์ดจอออนบอร์ด Intel UHD** — ถอด `backdrop-filter: blur(...)` เต็มจอและจุดเบลอซ้อนชั้นออกครบทั้งระบบ (`style.css`, 12 Modal/แถบลอย, `AddressPage.vue`, `HistoryPage.vue`) เปลี่ยนเป็นพื้นมืดโปร่งแสงคมชัดแบบเดียวกับ Lightbox รูปสินค้า (`0` จุดเบลอหลงเหลือ)',
+      ],
+      improved: [
+        'หยุดแอนิเมชัน `infinite` ที่วิ่งปลุก GPU ตลอดเวลา (`.mini-shimmer` ใน `StockGrid.vue`/`HistoryModal.vue`, `.status-led.ok`/`.status-dot.online`/`.ds-overdue` ใน `style.css`, `.chat-live-pill .pulse-dot` ใน `ChatPanel.vue`, `.shimmer` ใน `Dashboard.vue`, `.cd-overdue`/`.cd-red` ใน `ShippingManager.vue`) เป็นสไตล์เรืองแสงนิ่ง โดยคงแอนิเมชันแจ้งเตือนแบบจบในตัว (`.new-order` 8 วิ และ `ProductPhotoToast` 12 วิ) ไว้ครบ',
+        'อัปเกรด **Lenis Smooth Scroll เป็น On-Demand `rAF`** (`useSmoothScroll.js`: `autoRaf: false` + `attachOnDemandRaf()`) — ปลุก `requestAnimationFrame` เฉพาะตอนเลื่อนเมาส์/`scrollTo()`, รีเซ็ต timestamp กันกระโดดข้ามเฟรม, และหยุดที่ `0 FPS` ทันทีเมื่อหน้าจอนิ่ง',
+        'ลดภาระ CPU/GPU spike ระหว่างไลฟ์: ถอด `MutationObserver(document.body, { subtree: true })` ใน `showOwnerItems` (`StockGrid.vue`, `HistoryModal.vue`) ใช้ `willClose`/`didDestroy` ของ SweetAlert2 แทน, ถอด `{ deep: true }` บน `watch(stockData)` ใน `StockGrid.vue`, ลดรัศมี `box-shadow` ขนาด `80–100px` เหลือ `32–40px`, และเพิ่มชุดทดสอบป้องกันซ้ำ `gpuCompositingGuards.test.js` (ผ่านครบ 46 ไฟล์ / 1,033 tests)',
+      ],
+    },
+  },
+  {
     version: '5.14.1',
     date: '2026-12-05',
     changes: {
@@ -220,19 +234,6 @@ export const changelog = [
       ],
       improved: [
         'การรวมข้อมูลทำงานแบบ **Atomic Multi-Path Update** เดียว — รักษาทุกที่อยู่ที่ไม่ซ้ำไว้ครบใน `addresses[]`, เลือก YouTube Channel ID แท้ (`UC...`) เป็นไอดีหลักอัตโนมัติ, รวมยอดค้างส่ง/ยอดซื้อสะสม/วันส่งที่เร็วสุดครบ 100%, อัปเดต `nicknames/` เฉพาะคีย์ YouTube จริงตามกฎความปลอดภัย, และซิงค์ชื่อเจ้าของบนกระดานไลฟ์ปัจจุบันให้ตรงกัน',
-      ],
-    },
-  },
-  {
-    version: '5.8.6',
-    date: '2026-11-28',
-    changes: {
-      added: [
-        'ระบบป้องกันชื่อเล่นซ้ำระหว่างลูกค้าคนละบัญชี (`customerIdentityGuard.js` — `findDuplicateNicknameOwner` & `suggestUniqueNickname`) ครบทุกจุดตั้งชื่อ (`CustomerQuickEditModal.vue`, `PhoneticManager.vue`, `Dashboard.vue`, และ auto-learn ใน `useChatProcessor.js`) — แจ้งเตือนสีแดงทันทีเมื่อชื่อซ้ำกับลูกค้าอื่น, บล็อกการบันทึกชื่อซ้ำข้ามบัญชี YouTube, และมีปุ่มคลิก 1 ทีแนะนำชื่อไม่ซ้ำอัตโนมัติ (เช่น `"พี่นก 2"`)',
-        'เกราะป้องกันชื่อและที่อยู่ลูกค้า 5 ชั้น ป้องกันการส่งของผิดคน (`CustomerQuickEditModal.vue`, `nickname.js`) — เตือนทันทีและขอคำยืนยันเมื่อเปลี่ยนชื่อไปชนลูกค้าเดิมในสมุดที่อยู่/รายการจัดส่ง (`detectCrossCustomerCollision`), บล็อกไม่ให้นำที่อยู่เดิมของลูกค้าคนหนึ่งไปเขียนทับอีกคน และจำกัดการแก้สต็อกของข้อความจองแทนเฉพาะ `uid` ของข้อความนั้น',
-      ],
-      fixed: [
-        'ล็อกคีย์ `nicknames/` ให้บันทึกได้เฉพาะบัญชี YouTube จริง (`UC...` และ `@handle`) เท่านั้น — ห้ามเขียน `nicknames/` จากข้อความจองแทน (`isProxyEdit`), คีย์ชั่วคราว (`proxy-*`, `manual*`, `name:*`), หรือชื่อไทยธรรมดา รวมถึงบล็อกใน `Dashboard.vue` และ `PhoneticManager.vue` พร้อมคง Read-Side Isolation ใน `nickname.js`',
       ],
     },
   },

@@ -164,9 +164,7 @@ html, body, #history-app {
 
 .page-nav-bar {
   height: 54px;
-  background: rgba(13, 18, 30, 0.96);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(13, 18, 30, 0.98);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;

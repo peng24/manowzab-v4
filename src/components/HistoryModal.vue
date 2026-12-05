@@ -2497,6 +2497,9 @@ async function showOwnerItems(ownerName) {
     willClose: () => {
       if (localCleanup) localCleanup();
     },
+    didDestroy: () => {
+      if (localCleanup) localCleanup();
+    },
     didOpen: () => {
       const handler = async (detailStr) => {
         const [numStr, vid] = String(detailStr || '').split('|');
@@ -2600,9 +2603,6 @@ async function showOwnerItems(ownerName) {
         htmlContainer.addEventListener('click', delegatedClick);
       }
 
-      const swalEl = Swal.getPopup();
-      let observer = null;
-      let observerTimeout = null;
       let cleaned = false;
 
       localCleanup = () => {
@@ -2614,32 +2614,11 @@ async function showOwnerItems(ownerName) {
         if (activeOwnerName.value === ownerName) {
           activeOwnerName.value = null;
         }
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-        if (observerTimeout) {
-          clearTimeout(observerTimeout);
-          observerTimeout = null;
-        }
         if (cleanupHistoryOwnerModal === localCleanup) {
           cleanupHistoryOwnerModal = null;
         }
       };
       cleanupHistoryOwnerModal = localCleanup;
-
-      observer = new MutationObserver(() => {
-        if (!document.contains(swalEl)) {
-          localCleanup();
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
-      observerTimeout = setTimeout(() => {
-        if (observer) {
-          observer.disconnect();
-          observer = null;
-        }
-      }, 60000);
     },
   });
 
@@ -2873,8 +2852,8 @@ async function openCleanupModal() {
   flex-direction: column;
   overflow: hidden;
   box-shadow:
-    0 32px 100px rgba(0, 0, 0, 0.82),
-    0 0 40px rgba(229, 184, 105, 0.06),
+    0 18px 40px rgba(0, 0, 0, 0.76),
+    0 0 0 1px rgba(229, 184, 105, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
@@ -3614,12 +3593,10 @@ async function openCleanupModal() {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.45) 50%,
-    transparent 100%
+    rgba(255, 255, 255, 0.18) 75%,
+    rgba(255, 255, 255, 0.4) 100%
   );
-  transform: translate3d(-100%, 0, 0);
-  animation: mini-shimmer-slide 3.2s linear infinite;
-  will-change: transform;
+  pointer-events: none;
 }
 
 @keyframes mini-shimmer-slide {

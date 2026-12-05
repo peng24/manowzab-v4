@@ -256,8 +256,7 @@ defineExpose({ openEditor, open: openEditor, closeEditor, close: closeEditor });
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(6px);
+  background: rgba(6, 10, 18, 0.86);
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -278,7 +277,7 @@ defineExpose({ openEditor, open: openEditor, closeEditor, close: closeEditor });
   max-height: 85vh;
   overflow-y: auto;
   border: 1px solid #333;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.72);
   animation: modalSlideUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 

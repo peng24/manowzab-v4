@@ -17,6 +17,17 @@
 
 export const changelog = [
   {
+    version: '5.13.0',
+    date: '2026-12-05',
+    changes: {
+      added: [
+        'เพิ่ม **หน้ารวมรูปสินค้าเต็มจอ (`/photos/`)** (`PhotoGalleryPage.vue`, `ProductPhotoGallery.vue`, `photos/index.html`) — รองรับทั้ง **ไลฟ์ปัจจุบัน (อัปเดตสดอัตโนมัติ)** และ **ไลฟ์ย้อนหลังทุกวัน** จาก `history/` (รองรับลิงก์ตรง `?v=<videoId>`), ปรับขนาดการ์ด 3 ระดับ (ใหญ่/ปกติ/เล็ก), กรองตามสถานะ (`ทั้งหมด/มีรูป/ยังไม่มีรูป/🚩 แจ้งแล้ว/👯 รูปซ้ำ/✅ ปกติ`), ค้นหา `#เบอร์`/ชื่อ/ไซส์/สาเหตุ, Lightbox กดลูกศร `←`/`→` + `Esc`, และปุ่ม **คัดลอกสรุปรายการแจ้งปัญหา** (`formatCaptureFeedbackReport`)',
+        'เพิ่ม **แท็บที่ 4 `🖼️ รูปสินค้า` ในหน้าประวัติการขาย** (`HistoryModal.vue`) และปุ่มทางลัดเปิดหน้ารวมรูปบนกระดานหลัก (`StockGrid.vue`), เมนูเครื่องมือ (`Header.vue`) และแถบนำทางทุกหน้าย่อย (`HistoryPage`, `ShippingPage`, `AddressPage`)',
+        'เพิ่มเหตุผล **`👯 รูปซ้ำ` (`duplicate` + `duplicateOf`)** และปุ่ม **เชื่อมคู่รูปซ้ำทั้ง 2 เบอร์ใน 1 คลิก** (`saveDuplicatePairFeedback` พร้อมปุ่มด่วน `#N-1`/`#N+1` และปุ่มกระโดดข้ามไปเทียบอีกรูปทันที) โดยโหลดทั้งไลฟ์ในคำขอเดียว (`fetchSessionCaptureFeedback`) และซิงค์รองรับในฝั่ง AI (`capture_telemetry.py`, `analyze_capture_logs.py`) ครบ 43 ไฟล์ / 1,002 tests',
+      ],
+    },
+  },
+  {
     version: '5.12.0',
     date: '2026-12-05',
     changes: {
@@ -227,16 +238,6 @@ export const changelog = [
       fixed: [
         'กวาดล้างบั๊กและยกระดับความแม่นยำระบบ AI ตรวจจับราคาและไซส์คู่หู (`live-product-capture-ai` v1.5.6) ครบทั้ง 47 ไฟล์ (3 ระยะ) — กันคำผสมไทย (`ลายดอก`, `แขนยาว`, `เดรสยาว`, `ชอบ`, `กระสอบ`, `บอก`, `ส่งออก`) ไม่ให้ตัดราคา/สร้างสเปกหลอก, คงรหัส 3 หลัก (`#100–#300`), แก้ `"สี่สิบ หนึ่งร้อย"` ไม่ให้รวมเป็น `41100`, ล้าง `trailing_text` ทุกจุด early return และแยกสเปกข้ามรายการ',
         'เสริมความปลอดภัยและความเสถียรฝั่ง AI (`firebase_sync`, `session_resolver`, `live_status_monitor`, `database`, `chrome_caption_reader`, `capture_coordinator`, Launchers & Batch) — validate `video_id`/`item_num` + `redact_secrets` + retry HTTP 401, พาร์ส `ytInitialPlayerResponse` ด้วย `raw_decode` ไม่หลงจับ sidebar, เปิด SQLite WAL + คงราคาที่แก้เอง (`updated_by_user=1`), รองรับ `.vtt` + กันไฟล์ซับชนกันในวันเดียวกัน, กัน `ChromeCaptionReader` ไม่ให้จับหน้าต่างที่มี `" - "`, และเพิ่มชุดทดสอบ `test_full_audit_wave123.py` (ผ่านครบ 123/123 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.8.1',
-    date: '2026-11-26',
-    changes: {
-      fixed: [
-        'แก้ Error `Auto Cleanup Error: Index not defined` บน path `/history` — เพิ่ม `".indexOn": ["timestamp"]` ใน `database.rules.json` พร้อมเพิ่ม Fallback อัตโนมัติใน `useAutoCleanup.js` ให้สลับมาอ่านและกรองฝั่ง client ทันทีหากยังไม่ได้ deploy index rules บน Firebase Console',
-        'ลดข้อความแจ้งเตือนซ้ำ `⚠️ WARN Duplicate message` ในคอนโซล (`chat.js`) — ข้ามข้อความ `LCC...` ที่เคยเห็นแล้วทันทีใน `onChildAdded` และปรับ log การกันซ้ำใน `addMessage()` เป็น `logger.debug` โดยยังคงป้องกันข้อความซ้ำ 100%',
       ],
     },
   },

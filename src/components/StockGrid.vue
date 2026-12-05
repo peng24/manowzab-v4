@@ -100,6 +100,17 @@
               <option value="queue">มีคิว</option>
             </select>
           </div>
+
+          <a
+            :href="photosGalleryUrl"
+            target="_blank"
+            class="btn-stock-photos"
+            :title="`เปิดหน้ารวมรูปสินค้า & แจ้งรูปเพี้ยน/รูปซ้ำ (${photoItemCount} รูปในไลฟ์นี้)`"
+          >
+            <i class="fa-solid fa-images"></i>
+            <span class="btn-stock-photos-label">รวมรูป</span>
+            <span v-if="photoItemCount > 0" class="btn-stock-photos-count">{{ photoItemCount }}</span>
+          </a>
         </div>
       </div>
 
@@ -452,7 +463,10 @@ import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/de
 import { resolveShippingCycleDate, formatDateToYYYYMMDD } from "../utils/chatParserUtils";
 import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } from "../utils/timeFormatUtils";
 import { formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
+import { hasProductImage } from "../utils/productImageUtils";
 import Swal from "sweetalert2";
+
+const baseUrl = import.meta.env.BASE_URL || "/";
 
 const DEBUG_MODE = false;
 const logger = { log: (...args) => DEBUG_MODE && console.log(...args) };
@@ -468,6 +482,24 @@ const gridSmoothScroll = useSmoothScroll(gridContainer);
 const highlightedId = ref(null);
 const newOrders = ref(new Set());
 const activeFilter = ref("all");
+
+const photosGalleryUrl = computed(() => {
+  const vid = typeof systemStore.currentVideoId === "string" ? systemStore.currentVideoId.trim() : "";
+  if (vid && vid !== "demo") {
+    return `${baseUrl}photos/?v=${encodeURIComponent(vid)}`;
+  }
+  return `${baseUrl}photos/`;
+});
+
+const photoItemCount = computed(() => {
+  const data = stockStore.stockData;
+  if (!data || typeof data !== "object") return 0;
+  let count = 0;
+  for (const val of Object.values(data)) {
+    if (hasProductImage(val)) count++;
+  }
+  return count;
+});
 
 // 🚀 Performance: Cache queue lengths map for O(1) template accesses
 const queueLengthsMap = computed(() => {
@@ -2938,12 +2970,46 @@ watch(
   color: #ffffff;
 }
 
+.btn-stock-photos {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  font-size: 0.78em;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.btn-stock-photos:hover {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: rgba(251, 191, 36, 0.7);
+  color: #fffbeb;
+}
+
+.btn-stock-photos-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.6);
+  font-size: 0.88em;
+  font-weight: 800;
+}
+
 @media (max-width: 768px) {
   .stock-search-input {
     width: 105px;
   }
   .stock-search-input:focus {
     width: 135px;
+  }
+  .btn-stock-photos-label {
+    display: none;
   }
 }
 </style>

@@ -287,9 +287,9 @@
                 </template>
              </div>
 
-             <!-- Unified Controls Bar: Search + Quick Status Filter + Segmented View Tabs -->
+              <!-- Unified Controls Bar: Search + Quick Status Filter + Segmented View Tabs -->
              <div class="controls-bar">
-                <div class="search-wrapper">
+                <div v-if="viewMode !== 'photos'" class="search-wrapper">
                   <i class="fa-solid fa-magnifying-glass search-icon"></i>
                   <input 
                     v-model="searchQuery" 
@@ -306,6 +306,10 @@
                   >
                     <i class="fa-solid fa-xmark"></i>
                   </button>
+                </div>
+                <div v-else class="history-photos-bar-hint">
+                  <i class="fa-solid fa-images" style="color: #fbbf24;"></i>
+                  <span>ตรวจรูปสินค้า แจ้งรูปเพี้ยน หรือเชื่อมคู่รูปซ้ำใน 1 คลิก</span>
                 </div>
 
                 <div v-if="viewMode === 'grid'" class="status-filter-pills">
@@ -349,6 +353,15 @@
                     </button>
                     <button 
                         class="seg-btn" 
+                        :class="{ active: viewMode === 'photos' }"
+                        @click="setViewMode('photos')"
+                        title="มุมมองรวมรูปสินค้าทั้งหมด & แจ้งรูปเพี้ยน/รูปซ้ำ"
+                    >
+                        <i class="fa-solid fa-images"></i> รูปสินค้า
+                        <span v-if="historyPhotoCount > 0" class="chat-mode-count">{{ historyPhotoCount }}</span>
+                    </button>
+                    <button 
+                        class="seg-btn" 
                         :class="{ active: viewMode === 'chat' }"
                         @click="setViewMode('chat')"
                         title="ดูประวัติแชทย้อนหลัง (เหมือนตอนไลฟ์สด)"
@@ -357,6 +370,15 @@
                         <span v-if="loadedChatVideoId === selectedId && historyChats.length > 0" class="chat-mode-count">{{ historyChats.length }}</span>
                     </button>
                   </div>
+                  <a
+                      v-if="viewMode === 'photos' && selectedId"
+                      :href="`${baseUrl}photos/?v=${encodeURIComponent(selectedId)}`"
+                      target="_blank"
+                      class="btn-expand-grid"
+                      title="เปิดหน้ารวมรูปสินค้าแบบเต็มหน้าจอในแท็บใหม่"
+                  >
+                      <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                  </a>
                   <button 
                       v-if="viewMode === 'grid'"
                       class="btn-expand-grid" 
@@ -366,6 +388,18 @@
                       <i class="fa-solid" :class="isFullscreen ? 'fa-compress' : 'fa-expand'"></i>
                   </button>
                 </div>
+             </div>
+
+             <!-- Photo Gallery View (Audit & Duplicate Flagging for Past Lives) -->
+             <div v-if="viewMode === 'photos'" class="history-photos-container">
+               <ProductPhotoGallery
+                 :video-id="selectedId || ''"
+                 :items-map="selectedItem?.orders || {}"
+                 :stock-size="selectedItem?.stockSize || 70"
+                 :session-title="selectedItem?.title || ''"
+                 :session-date-label="selectedItem?.timestamp ? formatDate(selectedItem.timestamp) : ''"
+                 :compact="true"
+               />
              </div>
 
              <!-- Table (List View — Friendly, No Raw UIDs) -->
@@ -899,6 +933,7 @@ import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } fro
 import { formatCompactStockSize, formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
 import { hasProductImage, extractPreservedProductFields } from "../utils/productImageUtils";
 import ProductPhotoViewer from "./ProductPhotoViewer.vue";
+import ProductPhotoGallery from "./ProductPhotoGallery.vue";
 import { useSystemStore } from "../stores/system";
 import { useStockStore } from "../stores/stock";
 import { useCustomerStore } from "../stores/customer";
@@ -932,8 +967,18 @@ const sidebarSearchQuery = ref("");
 const savedHistoryViewMode =
   typeof localStorage !== "undefined" ? localStorage.getItem("manowzab_history_view_mode") : null;
 const viewMode = ref(
-  ["grid", "list", "chat"].includes(savedHistoryViewMode) ? savedHistoryViewMode : "grid"
-); // 'grid' | 'list' | 'chat'
+  ["grid", "list", "photos", "chat"].includes(savedHistoryViewMode) ? savedHistoryViewMode : "grid"
+); // 'grid' | 'list' | 'photos' | 'chat'
+
+const historyPhotoCount = computed(() => {
+  const orders = selectedItem.value?.orders;
+  if (!orders || typeof orders !== "object") return 0;
+  let count = 0;
+  for (const val of Object.values(orders)) {
+    if (hasProductImage(val)) count++;
+  }
+  return count;
+});
 const statusFilter = ref("all"); // 'all' | 'sold' | 'vacant'
 const mobileSidebarOpen = ref(false);
 const isFullscreen = ref(false);
@@ -5079,5 +5124,21 @@ async function openCleanupModal() {
   .view-toggles {
     margin-left: 0;
   }
+}
+
+.history-photos-bar-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.history-photos-container {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
 }
 </style>

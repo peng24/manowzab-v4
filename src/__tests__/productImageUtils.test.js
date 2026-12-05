@@ -8,8 +8,13 @@ import {
   buildProductImageMap,
   detectNewProductImages,
   CAPTURE_FEEDBACK_REASONS,
+  buildSessionFeedbackPath,
   buildCaptureFeedbackPath,
   buildCaptureFeedbackPayload,
+  normalizeSessionFeedbackSnapshot,
+  buildPhotoGalleryItems,
+  filterPhotoGalleryItems,
+  formatCaptureFeedbackReport,
 } from "../utils/productImageUtils.js";
 
 describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)", () => {
@@ -180,8 +185,15 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(toastSrc).toContain("prefers-reduced-motion");
   });
 
-  it("validates capture_feedback RTDB path & payload safely (Phase 2 Web Admin Feedback)", () => {
-    expect(CAPTURE_FEEDBACK_REASONS.length).toBe(6);
+  it("validates capture_feedback RTDB path & payload safely (Phase 2 Web Admin Feedback + Duplicate Pair)", () => {
+    expect(CAPTURE_FEEDBACK_REASONS.length).toBe(7);
+    expect(CAPTURE_FEEDBACK_REASONS.some((r) => r.code === "duplicate")).toBe(true);
+
+    expect(buildSessionFeedbackPath("yOTK2YtXrPg")).toBe(
+      "settings/capture_feedback/yOTK2YtXrPg"
+    );
+    expect(buildSessionFeedbackPath("demo")).toBe("");
+    expect(buildSessionFeedbackPath("../stock")).toBe("");
 
     expect(buildCaptureFeedbackPath("yOTK2YtXrPg", 16)).toBe(
       "settings/capture_feedback/yOTK2YtXrPg/16"
@@ -213,6 +225,31 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
       note: "แม่ค้ากำลังยกเสื้อ",
     });
 
+    // Duplicate pair metadata: auto-adds "duplicate" reason, rejects self-reference
+    const dupPayload = buildCaptureFeedbackPayload({
+      itemId: 24,
+      reasons: [],
+      duplicateOf: 25,
+      source: "web_gallery",
+      updatedAt: 200,
+    });
+    expect(dupPayload).toEqual({
+      status: "issue",
+      reasons: ["duplicate"],
+      duplicateOf: 25,
+      source: "web_gallery",
+      updatedAt: 200,
+    });
+
+    const selfDupPayload = buildCaptureFeedbackPayload({
+      itemId: 24,
+      reasons: ["duplicate"],
+      duplicateOf: 24,
+      source: "web_gallery",
+      updatedAt: 201,
+    });
+    expect(selfDupPayload.duplicateOf).toBeUndefined();
+
     const unsafeImgPayload = buildCaptureFeedbackPayload({
       reasons: ["empty_rack"],
       imageUrl: "data:image/png;base64,BAD",
@@ -222,12 +259,70 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(unsafeImgPayload.source).toBe("web_viewer");
   });
 
-  it("wires Phase 2 1-click feedback into ProductPhotoViewer, ProductPhotoToast, StockGrid, and HistoryModal", () => {
+  it("normalizes RTDB feedback snapshots, builds/filters photo gallery items, and formats Thai feedback reports", () => {
+    // Sparse array RTDB snapshot -> normalized object
+    const normalized = normalizeSessionFeedbackSnapshot([
+      null,
+      { reasons: ["occluded"], note: "แขนบัง", source: "web_gallery", updatedAt: 10 },
+      null,
+      { reasons: ["duplicate"], duplicateOf: 4, source: "web_gallery", updatedAt: 20 },
+      { reasons: ["duplicate"], duplicateOf: 3, source: "web_gallery", updatedAt: 20 },
+    ]);
+    expect(Object.keys(normalized)).toEqual(["1", "3", "4"]);
+    expect(normalized["3"].duplicateOf).toBe(4);
+    expect(normalized["1"].note).toBe("แขนบัง");
+
+    // Sparse array stock + feedback -> gallery items & stats
+    const stockSparse = [
+      null,
+      { imageUrl: "https://pub-r2.dev/1.webp", price: 60, details: "อก 48 ยาว 27", owner: "พี่นก" },
+      { imageUrl: "https://pub-r2.dev/2.webp", price: 80, details: "อก 52", owner: "" },
+      { imageUrl: "https://pub-r2.dev/3.webp", price: 50, details: "อก 44" },
+      { imageUrl: "https://pub-r2.dev/4.webp", price: 50, details: "อก 44" },
+      { price: 40 }, // missing photo
+    ];
+    const { items, stats } = buildPhotoGalleryItems(stockSparse, 5, normalized);
+    expect(stats).toEqual({
+      total: 5,
+      withPhoto: 4,
+      missingPhoto: 1,
+      flagged: 3,
+      duplicate: 2,
+      clean: 1,
+    });
+
+    expect(filterPhotoGalleryItems(items, { filter: "flagged" }).map((i) => i.itemId)).toEqual([1, 3, 4]);
+    expect(filterPhotoGalleryItems(items, { filter: "duplicate" }).map((i) => i.itemId)).toEqual([3, 4]);
+    expect(filterPhotoGalleryItems(items, { filter: "missing" }).map((i) => i.itemId)).toEqual([5]);
+    expect(filterPhotoGalleryItems(items, { filter: "clean" }).map((i) => i.itemId)).toEqual([2]);
+    expect(filterPhotoGalleryItems(items, { query: "พี่นก" }).map((i) => i.itemId)).toEqual([1]);
+    expect(filterPhotoGalleryItems(items, { query: "รูปซ้ำ" }).map((i) => i.itemId)).toEqual([3, 4]);
+    expect(filterPhotoGalleryItems(items, { query: "#4" }).map((i) => i.itemId)).toEqual([3, 4]);
+
+    const report = formatCaptureFeedbackReport({
+      videoId: "in0SvwUf_aY",
+      title: "ไลฟ์เสื้อผ้าสวยๆ",
+      dateLabel: "4 ธ.ค. 69",
+      items,
+    });
+    expect(report).toContain("4 ธ.ค. 69");
+    expect(report).toContain("in0SvwUf_aY");
+    expect(report).toContain("#1:");
+    expect(report).toContain("คนบัง");
+    expect(report).toContain("#3:");
+    expect(report).toContain("รูปซ้ำกับ #4");
+  });
+
+  it("wires Phase 2 1-click feedback & Photo Gallery page across web components with GPU-only 60fps CSS", () => {
     const root = path.resolve(process.cwd(), "src");
     const viewerSrc = fs.readFileSync(path.join(root, "components/ProductPhotoViewer.vue"), "utf8");
     const toastSrc = fs.readFileSync(path.join(root, "components/ProductPhotoToast.vue"), "utf8");
+    const gallerySrc = fs.readFileSync(path.join(root, "components/ProductPhotoGallery.vue"), "utf8");
+    const galleryPageSrc = fs.readFileSync(path.join(root, "pages/PhotoGalleryPage.vue"), "utf8");
     const gridSrc = fs.readFileSync(path.join(root, "components/StockGrid.vue"), "utf8");
     const histSrc = fs.readFileSync(path.join(root, "components/HistoryModal.vue"), "utf8");
+    const headerSrc = fs.readFileSync(path.join(root, "components/Header.vue"), "utf8");
+    const viteSrc = fs.readFileSync(path.resolve(process.cwd(), "vite.config.js"), "utf8");
 
     expect(viewerSrc).toContain("CAPTURE_FEEDBACK_REASONS");
     expect(viewerSrc).toContain("saveCaptureFeedback");
@@ -239,7 +334,28 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(toastSrc).toContain("isFlagOpen");
     expect(toastSrc).not.toMatch(/\binfinite\b/);
 
+    // Photo Gallery component & standalone /photos/ page
+    expect(gallerySrc).toContain("fetchSessionCaptureFeedback");
+    expect(gallerySrc).toContain("saveDuplicatePairFeedback");
+    expect(gallerySrc).toContain("formatCaptureFeedbackReport");
+    expect(gallerySrc).not.toMatch(/\binfinite\b/);
+    expect(gallerySrc).not.toContain("queueAudio");
+    expect(gallerySrc).not.toContain("ttsService");
+
+    expect(galleryPageSrc).toContain("AuthSplash");
+    expect(galleryPageSrc).toContain("AuthGate");
+    expect(galleryPageSrc).toContain("ProductPhotoGallery");
+    expect(galleryPageSrc).toContain("system/activeVideo");
+    expect(galleryPageSrc).toContain("history");
+    expect(galleryPageSrc).not.toMatch(/\binfinite\b/);
+
+    // Navigation & History tab wiring
+    expect(viteSrc).toContain("photos/index.html");
+    expect(headerSrc).toContain("photosPageUrl");
+    expect(gridSrc).toContain("photosGalleryUrl");
     expect(gridSrc).toContain(':video-id="systemStore.currentVideoId');
     expect(histSrc).toContain(':video-id="selectedId');
+    expect(histSrc).toContain("ProductPhotoGallery");
+    expect(histSrc).toContain("viewMode === 'photos'");
   });
 });

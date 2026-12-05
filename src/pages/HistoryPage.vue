@@ -22,6 +22,9 @@
           <a :href="baseUrl" class="nav-btn">
             <i class="fa-solid fa-house"></i> หน้าหลักแดชบอร์ด
           </a>
+          <a :href="`${baseUrl}photos/`" class="nav-btn">
+            <i class="fa-solid fa-images"></i> รวมรูปสินค้า
+          </a>
           <a :href="`${baseUrl}shipping/`" class="nav-btn">
             <i class="fa-solid fa-truck-fast"></i> รายการจัดส่ง
           </a>

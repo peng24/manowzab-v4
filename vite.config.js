@@ -174,6 +174,7 @@ export default defineConfig({
         shipping: resolve(__dirname, 'shipping/index.html'),
         history: resolve(__dirname, 'history/index.html'),
         address: resolve(__dirname, 'address/index.html'),
+        photos: resolve(__dirname, 'photos/index.html'),
       },
       output: {
         manualChunks(id) {

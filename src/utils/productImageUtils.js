@@ -157,6 +157,7 @@ export function detectNewProductImages(prevImageMap, nextStock) {
  * (capture_telemetry.py & scripts/analyze_capture_logs.py).
  */
 export const CAPTURE_FEEDBACK_REASONS = Object.freeze([
+  { code: "duplicate", label: "รูปซ้ำ", icon: "👯" },
   { code: "occluded", label: "คนบัง", icon: "🙋" },
   { code: "motion_blur", label: "ขยับ/เบลอ", icon: "🏃" },
   { code: "prev_garment", label: "ติดตัวเก่า", icon: "👕" },
@@ -166,7 +167,30 @@ export const CAPTURE_FEEDBACK_REASONS = Object.freeze([
 ]);
 
 const VALID_REASON_CODES = new Set(CAPTURE_FEEDBACK_REASONS.map((r) => r.code));
+const REASON_BY_CODE = new Map(CAPTURE_FEEDBACK_REASONS.map((r) => [r.code, r]));
 const SAFE_VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{3,64}$/;
+const VALID_FEEDBACK_SOURCES = new Set(["web_toast", "web_viewer", "web_gallery"]);
+
+/**
+ * Returns the canonical Thai label metadata for a feedback reason code.
+ * @param {string} code
+ */
+export function getCaptureFeedbackReasonMeta(code) {
+  return REASON_BY_CODE.get(code) || { code: String(code || ""), label: String(code || ""), icon: "🚩" };
+}
+
+/**
+ * Builds the session-level Firebase RTDB feedback path `settings/capture_feedback/{videoId}`.
+ * Returns "" if videoId is invalid or demo.
+ *
+ * @param {unknown} videoId
+ * @returns {string}
+ */
+export function buildSessionFeedbackPath(videoId) {
+  const vid = typeof videoId === "string" ? videoId.trim() : "";
+  if (!vid || vid === "demo" || !SAFE_VIDEO_ID_REGEX.test(vid)) return "";
+  return `settings/capture_feedback/${vid}`;
+}
 
 /**
  * Builds a validated Firebase RTDB path under `settings/capture_feedback/{videoId}/{itemId}`
@@ -178,18 +202,18 @@ const SAFE_VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{3,64}$/;
  * @returns {string}
  */
 export function buildCaptureFeedbackPath(videoId, itemId) {
-  const vid = typeof videoId === "string" ? videoId.trim() : "";
-  if (!vid || vid === "demo" || !SAFE_VIDEO_ID_REGEX.test(vid)) return "";
+  const sessionPath = buildSessionFeedbackPath(videoId);
+  if (!sessionPath) return "";
   const num = parseInt(itemId, 10);
   if (!Number.isFinite(num) || num < 1 || num > 300) return "";
-  return `settings/capture_feedback/${vid}/${num}`;
+  return `${sessionPath}/${num}`;
 }
 
 /**
  * Normalizes and validates a photo issue feedback payload before saving to Firebase RTDB.
  * Returns null if no valid reason codes remain (caller should delete/clear the node).
  *
- * @param {{ reasons?: unknown[], imageUrl?: string, source?: string, note?: string, updatedAt?: number }} input
+ * @param {{ reasons?: unknown[], imageUrl?: string, source?: string, note?: string, duplicateOf?: number|string|null, itemId?: number|string, updatedAt?: number }} input
  * @returns {Record<string, any> | null}
  */
 export function buildCaptureFeedbackPayload(input = {}) {
@@ -201,13 +225,26 @@ export function buildCaptureFeedbackPayload(input = {}) {
       reasons.push(code);
     }
   }
+
+  const selfId = parseInt(input?.itemId, 10);
+  const rawDup = parseInt(input?.duplicateOf, 10);
+  const duplicateOf =
+    Number.isFinite(rawDup) &&
+    rawDup >= 1 &&
+    rawDup <= 300 &&
+    (!Number.isFinite(selfId) || rawDup !== selfId)
+      ? rawDup
+      : null;
+
+  if (duplicateOf !== null && !reasons.includes("duplicate")) {
+    reasons.unshift("duplicate");
+  }
   if (reasons.length === 0) return null;
 
   const safeUrl = getSafeProductImageUrl(input?.imageUrl);
-  const cleanSource =
-    input?.source === "web_toast" || input?.source === "web_viewer"
-      ? input.source
-      : "web_viewer";
+  const cleanSource = VALID_FEEDBACK_SOURCES.has(input?.source)
+    ? input.source
+    : "web_viewer";
   const cleanNote =
     typeof input?.note === "string" ? input.note.trim().slice(0, 160) : "";
 
@@ -220,6 +257,233 @@ export function buildCaptureFeedbackPayload(input = {}) {
       : Date.now(),
   };
   if (safeUrl) payload.imageUrl = safeUrl;
+  if (duplicateOf !== null && reasons.includes("duplicate")) {
+    payload.duplicateOf = duplicateOf;
+  }
   if (cleanNote) payload.note = cleanNote;
   return payload;
+}
+
+/**
+ * Normalizes a Firebase RTDB snapshot of `settings/capture_feedback/{videoId}`
+ * (which RTDB may return as either an object or a sparse array `[null, ...]`)
+ * into a clean dictionary keyed by string itemId (`"1"`, `"2"`, ...).
+ *
+ * @param {unknown} rawSnapshot
+ * @returns {Record<string, { status: string, reasons: string[], duplicateOf: number | null, note: string, source: string, updatedAt: number, imageUrl: string }>}
+ */
+export function normalizeSessionFeedbackSnapshot(rawSnapshot) {
+  const map = {};
+  if (!rawSnapshot || typeof rawSnapshot !== "object") return map;
+
+  const entries = Array.isArray(rawSnapshot)
+    ? rawSnapshot.map((v, idx) => [String(idx), v])
+    : Object.entries(rawSnapshot);
+
+  for (const [key, val] of entries) {
+    const itemId = parseInt(key, 10);
+    if (!Number.isFinite(itemId) || itemId < 1 || itemId > 300) continue;
+    if (!val || typeof val !== "object") continue;
+
+    const reasons = Array.isArray(val.reasons)
+      ? val.reasons
+          .map((r) => (typeof r === "string" ? r.trim() : ""))
+          .filter((r, i, arr) => r && VALID_REASON_CODES.has(r) && arr.indexOf(r) === i)
+      : [];
+    if (reasons.length === 0) continue;
+
+    const rawDup = parseInt(val.duplicateOf, 10);
+    const duplicateOf =
+      reasons.includes("duplicate") &&
+      Number.isFinite(rawDup) &&
+      rawDup >= 1 &&
+      rawDup <= 300 &&
+      rawDup !== itemId
+        ? rawDup
+        : null;
+
+    map[String(itemId)] = {
+      status: "issue",
+      reasons,
+      duplicateOf,
+      note: typeof val.note === "string" ? val.note.trim().slice(0, 160) : "",
+      source: VALID_FEEDBACK_SOURCES.has(val.source) ? val.source : "web_viewer",
+      updatedAt: Number.isFinite(Number(val.updatedAt)) ? Number(val.updatedAt) : 0,
+      imageUrl: getSafeProductImageUrl(val.imageUrl),
+    };
+  }
+  return map;
+}
+
+/**
+ * Builds normalized gallery rows (1..effectiveSize) combining `stock/{videoId}` and
+ * `settings/capture_feedback/{videoId}` plus summary counts for the Photo Audit Gallery.
+ *
+ * @param {Record<string, any> | any[] | null | undefined} stockData
+ * @param {number} stockSize
+ * @param {Record<string, any> | null | undefined} feedbackMap
+ */
+export function buildPhotoGalleryItems(stockData, stockSize = 50, feedbackMap = {}) {
+  const normalizedStock = {};
+  let maxKey = 0;
+
+  if (stockData && typeof stockData === "object") {
+    const entries = Array.isArray(stockData)
+      ? stockData.map((v, idx) => [String(idx), v])
+      : Object.entries(stockData);
+    for (const [key, val] of entries) {
+      const id = parseInt(key, 10);
+      if (!Number.isFinite(id) || id < 1 || id > 300) continue;
+      if (val && typeof val === "object") {
+        normalizedStock[id] = val;
+        if (id > maxKey) maxKey = id;
+      }
+    }
+  }
+
+  const fbMap = feedbackMap && typeof feedbackMap === "object" ? feedbackMap : {};
+  for (const key of Object.keys(fbMap)) {
+    const id = parseInt(key, 10);
+    if (Number.isFinite(id) && id >= 1 && id <= 300 && id > maxKey) {
+      maxKey = id;
+    }
+  }
+
+  const parsedSize = parseInt(stockSize, 10);
+  const clampedSize = Number.isFinite(parsedSize)
+    ? Math.max(0, Math.min(300, parsedSize))
+    : 0;
+  const effectiveSize = Math.max(clampedSize, maxKey);
+
+  const items = [];
+  const stats = {
+    total: effectiveSize,
+    withPhoto: 0,
+    missingPhoto: 0,
+    flagged: 0,
+    duplicate: 0,
+    clean: 0,
+  };
+
+  for (let id = 1; id <= effectiveSize; id++) {
+    const raw = normalizedStock[id] || {};
+    const imageUrl = getSafeProductImageUrl(raw.imageUrl);
+    const tryonImageUrl = getSafeProductImageUrl(raw.tryonImageUrl);
+    const hasPhoto = Boolean(imageUrl || tryonImageUrl);
+    const fb = fbMap[String(id)] || null;
+    const isFlagged = Boolean(fb && Array.isArray(fb.reasons) && fb.reasons.length > 0);
+    const isDuplicate = Boolean(isFlagged && fb.reasons.includes("duplicate"));
+
+    if (hasPhoto) stats.withPhoto++;
+    else stats.missingPhoto++;
+    if (isFlagged) stats.flagged++;
+    else if (hasPhoto) stats.clean++;
+    if (isDuplicate) stats.duplicate++;
+
+    const priceNum = Number(raw.price);
+    const updatedNum = Number(raw.imageUpdatedAt);
+    items.push({
+      itemId: id,
+      imageUrl,
+      tryonImageUrl,
+      hasPhoto,
+      owner: typeof raw.owner === "string" ? raw.owner.trim() : "",
+      price: Number.isFinite(priceNum) && priceNum > 0 ? priceNum : 0,
+      details: typeof raw.details === "string" ? raw.details.trim() : "",
+      queueCount: Array.isArray(raw.queue) ? raw.queue.length : 0,
+      imageUpdatedAt: Number.isFinite(updatedNum) && updatedNum > 0 ? updatedNum : 0,
+      feedback: fb,
+      isFlagged,
+      isDuplicate,
+    });
+  }
+
+  return { items, stats };
+}
+
+/**
+ * Filters gallery items by status chip and free-text query (#number, owner, size, note, reason).
+ *
+ * @param {Array<Record<string, any>>} items
+ * @param {{ filter?: string, query?: string }} options
+ */
+export function filterPhotoGalleryItems(items, { filter = "all", query = "" } = {}) {
+  if (!Array.isArray(items)) return [];
+  const q = typeof query === "string" ? query.trim().toLowerCase() : "";
+  const numOnly = q.replace(/^#/, "");
+
+  return items.filter((item) => {
+    if (filter === "with_photo" && !item.hasPhoto) return false;
+    if (filter === "missing" && item.hasPhoto) return false;
+    if (filter === "flagged" && !item.isFlagged) return false;
+    if (filter === "duplicate" && !item.isDuplicate) return false;
+    if (filter === "clean" && (!item.hasPhoto || item.isFlagged)) return false;
+
+    if (!q) return true;
+    const idStr = String(item.itemId);
+    const isHashNumQuery = /^#\d+$/.test(q);
+    if (isHashNumQuery) {
+      if (idStr === numOnly) return true;
+      if (item.feedback?.duplicateOf && String(item.feedback.duplicateOf) === numOnly) return true;
+      return false;
+    }
+
+    if (idStr === numOnly || idStr.includes(numOnly)) return true;
+    if (item.owner && item.owner.toLowerCase().includes(q)) return true;
+    if (item.details && item.details.toLowerCase().includes(q)) return true;
+    if (item.price && String(item.price) === numOnly) return true;
+
+    const fb = item.feedback;
+    if (fb) {
+      if (fb.note && fb.note.toLowerCase().includes(q)) return true;
+      if (fb.duplicateOf && (String(fb.duplicateOf) === numOnly || `#${fb.duplicateOf}` === q)) {
+        return true;
+      }
+      if (Array.isArray(fb.reasons)) {
+        for (const code of fb.reasons) {
+          const meta = getCaptureFeedbackReasonMeta(code);
+          if (code.includes(q) || meta.label.toLowerCase().includes(q)) return true;
+        }
+      }
+    }
+    return false;
+  });
+}
+
+/**
+ * Builds a clean copy-ready Thai report summarizing all flagged/duplicate photos in a session.
+ *
+ * @param {{ videoId?: string, title?: string, dateLabel?: string, items?: Array<Record<string, any>> }} input
+ * @returns {string}
+ */
+export function formatCaptureFeedbackReport({ videoId = "", title = "", dateLabel = "", items = [] } = {}) {
+  const flagged = (Array.isArray(items) ? items : []).filter((it) => it?.isFlagged);
+  const headerParts = ["📋 สรุปแจ้งรูปสินค้าเพี้ยน/ซ้ำ"];
+  if (dateLabel) headerParts.push(`(${dateLabel})`);
+  if (videoId) headerParts.push(`[${videoId}]`);
+
+  const lines = [headerParts.join(" ")];
+  if (title) lines.push(`ไลฟ์: ${title}`);
+
+  if (flagged.length === 0) {
+    lines.push("✅ ยังไม่มีรายการที่แจ้งปัญหา");
+    return lines.join("\n");
+  }
+
+  lines.push(`พบแจ้งปัญหาทั้งหมด ${flagged.length} รายการ:`);
+  for (const item of flagged) {
+    const fb = item.feedback || {};
+    const reasonText = (fb.reasons || [])
+      .map((code) => {
+        const meta = getCaptureFeedbackReasonMeta(code);
+        if (code === "duplicate" && fb.duplicateOf) {
+          return `${meta.icon} ${meta.label}กับ #${fb.duplicateOf}`;
+        }
+        return `${meta.icon} ${meta.label}`;
+      })
+      .join(", ");
+    const extra = fb.note ? ` — "${fb.note}"` : "";
+    lines.push(`• #${item.itemId}: ${reasonText}${extra}`);
+  }
+  return lines.join("\n");
 }

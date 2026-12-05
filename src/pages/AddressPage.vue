@@ -55,6 +55,9 @@
           <a :href="`${baseUrl}history/`" class="ap-nav-link" title="ไปหน้าประวัติการขาย">
             <i class="fa-solid fa-clock-rotate-left"></i> ประวัติ
           </a>
+          <a :href="`${baseUrl}photos/`" class="ap-nav-link" title="ไปหน้ารวมรูปสินค้า & แจ้งรูปเพี้ยน">
+            <i class="fa-solid fa-images"></i> รวมรูป
+          </a>
 
           <button class="ap-icon-btn refresh" @click="refreshData" title="รีเฟรชข้อมูล">
             <i class="fa-solid fa-arrows-rotate" :class="{ 'fa-spin': isRefreshing }"></i>

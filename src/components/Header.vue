@@ -231,6 +231,10 @@
                 <i class="fa-solid fa-clock-rotate-left"></i>
                 <span>ประวัติการจอง</span>
               </a>
+              <a :href="photosPageUrl" target="_blank" class="menu-photos-page" @click="showDropdown = false">
+                <i class="fa-solid fa-images" style="color: #fbbf24;"></i>
+                <span>รวมรูปสินค้า & แจ้งรูปเพี้ยน</span>
+              </a>
               <a @click="openLiveSummary" class="menu-summary">
                 <i class="fa-solid fa-trophy" style="color: #f59e0b;"></i>
                 <span>สรุปผลการขายไลฟ์</span>
@@ -377,6 +381,14 @@ const openPhoneticManager = inject("openPhoneticManager");
 
 const shippingCycleLabel = computed(() => {
   return formatShippingCycleLabel(systemStore.shippingCycle);
+});
+
+const photosPageUrl = computed(() => {
+  const vid = typeof systemStore.currentVideoId === "string" ? systemStore.currentVideoId.trim() : "";
+  if (vid && vid !== "demo") {
+    return `${baseUrl}photos/?v=${encodeURIComponent(vid)}`;
+  }
+  return `${baseUrl}photos/`;
 });
 
 function handleOpenHistory() {

@@ -762,6 +762,7 @@
         <div class="queue-body">
           <ProductPhotoViewer
             v-if="editingId"
+            :video-id="selectedId || ''"
             :item-id="editingId"
             :image-url="getStockItem(editingId).imageUrl || ''"
             :tryon-image-url="getStockItem(editingId).tryonImageUrl || ''"

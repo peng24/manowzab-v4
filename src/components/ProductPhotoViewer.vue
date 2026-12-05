@@ -64,6 +64,45 @@
         >
           <i class="fa-solid fa-download"></i> บันทึก
         </a>
+        <button
+          v-if="canSendFeedback"
+          type="button"
+          class="photo-action-btn"
+          :class="{ flagged: selectedReasons.length > 0, active: showFeedbackPicker }"
+          @click="showFeedbackPicker = !showFeedbackPicker"
+          title="แจ้งปัญหารูปสินค้าเพื่อนำไปปรับปรุง AI แคปรูป"
+        >
+          <i :class="selectedReasons.length > 0 ? 'fa-solid fa-flag' : 'fa-regular fa-flag'"></i>
+          {{ selectedReasons.length > 0 ? `แจ้งแล้ว (${selectedReasons.length})` : "แจ้งรูปเพี้ยน" }}
+        </button>
+      </div>
+
+      <!-- 🏷️ 1-Click Photo Quality Feedback Drawer (saves to settings/capture_feedback) -->
+      <div v-if="canSendFeedback && showFeedbackPicker" class="photo-feedback-drawer">
+        <div class="photo-feedback-chips">
+          <button
+            v-for="r in CAPTURE_FEEDBACK_REASONS"
+            :key="r.code"
+            type="button"
+            class="photo-feedback-chip"
+            :class="{ selected: selectedReasons.includes(r.code) }"
+            :disabled="isSavingFeedback"
+            @click="toggleFeedbackReason(r.code)"
+          >
+            {{ r.icon }} {{ r.label }}
+          </button>
+          <button
+            v-if="selectedReasons.length > 0"
+            type="button"
+            class="photo-feedback-clear"
+            :disabled="isSavingFeedback"
+            @click="clearFeedback"
+            title="ยกเลิกการแจ้งรูปนี้"
+          >
+            ล้าง
+          </button>
+        </div>
+        <div v-if="feedbackStatus" class="photo-feedback-status">{{ feedbackStatus }}</div>
       </div>
     </div>
 
@@ -119,16 +158,26 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { getSafeProductImageUrl } from "../utils/productImageUtils";
+import {
+  CAPTURE_FEEDBACK_REASONS,
+  buildCaptureFeedbackPath,
+  getSafeProductImageUrl,
+} from "../utils/productImageUtils";
+import {
+  fetchCaptureFeedback,
+  saveCaptureFeedback,
+} from "../utils/captureFeedbackSync";
 
 const props = defineProps({
   itemId: { type: [Number, String], required: true },
   imageUrl: { type: String, default: "" },
   tryonImageUrl: { type: String, default: "" },
+  videoId: { type: String, default: "" },
 });
 
 const mainUrl = computed(() => getSafeProductImageUrl(props.imageUrl));
 const tryonUrl = computed(() => getSafeProductImageUrl(props.tryonImageUrl));
+const canSendFeedback = computed(() => Boolean(buildCaptureFeedbackPath(props.videoId, props.itemId)));
 const activeTab = ref("main");
 const loadError = ref(false);
 const showLightbox = ref(false);
@@ -136,19 +185,83 @@ const isCopying = ref(false);
 const copyLabel = ref("คัดลอกรูป");
 let copyResetTimer = null;
 
+// 1-Click Photo Feedback state
+const showFeedbackPicker = ref(false);
+const selectedReasons = ref([]);
+const isSavingFeedback = ref(false);
+const feedbackStatus = ref("");
+let feedbackStatusTimer = null;
+let feedbackLoadSeq = 0;
+
 const activeUrl = computed(() => {
   if (activeTab.value === "tryon" && tryonUrl.value) return tryonUrl.value;
   return mainUrl.value || tryonUrl.value || "";
 });
 
+async function loadExistingFeedback() {
+  const seq = ++feedbackLoadSeq;
+  selectedReasons.value = [];
+  feedbackStatus.value = "";
+  showFeedbackPicker.value = false;
+  if (!canSendFeedback.value) return;
+  const existing = await fetchCaptureFeedback(props.videoId, props.itemId);
+  if (seq !== feedbackLoadSeq) return;
+  if (existing && Array.isArray(existing.reasons)) {
+    selectedReasons.value = [...existing.reasons];
+  }
+}
+
 watch(
-  () => [props.itemId, props.imageUrl, props.tryonImageUrl],
+  () => [props.videoId, props.itemId, props.imageUrl, props.tryonImageUrl],
   () => {
     loadError.value = false;
     activeTab.value = mainUrl.value ? "main" : "tryon";
     showLightbox.value = false;
-  }
+    loadExistingFeedback();
+  },
+  { immediate: true }
 );
+
+function setTransientFeedbackStatus(msg) {
+  feedbackStatus.value = msg;
+  if (feedbackStatusTimer) clearTimeout(feedbackStatusTimer);
+  feedbackStatusTimer = setTimeout(() => {
+    feedbackStatus.value = "";
+  }, 2600);
+}
+
+async function persistFeedbackReasons(nextReasons) {
+  if (!canSendFeedback.value || isSavingFeedback.value) return;
+  isSavingFeedback.value = true;
+  try {
+    const res = await saveCaptureFeedback(props.videoId, props.itemId, {
+      reasons: nextReasons,
+      imageUrl: activeUrl.value,
+      source: "web_viewer",
+    });
+    if (res.ok) {
+      selectedReasons.value = res.cleared ? [] : [...nextReasons];
+      setTransientFeedbackStatus(
+        res.cleared ? "ล้างการแจ้งแล้ว" : "✓ บันทึกแล้ว — จะนำไปจูน AI แคปรูป"
+      );
+    } else {
+      setTransientFeedbackStatus("บันทึกไม่สำเร็จ กรุณาลองใหม่");
+    }
+  } finally {
+    isSavingFeedback.value = false;
+  }
+}
+
+function toggleFeedbackReason(code) {
+  const set = new Set(selectedReasons.value);
+  if (set.has(code)) set.delete(code);
+  else set.add(code);
+  persistFeedbackReasons(Array.from(set));
+}
+
+function clearFeedback() {
+  persistFeedbackReasons([]);
+}
 
 function switchTab(tab) {
   activeTab.value = tab;
@@ -225,6 +338,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleLightboxKeydown, true);
   if (copyResetTimer) clearTimeout(copyResetTimer);
+  if (feedbackStatusTimer) clearTimeout(feedbackStatusTimer);
 });
 </script>
 
@@ -383,6 +497,77 @@ onUnmounted(() => {
 .photo-action-btn.primary:hover {
   background: rgba(217, 119, 6, 0.55);
   color: #ffffff;
+}
+
+.photo-action-btn.flagged {
+  background: rgba(153, 27, 27, 0.42);
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #fecaca;
+}
+
+.photo-action-btn.active {
+  border-color: rgba(251, 191, 36, 0.7);
+}
+
+.photo-feedback-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(2, 6, 23, 0.68);
+  border: 1px solid rgba(248, 113, 113, 0.28);
+}
+
+.photo-feedback-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.photo-feedback-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.9);
+  color: #cbd5e1;
+  font-size: 0.74em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.photo-feedback-chip:hover {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #ffffff;
+}
+
+.photo-feedback-chip.selected {
+  background: rgba(220, 38, 38, 0.32);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+.photo-feedback-clear {
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.72em;
+  cursor: pointer;
+}
+
+.photo-feedback-clear:hover {
+  color: #f8fafc;
+  border-color: rgba(148, 163, 184, 0.6);
+}
+
+.photo-feedback-status {
+  font-size: 0.73em;
+  color: #6ee7b7;
+  font-weight: 600;
 }
 
 .product-lightbox-overlay {

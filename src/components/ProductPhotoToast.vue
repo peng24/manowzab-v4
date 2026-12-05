@@ -170,8 +170,36 @@
                 >
                   <i class="fa-solid fa-location-crosshairs"></i>
                 </button>
+                <button
+                  type="button"
+                  class="photo-toast-btn icon-only"
+                  :class="{ flagged: toast.flagReasons.length > 0 }"
+                  @click="toggleFlagPicker(toast.itemId)"
+                  :title="toast.flagReasons.length > 0 ? 'แจ้งรูปเพี้ยนแล้ว (คลิกเพื่อแก้ไข)' : 'แจ้งรูปเพี้ยนเพื่อจูน AI'"
+                  aria-label="แจ้งรูปเพี้ยน"
+                >
+                  <i :class="toast.flagReasons.length > 0 ? 'fa-solid fa-flag' : 'fa-regular fa-flag'"></i>
+                </button>
               </div>
             </div>
+          </div>
+
+          <!-- Compact 1-Click Photo Issue Strip (expands only when flag icon is clicked) -->
+          <div v-if="toast.isFlagOpen" class="photo-toast-flag-tray">
+            <div class="photo-toast-flag-chips">
+              <button
+                v-for="r in CAPTURE_FEEDBACK_REASONS"
+                :key="r.code"
+                type="button"
+                class="photo-toast-flag-chip"
+                :class="{ selected: toast.flagReasons.includes(r.code) }"
+                :disabled="toast.isSavingFlag"
+                @click="toggleToastFlagReason(toast.itemId, r.code)"
+              >
+                {{ r.icon }} {{ r.label }}
+              </button>
+            </div>
+            <div v-if="toast.flagNote" class="photo-toast-flag-note">{{ toast.flagNote }}</div>
           </div>
 
           <!-- Bottom GPU-Only Countdown Progress Bar -->
@@ -250,10 +278,12 @@ import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useNicknameStore } from "../stores/nickname";
 import {
+  CAPTURE_FEEDBACK_REASONS,
   buildProductImageMap,
   detectNewProductImages,
   getSafeProductImageUrl,
 } from "../utils/productImageUtils";
+import { saveCaptureFeedback } from "../utils/captureFeedbackSync";
 import { formatFullStockDetails } from "../utils/stockSizeUtils";
 
 const MAX_VISIBLE_TOASTS = 2;
@@ -292,7 +322,7 @@ function findToast(itemId) {
 
 function isToastPaused(toast) {
   if (!toast) return false;
-  return Boolean(toast.isHovered || lightboxToastId.value === toast.itemId);
+  return Boolean(toast.isHovered || toast.isFlagOpen || lightboxToastId.value === toast.itemId);
 }
 
 function getRemainingSeconds(toast) {
@@ -457,6 +487,10 @@ function showPhotoToast(event) {
     triggerKey,
     loadError: false,
     isHovered: false,
+    isFlagOpen: false,
+    isSavingFlag: false,
+    flagReasons: [],
+    flagNote: "",
     isCopying: false,
     copySuccess: false,
     remainingMs: props.durationMs,
@@ -522,6 +556,43 @@ function jumpToStockCard(itemId) {
       detail: { itemId },
     })
   );
+}
+
+function toggleFlagPicker(itemId) {
+  const toast = findToast(itemId);
+  if (!toast) return;
+  toast.isFlagOpen = !toast.isFlagOpen;
+  if (toast.isFlagOpen) {
+    pauseToastCountdown(itemId);
+  } else {
+    resumeToastCountdown(itemId);
+  }
+}
+
+async function toggleToastFlagReason(itemId, code) {
+  const toast = findToast(itemId);
+  if (!toast || toast.isSavingFlag) return;
+  const set = new Set(toast.flagReasons || []);
+  if (set.has(code)) set.delete(code);
+  else set.add(code);
+  const nextReasons = Array.from(set);
+
+  toast.isSavingFlag = true;
+  try {
+    const res = await saveCaptureFeedback(systemStore.currentVideoId, itemId, {
+      reasons: nextReasons,
+      imageUrl: toast.displayUrl,
+      source: "web_toast",
+    });
+    if (res.ok) {
+      toast.flagReasons = res.cleared ? [] : nextReasons;
+      toast.flagNote = res.cleared ? "ล้างการแจ้งแล้ว" : "✓ แจ้งแล้ว — เก็บเข้า Log จูน AI";
+    } else {
+      toast.flagNote = "บันทึกไม่สำเร็จ";
+    }
+  } finally {
+    toast.isSavingFlag = false;
+  }
 }
 
 async function copyImageToClipboard(itemId) {
@@ -1021,6 +1092,55 @@ onUnmounted(() => {
   background: rgba(16, 185, 129, 0.28);
   border-color: rgba(52, 211, 153, 0.72);
   color: #6ee7b7;
+}
+
+.photo-toast-btn.flagged {
+  background: rgba(153, 27, 27, 0.48);
+  border-color: rgba(248, 113, 113, 0.78);
+  color: #fecaca;
+}
+
+.photo-toast-flag-tray {
+  padding: 7px 10px 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(2, 6, 23, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.photo-toast-flag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.photo-toast-flag-chip {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.92);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.photo-toast-flag-chip:hover {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #ffffff;
+}
+
+.photo-toast-flag-chip.selected {
+  background: rgba(220, 38, 38, 0.34);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+.photo-toast-flag-note {
+  font-size: 0.71rem;
+  color: #6ee7b7;
+  font-weight: 600;
 }
 
 /* Bottom GPU-only Countdown Bar */

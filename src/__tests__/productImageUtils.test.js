@@ -7,6 +7,9 @@ import {
   extractPreservedProductFields,
   buildProductImageMap,
   detectNewProductImages,
+  CAPTURE_FEEDBACK_REASONS,
+  buildCaptureFeedbackPath,
+  buildCaptureFeedbackPayload,
 } from "../utils/productImageUtils.js";
 
 describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)", () => {
@@ -175,5 +178,68 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(toastSrc).not.toContain("queueAudio");
     expect(toastSrc).not.toContain("ttsService");
     expect(toastSrc).toContain("prefers-reduced-motion");
+  });
+
+  it("validates capture_feedback RTDB path & payload safely (Phase 2 Web Admin Feedback)", () => {
+    expect(CAPTURE_FEEDBACK_REASONS.length).toBe(6);
+
+    expect(buildCaptureFeedbackPath("yOTK2YtXrPg", 16)).toBe(
+      "settings/capture_feedback/yOTK2YtXrPg/16"
+    );
+    expect(buildCaptureFeedbackPath("demo", 1)).toBe("");
+    expect(buildCaptureFeedbackPath("", 1)).toBe("");
+    expect(buildCaptureFeedbackPath("../stock", 1)).toBe("");
+    expect(buildCaptureFeedbackPath("yOTK2YtXrPg", 0)).toBe("");
+    expect(buildCaptureFeedbackPath("yOTK2YtXrPg", 999)).toBe("");
+
+    // Empty or invalid reasons -> null (clears/removes feedback node)
+    expect(buildCaptureFeedbackPayload({ reasons: [] })).toBeNull();
+    expect(buildCaptureFeedbackPayload({ reasons: ["unknown_code"] })).toBeNull();
+
+    // Valid reasons deduped, HTTPS imageUrl kept, unsafe URL dropped, note trimmed
+    const payload = buildCaptureFeedbackPayload({
+      reasons: ["occluded", "motion_blur", "occluded", "bad_code"],
+      imageUrl: "https://pub-abc.r2.dev/products/yOTK2YtXrPg/16.webp?v=1",
+      source: "web_toast",
+      note: "  แม่ค้ากำลังยกเสื้อ  ",
+      updatedAt: 1796438400000,
+    });
+    expect(payload).toEqual({
+      status: "issue",
+      reasons: ["occluded", "motion_blur"],
+      source: "web_toast",
+      updatedAt: 1796438400000,
+      imageUrl: "https://pub-abc.r2.dev/products/yOTK2YtXrPg/16.webp?v=1",
+      note: "แม่ค้ากำลังยกเสื้อ",
+    });
+
+    const unsafeImgPayload = buildCaptureFeedbackPayload({
+      reasons: ["empty_rack"],
+      imageUrl: "data:image/png;base64,BAD",
+      updatedAt: 100,
+    });
+    expect(unsafeImgPayload.imageUrl).toBeUndefined();
+    expect(unsafeImgPayload.source).toBe("web_viewer");
+  });
+
+  it("wires Phase 2 1-click feedback into ProductPhotoViewer, ProductPhotoToast, StockGrid, and HistoryModal", () => {
+    const root = path.resolve(process.cwd(), "src");
+    const viewerSrc = fs.readFileSync(path.join(root, "components/ProductPhotoViewer.vue"), "utf8");
+    const toastSrc = fs.readFileSync(path.join(root, "components/ProductPhotoToast.vue"), "utf8");
+    const gridSrc = fs.readFileSync(path.join(root, "components/StockGrid.vue"), "utf8");
+    const histSrc = fs.readFileSync(path.join(root, "components/HistoryModal.vue"), "utf8");
+
+    expect(viewerSrc).toContain("CAPTURE_FEEDBACK_REASONS");
+    expect(viewerSrc).toContain("saveCaptureFeedback");
+    expect(viewerSrc).toContain("fetchCaptureFeedback");
+    expect(viewerSrc).not.toMatch(/\binfinite\b/);
+
+    expect(toastSrc).toContain("CAPTURE_FEEDBACK_REASONS");
+    expect(toastSrc).toContain("saveCaptureFeedback");
+    expect(toastSrc).toContain("isFlagOpen");
+    expect(toastSrc).not.toMatch(/\binfinite\b/);
+
+    expect(gridSrc).toContain(':video-id="systemStore.currentVideoId');
+    expect(histSrc).toContain(':video-id="selectedId');
   });
 });

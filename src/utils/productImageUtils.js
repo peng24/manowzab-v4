@@ -151,3 +151,75 @@ export function detectNewProductImages(prevImageMap, nextStock) {
 
   return { events, nextImageMap };
 }
+
+/**
+ * Canonical 1-click photo issue reasons shared 1:1 with live-product-capture-ai
+ * (capture_telemetry.py & scripts/analyze_capture_logs.py).
+ */
+export const CAPTURE_FEEDBACK_REASONS = Object.freeze([
+  { code: "occluded", label: "คนบัง", icon: "🙋" },
+  { code: "motion_blur", label: "ขยับ/เบลอ", icon: "🏃" },
+  { code: "prev_garment", label: "ติดตัวเก่า", icon: "👕" },
+  { code: "empty_rack", label: "ราวว่าง", icon: "🪵" },
+  { code: "timing_drift", label: "เวลาคลาด", icon: "⏱️" },
+  { code: "wrong_item", label: "ผิดตัว", icon: "❌" },
+]);
+
+const VALID_REASON_CODES = new Set(CAPTURE_FEEDBACK_REASONS.map((r) => r.code));
+const SAFE_VIDEO_ID_REGEX = /^[A-Za-z0-9_-]{3,64}$/;
+
+/**
+ * Builds a validated Firebase RTDB path under `settings/capture_feedback/{videoId}/{itemId}`
+ * (inherits existing admin-only `settings` RTDB security rules without touching `stock/`).
+ * Returns "" if videoId or itemId is invalid or demo.
+ *
+ * @param {unknown} videoId
+ * @param {unknown} itemId
+ * @returns {string}
+ */
+export function buildCaptureFeedbackPath(videoId, itemId) {
+  const vid = typeof videoId === "string" ? videoId.trim() : "";
+  if (!vid || vid === "demo" || !SAFE_VIDEO_ID_REGEX.test(vid)) return "";
+  const num = parseInt(itemId, 10);
+  if (!Number.isFinite(num) || num < 1 || num > 300) return "";
+  return `settings/capture_feedback/${vid}/${num}`;
+}
+
+/**
+ * Normalizes and validates a photo issue feedback payload before saving to Firebase RTDB.
+ * Returns null if no valid reason codes remain (caller should delete/clear the node).
+ *
+ * @param {{ reasons?: unknown[], imageUrl?: string, source?: string, note?: string, updatedAt?: number }} input
+ * @returns {Record<string, any> | null}
+ */
+export function buildCaptureFeedbackPayload(input = {}) {
+  const rawReasons = Array.isArray(input?.reasons) ? input.reasons : [];
+  const reasons = [];
+  for (const r of rawReasons) {
+    const code = typeof r === "string" ? r.trim() : "";
+    if (code && VALID_REASON_CODES.has(code) && !reasons.includes(code)) {
+      reasons.push(code);
+    }
+  }
+  if (reasons.length === 0) return null;
+
+  const safeUrl = getSafeProductImageUrl(input?.imageUrl);
+  const cleanSource =
+    input?.source === "web_toast" || input?.source === "web_viewer"
+      ? input.source
+      : "web_viewer";
+  const cleanNote =
+    typeof input?.note === "string" ? input.note.trim().slice(0, 160) : "";
+
+  const payload = {
+    status: "issue",
+    reasons,
+    source: cleanSource,
+    updatedAt: Number.isFinite(Number(input?.updatedAt))
+      ? Number(input.updatedAt)
+      : Date.now(),
+  };
+  if (safeUrl) payload.imageUrl = safeUrl;
+  if (cleanNote) payload.note = cleanNote;
+  return payload;
+}

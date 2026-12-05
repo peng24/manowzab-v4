@@ -224,6 +224,7 @@
             <!-- 📸 Product Photo Card Preview (Cloudflare R2) -->
             <ProductPhotoViewer
               v-if="editingId"
+              :video-id="systemStore.currentVideoId || ''"
               :item-id="editingId"
               :image-url="getStockItem(editingId).imageUrl || ''"
               :tryon-image-url="getStockItem(editingId).tryonImageUrl || ''"

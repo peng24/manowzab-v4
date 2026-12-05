@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '5.12.0',
+    date: '2026-12-05',
+    changes: {
+      added: [
+        'เพิ่ม **ปุ่มแจ้งรูปเพี้ยน 1 คลิก** ทั้งใน Lightbox ดูรูปสินค้า (`ProductPhotoViewer.vue` หน้าหลัก + ประวัติย้อนหลัง) และบน Toast มุมล่างซ้าย (`ProductPhotoToast.vue`, `captureFeedbackSync.js`) — แอดมินกดเลือกสาเหตุมาตรฐาน 6 แบบ (`คน/แขนบังเสื้อ`, `ภาพเบลอ/กำลังขยับ`, `ติดเสื้อตัวก่อนหน้า`, `ติดเสาเปล่า/ราวหลัง`, `จังหวะแคปคลาดเคลื่อน`, `รูปไม่ตรงรายการ`) พร้อมหยุดนับเวลา Toast ชั่วคราวขณะเปิดถาด และเก็บเฉพาะ metadata เบาๆ ลง `settings/capture_feedback/{videoId}/{itemId}` แยกจาก `stock/` เพื่อให้ฝั่ง AI ดึงไปวิเคราะห์และปรับจูนความแม่นยำต่อได้ทันที (`--pull-firebase`)',
+        'เปิดตัวระบบ **Capture Accuracy Flywheel** ฝั่ง AI (`live-product-capture-ai` v1.6.1) — บันทึก Decision Trace รายเฟรม (`capture_telemetry.jsonl`), สุขภาพสตรีมและดีเลย์เสียง-ภาพ (`stream_health.jsonl`), ภาพฟิล์มสตริป `contact_sheets/`, แช่แข็งเฟรมดิบเฉพาะตัวติดธงลง `hard_cases/`, ตรวจจับคู่รูปซ้ำอัตโนมัติ, หน้า Audit `gallery.html` 1 คลิก และเครื่องมือวิเคราะห์/รีเพลย์จูนออฟไลน์/สลับรูปสำรองขึ้น R2 (`scripts/analyze_capture_logs.py`)',
+      ],
+      improved: [
+        'อัปเกรด **ความแม่นยำและความเร็ว AI แคปรูปสินค้า** จากการวิเคราะห์ไลฟ์จริงวันที่ 2 & 4 ธ.ค. 69 — เรียงลำดับ Replay ตามเวลาออกอากาศจริง + หน้าต่างไม่ทับซ้อน, กัน YOLO หลอนเสื้อบนไม้แขวนเป็นคน (`box_skin >= 0.072`), แยกผิวคนเนียนออกจากผ้าสีเบจ/ลายเสือ (`compute_smooth_skin_ratio`), กันเสื้อสีเทา/ลายจุดโดนตีเป็นราวว่าง, เบลอ Gaussian กันผ้าลายดอกแกว่งลมเบาๆ ติด `st=0.00`, กันช็อตยกตัวถัดไปจ่อกล้องท้ายหน้าต่าง, ลดเวลาคัดเฟรมเร็วขึ้น ~2 เท่า (Stage B shortlist `<= 12` เฟรม), เซฟ checkpoint สรุป/แกลเลอรีอัตโนมัติระหว่างไลฟ์ทุก 5 ตัวกันปิดหน้าต่าง `[X]`, และเพิ่ม `ensure_seekable_mp4()` กันไฟล์ DASH คลิปไลฟ์ใหม่ seek พัง (ผ่านครบ 43 ไฟล์ / 1,001 tests + AI 151 tests)',
+      ],
+    },
+  },
+  {
     version: '5.11.0',
     date: '2026-12-04',
     changes: {
@@ -224,23 +237,6 @@ export const changelog = [
       fixed: [
         'แก้ Error `Auto Cleanup Error: Index not defined` บน path `/history` — เพิ่ม `".indexOn": ["timestamp"]` ใน `database.rules.json` พร้อมเพิ่ม Fallback อัตโนมัติใน `useAutoCleanup.js` ให้สลับมาอ่านและกรองฝั่ง client ทันทีหากยังไม่ได้ deploy index rules บน Firebase Console',
         'ลดข้อความแจ้งเตือนซ้ำ `⚠️ WARN Duplicate message` ในคอนโซล (`chat.js`) — ข้ามข้อความ `LCC...` ที่เคยเห็นแล้วทันทีใน `onChildAdded` และปรับ log การกันซ้ำใน `addMessage()` เป็น `logger.debug` โดยยังคงป้องกันข้อความซ้ำ 100%',
-      ],
-    },
-  },
-  {
-    version: '5.8.0',
-    date: '2026-11-26',
-    changes: {
-      added: [
-        'หน้าโหลดพรีเมียม 🍋 Splash Screen (`AuthSplash.vue`) ครอบระหว่างรอตรวจสิทธิ์ Firebase Auth ครบทั้ง 4 หน้าหลัก/หน้าย่อย — แอดมินที่ล็อกอินอยู่แล้วจะไม่เห็นหน้า Login แวบขึ้นมาอีก พร้อม `preconnect` ไป Firebase Auth และลบดีเลย์เทียมใน `AuthGate.vue` ให้เข้าเว็บไวขึ้นทันที',
-        'แสดงไซส์สินค้าแบบกระชับไร้กรอบบนการ์ดสต็อก (`stockSizeUtils.js`, `StockItemCard.vue`, `StockGrid.vue`, `HistoryModal.vue`) — โชว์เช่น `อก54`, `อก52-54`, `2XL` แถวล่างคู่ป้ายราคา พร้อม Tooltip สเปกเต็ม ช่องแก้ไขไซส์ใน Queue Modal และค้นหาสินค้าตามไซส์ได้ทันที',
-      ],
-      improved: [
-        'ปรับโฉมหน้าประวัติการจองให้ใช้งานง่ายและเป็นมิตรมากขึ้น (`HistoryModal.vue`, `HistoryPage.vue`) — ขยาย Modal 1320px, แถบข้าง 280px โทน Champagne Gold พร้อมตัวนับไลฟ์/ยอดขาย และ Mobile Drawer, ปุ่ม "เปิดไลฟ์ล่าสุด" 1 คลิก, ชิป KPI คลิกกรองได้, Segmented Control (กระดาน/รายการ/แชท) และแสดงที่มาเป็นภาษาไทย',
-        'ยกระดับแอนิเมชันและ CSS ทั้งระบบให้ลื่นไหล 60fps — เปลี่ยน infinite keyframes ทั้งหมด (`style.css`, `StockItemCard.vue`, `ChatPanel.vue`, `ShippingManager.vue`, `ShippingPage.vue`, `AuthGate.vue`, `Dashboard.vue`, `ChangelogModal.vue`, `NoteBanner.vue`) เป็น GPU compositor (`transform`/`opacity`), ลบ double `backdrop-filter` และ `filter: blur` ขนาดใหญ่, รองรับ `prefers-reduced-motion` ทุกหน้า และกด `Esc` ปิด Modal ได้ครบทุกหน้าต่าง',
-      ],
-      fixed: [
-        'กวาดล้างบั๊กระดับระบบครบทั้ง 79 ไฟล์ (Wave 1–3) — รวมศูนย์ `configureSwal` (`swalConfig.js`) แก้ SweetAlert2 v11 Toast mixin, รวมศูนย์ `thaiDateUtils.js` แปลง พ.ศ. 2 หลัก (`69 ➔ 2026`) และกัน day-31/UTC rollover, รวมศูนย์ `useCustomerStore` ใน `AddressPage.vue`/`ShippingPage.vue` ปิดบั๊ก `delivery_customers/undefined`, แก้ Owner-Replace UID ใน `StockGrid.vue`/`HistoryModal.vue`, ปิด XSS (`titleText` + event delegation), แก้ ReDoS `multiBuyRegex`, ปิด root Firebase write/delete guards, แก้ `PhoneticManager.vue` เข้าคิว `queueAudio()` และแก้ race/memory leak ทั่วทั้ง stores/composables (ผ่านครบ 38 ไฟล์ / 942 tests)',
       ],
     },
   },

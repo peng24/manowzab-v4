@@ -625,10 +625,14 @@ describe("Shipping Announcer (Live Finished Shipping Voice Announcements)", () =
 
       const recapText = mockQueueAudio.mock.calls[7][2];
       expect(recapText).toContain("แจ้งเตือนพื้นที่พิเศษ มีทั้งหมด สาม ท่าน ได้แก่");
-      expect(recapText).toContain("คุณสมศรี พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ห้าสิบ บาท รวมค่าส่ง เก้าสิบ บาท");
-      expect(recapText).toContain("คุณมาลี พื้นที่ท่องเที่ยวพิเศษ บวกค่าส่งเพิ่ม สามสิบ บาท ค่าส่งตามป้าย เก้าสิบ บาท");
-      expect(recapText).toContain("และ คุณแก้ว พื้นที่ท่องเที่ยวพิเศษหมู่เกาะ บวกค่าส่งเพิ่ม หกสิบ บาท ค่าส่งตามป้าย เก้าสิบ บาทค่ะ");
+      expect(recapText).toContain("คุณสมศรี พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ห้าสิบ บาท");
+      expect(recapText).toContain("คุณมาลี พื้นที่ท่องเที่ยวพิเศษ บวกค่าส่งเพิ่ม สามสิบ บาท");
+      expect(recapText).toContain("และ คุณแก้ว พื้นที่ท่องเที่ยวพิเศษหมู่เกาะ บวกค่าส่งเพิ่ม หกสิบ บาทค่ะ");
       expect(recapText).toContain("และมีลูกค้าที่ต้องตรวจตำบลพื้นที่พิเศษอีก หนึ่ง ท่าน ได้แก่ คุณนก จังหวัดระนองค่ะ");
+      // Must NOT speak label fee ("ค่าส่งตามป้าย เก้าสิบ บาท" / "รวมค่าส่ง เก้าสิบ บาท")
+      expect(recapText).not.toContain("ค่าส่งตามป้าย");
+      expect(recapText).not.toContain("รวมค่าส่ง");
+      expect(recapText).not.toContain("เก้าสิบ");
       // Chirp 3: HD spacing hygiene: no Western commas, dots, ellipses, + or ฿ symbols
       expect(recapText).not.toMatch(/[,.\+฿]/);
 
@@ -666,7 +670,7 @@ describe("Shipping Announcer (Live Finished Shipping Voice Announcements)", () =
         4,
         null,
         "",
-        "แจ้งเตือนพื้นที่พิเศษ มีทั้งหมด หนึ่ง ท่าน ได้แก่ คุณสมศรี พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ห้าสิบ บาท รวมค่าส่ง เก้าสิบ บาทค่ะ ขอบคุณลูกค้าทุกท่านค่ะ",
+        "แจ้งเตือนพื้นที่พิเศษ มีทั้งหมด หนึ่ง ท่าน ได้แก่ คุณสมศรี พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ห้าสิบ บาทค่ะ ขอบคุณลูกค้าทุกท่านค่ะ",
         { delayAfter: 500 }
       );
     });

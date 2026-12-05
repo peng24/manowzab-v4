@@ -500,11 +500,11 @@ function joinThaiSpeechList(items) {
 /**
  * Formats natural Thai TTS speech announcing shipping customers located in Flash Express
  * special surcharge areas ("พื้นที่ห่างไกล" / "พื้นที่ท่องเที่ยวพิเศษ" / "หมู่เกาะ") along with
- * both Flash's extra surcharge (+50 / +30 / +60 Baht) and the shop's configured label fee (default 90 Baht).
+ * Flash's extra shipping surcharge (+50 / +30 / +60 Baht), without reading label fee text.
  * Uses pure Thai spaces and cardinal words (no Western commas, dots, or ellipses for clean Chirp 3: HD TTS).
  *
  * @param {Array<{ uid?: string, name?: string, specialArea?: object, specialAreaFee?: object|null }>} customers
- * @param {{ getDisplayName?: (cust: object) => string, labelFeeBaht?: number }} [options]
+ * @param {{ getDisplayName?: (cust: object) => string }} [options]
  * @returns {string}
  */
 export function formatSpecialAreaSummarySpeech(customers = [], options = {}) {
@@ -526,19 +526,9 @@ export function formatSpecialAreaSummarySpeech(customers = [], options = {}) {
   if (specialCustomers.length > 0) {
     const specialPhrases = specialCustomers.map((c) => {
       const displayName = getDisplayName(c) || String(c?.name || "").trim();
-      const fee =
-        c.specialAreaFee ||
-        getFlashSpecialAreaFeeInfo(c.specialArea, { labelFeeBaht: options.labelFeeBaht });
+      const fee = c.specialAreaFee || getFlashSpecialAreaFeeInfo(c.specialArea);
       const surchargeWords = numberToThaiWords(fee.flashSurchargeBaht);
-      const labelFeeWords = numberToThaiWords(
-        typeof options.labelFeeBaht === "number" && options.labelFeeBaht > 0
-          ? Math.round(options.labelFeeBaht)
-          : fee.labelFeeBaht
-      );
-      if (fee.category === "upcountry") {
-        return `${displayName} พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ${surchargeWords} บาท รวมค่าส่ง ${labelFeeWords} บาท`;
-      }
-      return `${displayName} ${fee.zoneTypeLabel} บวกค่าส่งเพิ่ม ${surchargeWords} บาท ค่าส่งตามป้าย ${labelFeeWords} บาท`;
+      return `${displayName} ${fee.zoneTypeLabel} บวกค่าส่งเพิ่ม ${surchargeWords} บาท`;
     });
 
     parts.push(

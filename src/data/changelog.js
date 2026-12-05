@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.14.1',
+    date: '2026-12-05',
+    changes: {
+      improved: [
+        'ปรับเสียงพูดสรุปพื้นที่พิเศษหลังไลฟ์จบ (`deliverySync.js` — `formatSpecialAreaSummarySpeech`) ให้กระชับขึ้น: ตัดเสียงอ่าน **`ค่าส่งตามป้าย เก้าสิบ บาท`** และ **`รวมค่าส่ง เก้าสิบ บาท`** ออกทั้งหมด เหลือเฉพาะค่าส่งบวกเพิ่มจริงของ Flash Express (`+50` ห่างไกล / `+30` ท่องเที่ยวพิเศษ / `+60` ท่องเที่ยวพิเศษหมู่เกาะ) โดยยังคงป้าย **`พื้นที่พิเศษ(ค่าส่ง90บาท)`** บนใบปะหน้าเหมือนเดิม (ผ่านครบ 45 ไฟล์ / 1,028 tests)',
+      ],
+    },
+  },
+  {
     version: '5.14.0',
     date: '2026-12-05',
     changes: {
@@ -224,18 +233,6 @@ export const changelog = [
       ],
       fixed: [
         'ล็อกคีย์ `nicknames/` ให้บันทึกได้เฉพาะบัญชี YouTube จริง (`UC...` และ `@handle`) เท่านั้น — ห้ามเขียน `nicknames/` จากข้อความจองแทน (`isProxyEdit`), คีย์ชั่วคราว (`proxy-*`, `manual*`, `name:*`), หรือชื่อไทยธรรมดา รวมถึงบล็อกใน `Dashboard.vue` และ `PhoneticManager.vue` พร้อมคง Read-Side Isolation ใน `nickname.js`',
-      ],
-    },
-  },
-  {
-    version: '5.8.5',
-    date: '2026-11-27',
-    changes: {
-      fixed: [
-        'แก้สาเหตุที่แอนิเมชันจองใหม่ไม่ทำงาน 3 จุดพร้อมกัน — (1) เพิ่ม `normalizeStockSnapshot()` ใน `stock.js` แปลง Firebase RTDB sparse array (`[null, item1, ...]`) เป็น object สะอาด ป้องกันตัวจับออเดอร์ใหม่ใน `StockGrid.vue` พังที่ช่อง 0, (2) ปลด `content-visibility: visible` ขณะการ์ดเป็น `.new-order`/`.cancelled-blink` และกัน `.highlight:not(.new-order)` ไม่ให้ตัดวงแหวน/ป้ายลอย/ทับสไตล์, และ (3) เอา wildcard `* { animation-duration: 0.01ms !important }` ใน `style.css` ออกเพื่อให้แอนิเมชันจองใหม่ทำงานได้แม้บนเครื่อง Windows ที่ปิด Animation effects (`MinAnimate=0`)',
-      ],
-      improved: [
-        'อัปเกรดแอนิเมชันสินค้าจองใหม่ใน `StockItemCard.vue` (60fps GPU-only ตลอด 8 วินาที) — เพิ่มแฟลชแสงทองตอนเข้า (`.new-order-flash`), วงแหวนแสงทองคู่ 2 ชั้นไล่จังหวะ (`::before`/`::after`), เด้ง Spring Pop, ป้ายลอย `● ใหม่` สีทองแชมเปญ, แสงชิมเมอร์ปาดผ่าน 4 รอบ, ชื่อลูกค้าเด้งชัด และแถบนับถอยหลังสีทองด้านล่างการ์ด',
       ],
     },
   },

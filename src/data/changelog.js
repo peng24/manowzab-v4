@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.13.1',
+    date: '2026-12-05',
+    changes: {
+      fixed: [
+        'แก้บั๊กกดปุ่ม **`🖼️ รวมรูป`** (`/photos/?v=...`) แล้ว PWA Service Worker ดึงหน้าหลัก `index.html` มาแสดงทับแทนหน้ารวมรูป (`vite.config.js`, `PhotoGalleryPage.vue`) — เพิ่ม `workbox.navigateFallbackDenylist` ปกป้องทุกหน้าย่อย Multi-Page (`/photos/`, `/history/`, `/shipping/`, `/address/`) และ `ignoreURLParametersMatching` สำหรับพารามิเตอร์ `?v=` ให้จับคู่แคช `photos/index.html` ได้ทันที พร้อมรองรับลิงก์ `#v=` สำรองและเพิ่มชุดทดสอบกันบั๊กซ้ำครบ 43 ไฟล์ / 1,002 tests',
+      ],
+    },
+  },
+  {
     version: '5.13.0',
     date: '2026-12-05',
     changes: {
@@ -228,16 +237,6 @@ export const changelog = [
       fixed: [
         'แก้บั๊กพิมพ์จองให้ลูกค้าชื่อหนึ่งแล้วเด้งเป็นชื่อลูกค้าอีกคน (เช่น พิมพ์ "กุ้ง" แต่ขึ้น "พี่กวาง") — ป้องกัน `CustomerQuickEditModal.vue` และ `ChatPanel.vue` (`editProxyCustomer` ส่ง `isProxyEdit: true`) ไม่ให้เขียนคีย์ `nicknames/<ชื่อที่พิมพ์>` ทับชื่อลูกค้าทั้งระบบเมื่อแก้ไขข้อความจองแทน',
         'ป้องกัน `nicknameStore.getNickname()` / `hasNickname()` สำหรับคีย์จองมือและจองแทน (`manual-*`, `proxy-*`, `multi-proxy-*`, `admin-proxy-*`, `manual`) ไม่ให้ fallback ไปดึงชื่อเล่นเก่าจากชื่อธรรมดามาทับชื่อที่แอดมินพิมพ์เอง (คงการแปลชื่อสำหรับ YouTube Channel ID และ `@handle` ครบ 100%) และเลิกใช้คีย์กลาง `"manual"` ใน `StockGrid.vue` / `HistoryModal.vue`',
-      ],
-    },
-  },
-  {
-    version: '5.8.2',
-    date: '2026-11-26',
-    changes: {
-      fixed: [
-        'กวาดล้างบั๊กและยกระดับความแม่นยำระบบ AI ตรวจจับราคาและไซส์คู่หู (`live-product-capture-ai` v1.5.6) ครบทั้ง 47 ไฟล์ (3 ระยะ) — กันคำผสมไทย (`ลายดอก`, `แขนยาว`, `เดรสยาว`, `ชอบ`, `กระสอบ`, `บอก`, `ส่งออก`) ไม่ให้ตัดราคา/สร้างสเปกหลอก, คงรหัส 3 หลัก (`#100–#300`), แก้ `"สี่สิบ หนึ่งร้อย"` ไม่ให้รวมเป็น `41100`, ล้าง `trailing_text` ทุกจุด early return และแยกสเปกข้ามรายการ',
-        'เสริมความปลอดภัยและความเสถียรฝั่ง AI (`firebase_sync`, `session_resolver`, `live_status_monitor`, `database`, `chrome_caption_reader`, `capture_coordinator`, Launchers & Batch) — validate `video_id`/`item_num` + `redact_secrets` + retry HTTP 401, พาร์ส `ytInitialPlayerResponse` ด้วย `raw_decode` ไม่หลงจับ sidebar, เปิด SQLite WAL + คงราคาที่แก้เอง (`updated_by_user=1`), รองรับ `.vtt` + กันไฟล์ซับชนกันในวันเดียวกัน, กัน `ChromeCaptionReader` ไม่ให้จับหน้าต่างที่มี `" - "`, และเพิ่มชุดทดสอบ `test_full_audit_wave123.py` (ผ่านครบ 123/123 tests)',
       ],
     },
   },

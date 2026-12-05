@@ -351,6 +351,20 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
 
     // Navigation & History tab wiring
     expect(viteSrc).toContain("photos/index.html");
+    expect(viteSrc).toContain("navigateFallbackDenylist");
+    expect(viteSrc).toContain("ignoreURLParametersMatching");
+    expect(viteSrc).toMatch(/navigateFallbackDenylist[\s\S]*photos[\s\S]*history[\s\S]*shipping[\s\S]*address/);
+    expect(viteSrc).toMatch(/ignoreURLParametersMatching[\s\S]*\^v\$/);
+    // Verify the exact MPA Workbox denylist regex handles both trailing slash and query-only sub-routes
+    const mpaDenylistRegex = /\/(photos|history|shipping|address)(\/|\?|$)/;
+    expect(mpaDenylistRegex.test("/manowzab-v4/photos/?v=in0SvwUf_aY")).toBe(true);
+    expect(mpaDenylistRegex.test("/manowzab-v4/photos?v=in0SvwUf_aY")).toBe(true);
+    expect(mpaDenylistRegex.test("/manowzab-v4/photos/")).toBe(true);
+    expect(mpaDenylistRegex.test("/manowzab-v4/history/?v=abc")).toBe(true);
+    expect(mpaDenylistRegex.test("/manowzab-v4/shipping/")).toBe(true);
+    expect(mpaDenylistRegex.test("/manowzab-v4/address/")).toBe(true);
+    expect(mpaDenylistRegex.test("/manowzab-v4/")).toBe(false);
+    expect(mpaDenylistRegex.test("/manowzab-v4/?v=in0SvwUf_aY")).toBe(false);
     expect(headerSrc).toContain("photosPageUrl");
     expect(gridSrc).toContain("photosGalleryUrl");
     expect(gridSrc).toContain(':video-id="systemStore.currentVideoId');

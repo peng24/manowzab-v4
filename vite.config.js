@@ -90,6 +90,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // Multi-Page App (MPA): prevent SPA index.html fallback from hijacking sub-pages
+        // and let ?v=<videoId> match precached HTML directly.
+        navigateFallbackDenylist: [/\/(photos|history|shipping|address)(\/|\?|$)/],
+        ignoreURLParametersMatching: [/^v$/, /^utm_/, /^fbclid$/],
         runtimeCaching: [
           {
             // API Calls to Google (YouTube Data API metadata, etc. — exclude real-time liveChat polling & TTS)

@@ -328,6 +328,21 @@ function teardownAllListeners() {
   }
 }
 
+function readInitialVideoIdFromUrl() {
+  try {
+    const fromSearch = new URLSearchParams(window.location.search).get("v")?.trim();
+    if (fromSearch) return fromSearch;
+    const rawHash = (window.location.hash || "").replace(/^#/, "");
+    if (rawHash) {
+      const fromHash = new URLSearchParams(rawHash).get("v")?.trim();
+      if (fromHash) return fromHash;
+    }
+  } catch {
+    // Ignore malformed URL
+  }
+  return "";
+}
+
 function updateUrlQuery(vid) {
   try {
     const url = new URL(window.location.href);
@@ -369,14 +384,9 @@ async function loadSessionsList() {
     list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     sessionsList.value = list;
 
-    // Auto-select from ?v= query, else active live, else latest history
+    // Auto-select from ?v= (or #v= fallback), else active live, else latest history
     if (!selectedVideoId.value) {
-      let queryVid = "";
-      try {
-        queryVid = new URLSearchParams(window.location.search).get("v")?.trim() || "";
-      } catch {
-        queryVid = "";
-      }
+      const queryVid = readInitialVideoIdFromUrl();
       if (queryVid && queryVid !== "demo") {
         const match = list.find((s) => s.videoId === queryVid);
         await selectSession(queryVid, match || { title: queryVid === curActive ? activeLiveTitle.value : "", timestamp: 0 });

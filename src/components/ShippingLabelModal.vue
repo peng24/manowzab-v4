@@ -123,6 +123,20 @@
               <span v-if="!getCustomerAddress(c)" class="chip-warn-tag" title="ยังไม่มีที่อยู่">
                 ⚠️ รอที่อยู่
               </span>
+              <span
+                v-else-if="isCustomerSpecialAreaActive(c)"
+                class="chip-special-tag"
+                :title="getCustomerSpecialAreaTooltip(c)"
+              >
+                🏝️ พื้นที่พิเศษ
+              </span>
+              <span
+                v-else-if="getCustomerSpecialAreaInfo(c).needsReview"
+                class="chip-review-tag"
+                :title="getCustomerSpecialAreaInfo(c).reason"
+              >
+                ⚠️ เช็กตำบล
+              </span>
             </div>
             <div v-if="currentPool.length === 0" class="slm-no-chips">
               ไม่พบรายชื่อในหมวดนี้
@@ -173,7 +187,32 @@
             </select>
           </div>
 
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <!-- Flash Express Special Areas Controls -->
+            <label
+              class="slm-tourism-toggle"
+              :title="`ตรวจรวมพื้นที่ท่องเที่ยวพิเศษของ Flash Express (${flashAreaIndex.counts.tourism} ตำบล เช่น ภูเก็ต สมุย กระบี่ พัทยา เกาะช้าง — มีค่าส่งเพิ่ม +30฿ ขึ้นไป)`"
+            >
+              <input
+                type="checkbox"
+                v-model="includeTourismAreas"
+                @change="saveIncludeTourismPref"
+              />
+              <span>รวมท่องเที่ยวพิเศษ ({{ flashAreaIndex.counts.tourism }})</span>
+            </label>
+
+            <button
+              type="button"
+              class="slm-sync-flash-btn"
+              :class="{ syncing: isSyncingFlashAreas }"
+              :disabled="isSyncingFlashAreas"
+              @click="handleRefreshFlashAreas"
+              :title="flashAreaSyncTooltip"
+            >
+              <i class="fa-solid fa-rotate" :class="{ 'slm-spin': isSyncingFlashAreas }"></i>
+              <span>{{ isSyncingFlashAreas ? 'กำลังอัปเดต...' : `อัปเดตพื้นที่ Flash (${activeSpecialAreaCount})` }}</span>
+            </button>
+
             <!-- Export to Excel Button for Printer App -->
             <button class="slm-export-excel-btn" @click="exportExcelForApp" title="ส่งออกไฟล์เพื่อนำเข้าไปเปิดในแอปเครื่องพิมพ์">
               <i class="fa-solid fa-file-excel"></i> ส่งออก Excel เข้าแอปปริ้นเตอร์
@@ -194,6 +233,7 @@
             <input type="text" v-model="sender.phone" class="slm-input" placeholder="เบอร์โทรผู้ส่ง" />
             <input type="text" v-model="sender.address" class="slm-input slm-col-span" placeholder="ที่อยู่ผู้ส่ง (บ้านเลขที่ ตำบล อำเภอ จังหวัด รหัสไปรษณีย์)" />
             <input type="text" v-model="sender.thankYouText" class="slm-input slm-col-span" placeholder="ข้อความขอบคุณท้ายใบปะหน้า (เช่น 🙏 ขอบคุณที่อุดหนุนนะคะ ❤️)" />
+            <input type="text" v-model="specialAreaLabelText" class="slm-input slm-col-span" :placeholder="`ข้อความพื้นที่พิเศษมุมล่างซ้าย (ค่าเริ่มต้น: ${DEFAULT_SPECIAL_AREA_LABEL})`" />
           </div>
         </div>
 
@@ -211,6 +251,20 @@
             <span class="slm-addr-counter" v-if="printableCustomers.length > 0">
               <span class="cnt-item has"><i class="fa-solid fa-circle-check"></i> มีที่อยู่ {{ hasAddressCount }}</span>
               <span class="cnt-item missing" v-if="missingAddressCount > 0"><i class="fa-solid fa-circle-exclamation"></i> รอที่อยู่ {{ missingAddressCount }}</span>
+              <span
+                class="cnt-item special"
+                v-if="specialAreaPrintableCount > 0"
+                :title="`พบ ${specialAreaPrintableCount} ใบปะหน้าที่อยู่ในพื้นที่พิเศษ Flash Express (จะพิมพ์ ${effectiveSpecialAreaLabel} ที่มุมล่างซ้าย)`"
+              >
+                <i class="fa-solid fa-triangle-exclamation"></i> พื้นที่พิเศษ {{ specialAreaPrintableCount }}
+              </span>
+              <span
+                class="cnt-item review"
+                v-if="needsReviewPrintableCount > 0"
+                :title="`มี ${needsReviewPrintableCount} รายการที่รหัสไปรษณีย์มีบางตำบลเป็นพื้นที่พิเศษ แต่ที่อยู่ยังไม่ระบุตำบล`"
+              >
+                <i class="fa-solid fa-magnifying-glass-location"></i> เช็กตำบล {{ needsReviewPrintableCount }}
+              </span>
             </span>
           </div>
 
@@ -256,6 +310,33 @@
             </button>
           </div>
 
+          <!-- 🏝️ Special Area Review / Override Banner in Preview (Excluded from print) -->
+          <div
+            v-if="getCustomerSpecialAreaInfo(customer).needsReview || hasCustomerSpecialAreaOverride(customer)"
+            class="label-special-review-banner no-print"
+            :class="{ 'is-active': isCustomerSpecialAreaActive(customer) }"
+          >
+            <div class="banner-text">
+              <i class="fa-solid" :class="isCustomerSpecialAreaActive(customer) ? 'fa-triangle-exclamation' : 'fa-magnifying-glass-location'"></i>
+              <span v-if="getCustomerSpecialAreaInfo(customer).needsReview && !hasCustomerSpecialAreaOverride(customer)">
+                {{ getCustomerSpecialAreaInfo(customer).reason }}
+              </span>
+              <span v-else-if="getCustomerSpecialAreaOverride(customer) === true">
+                เปิดป้าย <b>{{ effectiveSpecialAreaLabel }}</b> ด้วยตนเองสำหรับใบนี้
+              </span>
+              <span v-else>
+                ซ่อนป้ายพื้นที่พิเศษชั่วคราวสำหรับใบนี้ ({{ getCustomerSpecialAreaInfo(customer).reason }})
+              </span>
+            </div>
+            <button
+              class="banner-special-btn"
+              type="button"
+              @click.stop="toggleCustomerSpecialAreaOverride(customer)"
+            >
+              {{ isCustomerSpecialAreaActive(customer) ? 'ซ่อนป้ายนี้' : 'ใส่ป้ายพื้นที่พิเศษ' }}
+            </button>
+          </div>
+
           <!-- LANDSCAPE: 2-Column Split Layout -->
           <div class="label-main-grid" v-if="orientation === 'landscape'">
             <!-- Left Column: Sender (FROM) + Bottom-Left System Info -->
@@ -286,6 +367,14 @@
                   title="คลิกเพื่อสลับ โอน / COD"
                 >
                   {{ getPaymentTypeDisplay(customer) }}
+                </div>
+                <div
+                  v-if="isCustomerSpecialAreaActive(customer)"
+                  class="ls-special-area-tag"
+                  @click.stop="toggleCustomerSpecialAreaOverride(customer)"
+                  :title="`${getCustomerSpecialAreaTooltip(customer)} (คลิกเพื่อซ่อน/สลับเฉพาะใบนี้)`"
+                >
+                  {{ effectiveSpecialAreaLabel }}
                 </div>
               </div>
             </div>
@@ -359,6 +448,14 @@
               >
                 {{ getPaymentTypeDisplay(customer) }}
               </div>
+              <div
+                v-if="isCustomerSpecialAreaActive(customer)"
+                class="ls-special-area-tag"
+                @click.stop="toggleCustomerSpecialAreaOverride(customer)"
+                :title="`${getCustomerSpecialAreaTooltip(customer)} (คลิกเพื่อซ่อน/สลับเฉพาะใบนี้)`"
+              >
+                {{ effectiveSpecialAreaLabel }}
+              </div>
             </div>
           </div>
 
@@ -386,6 +483,16 @@ import { ref as dbRef, update } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { normalizeName, cleanShippingLabelAddress } from "../utils/addressParser";
 import { escapeHtml } from "../utils/dbUtils";
+import {
+  DEFAULT_SPECIAL_AREA_LABEL,
+  createFlashSpecialAreaIndex,
+  formatFlashDatasetDate,
+  matchFlashSpecialArea,
+} from "../utils/flashSpecialAreas";
+import {
+  getInitialFlashSpecialAreaDataset,
+  syncFlashSpecialAreas,
+} from "../utils/flashSpecialAreasSync";
 import CustomerAddressModal from "./CustomerAddressModal.vue";
 import Swal from "sweetalert2";
 
@@ -416,6 +523,98 @@ const showSenderConfig = ref(false);
 const selectedIds = ref([]);
 const searchQuery = ref("");
 const selectedCustomerForAddress = ref(null);
+
+// 🏝️ Flash Express Special Areas (Auto-updated from official flashexpress.co.th)
+const flashAreaDataset = ref(getInitialFlashSpecialAreaDataset());
+const isSyncingFlashAreas = ref(false);
+const includeTourismAreas = ref(localStorage.getItem("manowzab_flash_include_tourism") !== "false");
+const specialAreaLabelText = ref(
+  localStorage.getItem("manowzab_special_area_label") || DEFAULT_SPECIAL_AREA_LABEL
+);
+const specialAreaOverrides = ref({});
+
+const flashAreaIndex = computed(() => createFlashSpecialAreaIndex(flashAreaDataset.value));
+const activeSpecialAreaCount = computed(() => {
+  const c = flashAreaIndex.value.counts;
+  return includeTourismAreas.value ? c.total : c.upcountry;
+});
+const effectiveSpecialAreaLabel = computed(() => {
+  const trimmed = String(specialAreaLabelText.value || "").trim();
+  return trimmed || DEFAULT_SPECIAL_AREA_LABEL;
+});
+const flashAreaSyncTooltip = computed(() => {
+  const ds = flashAreaDataset.value;
+  const c = flashAreaIndex.value.counts;
+  const dateText = formatFlashDatasetDate(ds);
+  const diffNote =
+    ds?.lastDiff && (ds.lastDiff.addedCount > 0 || ds.lastDiff.removedCount > 0)
+      ? ` • ล่าสุดเปลี่ยน +${ds.lastDiff.addedCount}/-${ds.lastDiff.removedCount}`
+      : "";
+  return `ข้อมูลทางการ Flash Express: พื้นที่ห่างไกล ${c.upcountry} ตำบล (${c.upcountryZips} รหัส) + ท่องเที่ยวพิเศษ ${c.tourism} ตำบล (${c.tourismZips} รหัส) • ตรวจล่าสุด ${dateText}${diffNote} — อัปเดตอัตโนมัติทุก 24 ชม. (คลิกเพื่อตรวจตอนนี้)`;
+});
+
+watch(specialAreaLabelText, (val) => {
+  localStorage.setItem("manowzab_special_area_label", String(val || "").trim());
+});
+
+function saveIncludeTourismPref() {
+  localStorage.setItem("manowzab_flash_include_tourism", includeTourismAreas.value ? "true" : "false");
+}
+
+async function runFlashAreasSync({ force = false } = {}) {
+  if (isSyncingFlashAreas.value) return;
+  isSyncingFlashAreas.value = true;
+  try {
+    const res = await syncFlashSpecialAreas({ force });
+    if (isLabelModalUnmounted) return;
+    if (res?.dataset) {
+      flashAreaDataset.value = res.dataset;
+    }
+    if (res?.changed && res?.diff) {
+      Swal.fire({
+        icon: "info",
+        title: `อัปเดตพื้นที่พิเศษ Flash Express (+${res.diff.addedCount} เพิ่ม, -${res.diff.removedCount} ลบ)`,
+        toast: true,
+        position: "top-end",
+        timer: 3500,
+        showConfirmButton: false,
+      });
+    } else if (force) {
+      if (res?.status === "fallback") {
+        Swal.fire({
+          icon: "warning",
+          title: "เชื่อมต่อ Flash Express ไม่ได้ชั่วคราว — ใช้ข้อมูลสำรองล่าสุดอยู่",
+          toast: true,
+          position: "top-end",
+          timer: 2800,
+          showConfirmButton: false,
+        });
+      } else {
+        const count = includeTourismAreas.value
+          ? flashAreaIndex.value.counts.total
+          : flashAreaIndex.value.counts.upcountry;
+        Swal.fire({
+          icon: "success",
+          title: `พื้นที่พิเศษ Flash Express เป็นปัจจุบันแล้ว (${count} ตำบล)`,
+          toast: true,
+          position: "top-end",
+          timer: 2200,
+          showConfirmButton: false,
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[ShippingLabelModal] Flash special areas sync warning:", err);
+  } finally {
+    if (!isLabelModalUnmounted) {
+      isSyncingFlashAreas.value = false;
+    }
+  }
+}
+
+function handleRefreshFlashAreas() {
+  runFlashAreasSync({ force: true });
+}
 
 function saveFontScale() {
   localStorage.setItem("manowzab_label_font_scale", labelFontScale.value);
@@ -537,6 +736,94 @@ const missingAddressCount = computed(() => {
   return printableCustomers.value.length - hasAddressCount.value;
 });
 
+const specialAreaByCustomerId = computed(() => {
+  const map = Object.create(null);
+  const idx = flashAreaIndex.value;
+  const includeTourism = includeTourismAreas.value;
+  for (const c of allAvailableCustomers.value) {
+    if (!c?.id) continue;
+    const data = getCustomerAddressData(c);
+    map[c.id] = matchFlashSpecialArea(
+      idx,
+      {
+        address: data.address || "",
+        postalCode: data.postalCode || "",
+      },
+      { includeTourism }
+    );
+  }
+  return map;
+});
+
+function getCustomerSpecialAreaInfo(customer) {
+  if (!customer?.id) {
+    return { isSpecial: false, needsReview: false, reason: "", category: null, categoryLabel: "" };
+  }
+  return (
+    specialAreaByCustomerId.value[customer.id] || {
+      isSpecial: false,
+      needsReview: false,
+      reason: "",
+      category: null,
+      categoryLabel: "",
+    }
+  );
+}
+
+function getSpecialAreaOverrideKey(customer) {
+  if (!customer?.id) return "";
+  const data = getCustomerAddressData(customer);
+  return `${customer.id}::${(data.postalCode || "").trim()}::${(data.address || "").trim()}`;
+}
+
+function getCustomerSpecialAreaOverride(customer) {
+  const key = getSpecialAreaOverrideKey(customer);
+  return key ? specialAreaOverrides.value[key] : undefined;
+}
+
+function hasCustomerSpecialAreaOverride(customer) {
+  return getCustomerSpecialAreaOverride(customer) !== undefined;
+}
+
+function isCustomerSpecialAreaActive(customer) {
+  if (!customer?.id) return false;
+  const override = getCustomerSpecialAreaOverride(customer);
+  if (override !== undefined) return Boolean(override);
+  return Boolean(getCustomerSpecialAreaInfo(customer).isSpecial);
+}
+
+function getCustomerSpecialAreaTooltip(customer) {
+  const info = getCustomerSpecialAreaInfo(customer);
+  if (getCustomerSpecialAreaOverride(customer) === true && !info.isSpecial) {
+    return `เปิดป้าย ${effectiveSpecialAreaLabel.value} ด้วยตนเอง`;
+  }
+  return info.reason || effectiveSpecialAreaLabel.value;
+}
+
+function toggleCustomerSpecialAreaOverride(customer) {
+  const key = getSpecialAreaOverrideKey(customer);
+  if (!key) return;
+  const nextActive = !isCustomerSpecialAreaActive(customer);
+  const autoActive = Boolean(getCustomerSpecialAreaInfo(customer).isSpecial);
+  const nextMap = { ...specialAreaOverrides.value };
+  if (nextActive === autoActive) {
+    delete nextMap[key];
+  } else {
+    nextMap[key] = nextActive;
+  }
+  specialAreaOverrides.value = nextMap;
+}
+
+const specialAreaPrintableCount = computed(() => {
+  return printableCustomers.value.filter((c) => isCustomerSpecialAreaActive(c)).length;
+});
+
+const needsReviewPrintableCount = computed(() => {
+  return printableCustomers.value.filter(
+    (c) => getCustomerSpecialAreaInfo(c).needsReview && !hasCustomerSpecialAreaOverride(c)
+  ).length;
+});
+
 const isAllSelected = computed(() => {
   return currentPool.value.length > 0 && selectedIds.value.length === currentPool.value.length;
 });
@@ -568,6 +855,8 @@ onMounted(() => {
   } else {
     setFilter("all-requested");
   }
+  // Silent background check against Firebase cache & official Flash Express API (every 24h)
+  runFlashAreasSync({ force: false });
 });
 
 function setFilter(type) {
@@ -1013,6 +1302,10 @@ function handlePrint() {
       const paymentDisplay = escapeHtml(getPaymentTypeDisplay(customer));
       const systemName = escapeHtml(getSystemNameDisplay(customer));
       const contactChannelDisplay = escapeHtml(getContactChannelShort(customer));
+      const isSpecialArea = isCustomerSpecialAreaActive(customer);
+      const specialAreaBadgeHtml = isSpecialArea
+        ? `<div class="meta-special-area">${escapeHtml(effectiveSpecialAreaLabel.value)}</div>`
+        : "";
       const nameSizeClass = rawRecipient.length > 26 ? "name-long" : "";
       const addrSizeClass =
         rawAddress.length > 130 ? "addr-xlong" : rawAddress.length > 85 ? "addr-long" : "";
@@ -1034,6 +1327,7 @@ function handlePrint() {
                   <div class="ls-meta-bottom">
                     <div class="meta-system-name">${systemName} (${contactChannelDisplay})</div>
                     <div class="meta-payment-row">${paymentDisplay}</div>
+                    ${specialAreaBadgeHtml}
                   </div>
                 </div>
 
@@ -1078,6 +1372,7 @@ function handlePrint() {
               <div class="port-meta-bottom">
                 <div class="meta-system-name">${systemName} (${contactChannelDisplay})</div>
                 <div class="meta-payment-row">${paymentDisplay}</div>
+                ${specialAreaBadgeHtml}
               </div>
 
               <div class="card-footer">${thankYou}</div>
@@ -1212,6 +1507,21 @@ function handlePrint() {
             color: #000000;
             font-weight: 800;
             letter-spacing: 0.3px;
+          }
+          .meta-special-area {
+            display: inline-block;
+            width: fit-content;
+            margin-top: 0.7mm;
+            padding: 0.4mm 1.3mm;
+            font-size: ${fSize(7.6)};
+            font-weight: 800;
+            line-height: 1.2;
+            color: #000000;
+            background: #ffffff;
+            border: 1.2px solid #000000;
+            border-radius: 0.8mm;
+            white-space: nowrap;
+            letter-spacing: 0;
           }
           .ls-receiver {
             flex: 1;
@@ -1398,7 +1708,7 @@ function exportExcelForApp() {
   const csvCell = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
 
   const rows = [
-    ["ลำดับ", "ชื่อผู้รับ (พิมพ์บนกล่อง)", "ชื่อในระบบ (CF)", "รูปแบบการส่ง", "เบอร์โทร", "ที่อยู่", "รหัสไปรษณีย์", "จำนวนสินค้า", "รอบส่ง", "โน้ต", "ผู้ส่ง", "เบอร์ผู้ส่ง", "ที่อยู่ผู้ส่ง"],
+    ["ลำดับ", "ชื่อผู้รับ (พิมพ์บนกล่อง)", "ชื่อในระบบ (CF)", "รูปแบบการส่ง", "เบอร์โทร", "ที่อยู่", "รหัสไปรษณีย์", "จำนวนสินค้า", "รอบส่ง", "โน้ต", "ผู้ส่ง", "เบอร์ผู้ส่ง", "ที่อยู่ผู้ส่ง", "พื้นที่พิเศษ"],
   ];
 
   printableCustomers.value.forEach((c, idx) => {
@@ -1407,6 +1717,7 @@ function exportExcelForApp() {
     const addr = getCustomerAddress(c) || "";
     const zip = getCustomerZip(c) || "";
     const payment = getPaymentTypeDisplay(c);
+    const specialAreaNote = isCustomerSpecialAreaActive(c) ? effectiveSpecialAreaLabel.value : "";
     rows.push([
       idx + 1,
       csvCell(recipient),
@@ -1421,6 +1732,7 @@ function exportExcelForApp() {
       csvCell(sender.value.name || ""),
       csvCell(sender.value.phone || ""),
       csvCell(sender.value.address || ""),
+      csvCell(specialAreaNote),
     ]);
   });
 
@@ -1772,6 +2084,28 @@ function exportExcelForApp() {
   border-radius: 4px;
 }
 
+.chip-special-tag {
+  font-size: 0.71em;
+  font-weight: 700;
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  padding: 1px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.chip-review-tag {
+  font-size: 0.71em;
+  font-weight: 600;
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  padding: 1px 5px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
 .slm-no-chips {
   font-size: 0.8em;
   color: #71717a;
@@ -1832,6 +2166,68 @@ function exportExcelForApp() {
   font-family: inherit;
   font-size: 0.88em;
   outline: none;
+}
+
+.slm-tourism-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8em;
+  color: #e4e4e7;
+  background: #202024;
+  border: 1px solid #3f3f46;
+  border-radius: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.slm-tourism-toggle input {
+  accent-color: #f59e0b;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.slm-sync-flash-btn {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  border-radius: 6px;
+  color: #fcd34d;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 0.8em;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.2s, border-color 0.2s, opacity 0.2s;
+  white-space: nowrap;
+}
+
+.slm-sync-flash-btn:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #f59e0b;
+}
+
+.slm-sync-flash-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+@keyframes slmRotateOnce {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.slm-spin {
+  animation: slmRotateOnce 0.85s linear 12;
 }
 
 .slm-export-excel-btn {
@@ -1957,6 +2353,20 @@ function exportExcelForApp() {
 .cnt-item.missing {
   background: rgba(245, 158, 11, 0.1);
   color: #fbbf24;
+}
+
+.cnt-item.special {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+.cnt-item.review {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.32);
+  color: #fde047;
+  font-weight: 600;
 }
 
 .slm-print-btn {
@@ -2087,6 +2497,57 @@ function exportExcelForApp() {
   background: #6366f1;
 }
 
+/* 🏝️ Special Area Review / Override Banner in Preview */
+.label-special-review-banner {
+  background: #422006;
+  border: 1px solid #d97706;
+  color: #fef3c7;
+  padding: 5px 10px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78em;
+  font-family: "Kanit", sans-serif;
+}
+
+.label-special-review-banner.is-active {
+  background: #450a0a;
+  border-color: #ef4444;
+  color: #fee2e2;
+}
+
+.label-special-review-banner .banner-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+.banner-special-btn {
+  background: #d97706;
+  color: #ffffff;
+  border: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 0.9em;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.label-special-review-banner.is-active .banner-special-btn {
+  background: #b91c1c;
+}
+
+.banner-special-btn:hover {
+  opacity: 0.9;
+}
+
 .label-top-bar {
   display: flex;
   justify-content: space-between;
@@ -2209,6 +2670,28 @@ function exportExcelForApp() {
 .ls-meta-text.payment-text:hover {
   opacity: 0.75;
   text-decoration: underline;
+}
+
+.ls-special-area-tag {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 3px;
+  padding: 2px 6px;
+  font-size: 0.86em;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1.4px solid #991b1b;
+  border-radius: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.15s;
+}
+
+.ls-special-area-tag:hover {
+  opacity: 0.78;
 }
 
 /* Chip Payment Tag in selector bar */
@@ -2508,6 +2991,14 @@ function exportExcelForApp() {
     color: #000000;
     margin-top: auto;
     padding-top: 1mm;
+  }
+
+  .ls-special-area-tag {
+    color: #000000 !important;
+    background: #ffffff !important;
+    border: 1.2px solid #000000 !important;
+    font-size: 7.6pt !important;
+    padding: 0.4mm 1.3mm !important;
   }
 
   /* Exact 130x76 mm landscape page setup */

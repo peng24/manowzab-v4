@@ -14,6 +14,26 @@ import { useSystemStore } from "../stores/system";
 import { useAudio } from "../composables/useAudio";
 import { useNicknameStore } from "../stores/nickname";
 import { numberToThaiWords } from "./thaiNumberWords";
+import {
+  createFlashSpecialAreaIndex,
+  getBestLocalFlashSpecialAreaDataset,
+  getFlashSpecialAreaFeeInfo,
+  getFlashSpecialAreaPreferences,
+  matchFlashSpecialArea,
+  resolveCustomerAddressForSpecialCheck,
+} from "./flashSpecialAreas";
+
+let _cachedFlashAreaHash = "";
+let _cachedFlashAreaIndex = null;
+
+function getSharedFlashSpecialAreaIndex() {
+  const ds = getBestLocalFlashSpecialAreaDataset();
+  if (!_cachedFlashAreaIndex || _cachedFlashAreaHash !== ds.contentHash) {
+    _cachedFlashAreaHash = ds.contentHash;
+    _cachedFlashAreaIndex = createFlashSpecialAreaIndex(ds);
+  }
+  return _cachedFlashAreaIndex;
+}
 
 /**
  * Checks if a UID is a temporary/proxy UID.
@@ -296,7 +316,7 @@ export async function getShippingRequestedCustomers(targetCycle = null) {
     const delCustSnap = await get(dbRef(db, "delivery_customers"));
     const delCustData = delCustSnap ? delCustSnap.val() || {} : {};
 
-    const requestedList = [];
+    const rawMatched = [];
 
     // Strictly read from delivery_customers: active (non-done) with deliveryDate set
     // Filter strictly by targetDateStr for the current shipping cycle
@@ -315,15 +335,62 @@ export async function getShippingRequestedCustomers(targetCycle = null) {
         const rawName = cust.name ? cust.name.trim() : "";
         // 🚨 Exclude Admin accounts (Admin is the seller/operator, not a customer)
         if (rawName && !isAdminUser(rawName)) {
-          requestedList.push({
-            uid,
-            name: rawName,
-            itemCount: cust.itemCount || 0,
-            deliveryDate: cust.deliveryDate,
-            days: getCountdownDays(cust.deliveryDate),
-          });
+          rawMatched.push({ uid, cust, rawName });
         }
       }
+    });
+
+    // Only hit Firebase address_book if cache is empty AND at least one customer lacks an inline address
+    let addressBookData = _liveAddressBook;
+    if (!addressBookData && rawMatched.length > 0) {
+      const needsBookLookup = rawMatched.some(({ cust }) => {
+        const inline = resolveCustomerAddressForSpecialCheck(cust, null);
+        return !inline.address && !inline.postalCode;
+      });
+      if (needsBookLookup) {
+        try {
+          const bookSnap = await get(dbRef(db, "address_book"));
+          addressBookData = bookSnap ? bookSnap.val() || {} : {};
+        } catch {
+          addressBookData = {};
+        }
+      }
+    }
+
+    const flashIndex = getSharedFlashSpecialAreaIndex();
+    const { includeTourism, labelText } = getFlashSpecialAreaPreferences();
+
+    const requestedList = rawMatched.map(({ uid, cust, rawName }) => {
+      const addrData = resolveCustomerAddressForSpecialCheck(cust, addressBookData);
+      const specialArea =
+        addrData.address || addrData.postalCode
+          ? matchFlashSpecialArea(flashIndex, addrData, { includeTourism })
+          : {
+              isSpecial: false,
+              needsReview: false,
+              category: null,
+              categoryLabel: "",
+              confidence: null,
+              postalCode: "",
+              matchedEntry: null,
+              candidateAreas: [],
+              reason: "",
+            };
+      const specialAreaFee = specialArea.isSpecial
+        ? getFlashSpecialAreaFeeInfo(specialArea, { labelText })
+        : null;
+
+      return {
+        uid,
+        name: rawName,
+        itemCount: cust.itemCount || 0,
+        deliveryDate: cust.deliveryDate,
+        days: getCountdownDays(cust.deliveryDate),
+        address: addrData.address,
+        postalCode: addrData.postalCode,
+        specialArea,
+        specialAreaFee,
+      };
     });
 
     // Sort by countdown days ascending (identical to ShippingManager table order)
@@ -424,6 +491,81 @@ export function formatLiveSalesSummarySpeech(summary) {
   return "";
 }
 
+function joinThaiSpeechList(items) {
+  if (!Array.isArray(items) || items.length === 0) return "";
+  if (items.length === 1) return items[0];
+  return `${items.slice(0, -1).join(" ")} และ ${items[items.length - 1]}`;
+}
+
+/**
+ * Formats natural Thai TTS speech announcing shipping customers located in Flash Express
+ * special surcharge areas ("พื้นที่ห่างไกล" / "พื้นที่ท่องเที่ยวพิเศษ" / "หมู่เกาะ") along with
+ * both Flash's extra surcharge (+50 / +30 / +60 Baht) and the shop's configured label fee (default 90 Baht).
+ * Uses pure Thai spaces and cardinal words (no Western commas, dots, or ellipses for clean Chirp 3: HD TTS).
+ *
+ * @param {Array<{ uid?: string, name?: string, specialArea?: object, specialAreaFee?: object|null }>} customers
+ * @param {{ getDisplayName?: (cust: object) => string, labelFeeBaht?: number }} [options]
+ * @returns {string}
+ */
+export function formatSpecialAreaSummarySpeech(customers = [], options = {}) {
+  if (!Array.isArray(customers) || customers.length === 0) return "";
+  const getDisplayName =
+    typeof options.getDisplayName === "function"
+      ? options.getDisplayName
+      : (c) => String(c?.name || "").trim();
+
+  const specialCustomers = customers.filter((c) => c?.specialArea?.isSpecial);
+  const reviewCustomers = customers.filter((c) => !c?.specialArea?.isSpecial && c?.specialArea?.needsReview);
+
+  if (specialCustomers.length === 0 && reviewCustomers.length === 0) {
+    return "";
+  }
+
+  const parts = [];
+
+  if (specialCustomers.length > 0) {
+    const specialPhrases = specialCustomers.map((c) => {
+      const displayName = getDisplayName(c) || String(c?.name || "").trim();
+      const fee =
+        c.specialAreaFee ||
+        getFlashSpecialAreaFeeInfo(c.specialArea, { labelFeeBaht: options.labelFeeBaht });
+      const surchargeWords = numberToThaiWords(fee.flashSurchargeBaht);
+      const labelFeeWords = numberToThaiWords(
+        typeof options.labelFeeBaht === "number" && options.labelFeeBaht > 0
+          ? Math.round(options.labelFeeBaht)
+          : fee.labelFeeBaht
+      );
+      if (fee.category === "upcountry") {
+        return `${displayName} พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ${surchargeWords} บาท รวมค่าส่ง ${labelFeeWords} บาท`;
+      }
+      return `${displayName} ${fee.zoneTypeLabel} บวกค่าส่งเพิ่ม ${surchargeWords} บาท ค่าส่งตามป้าย ${labelFeeWords} บาท`;
+    });
+
+    parts.push(
+      `แจ้งเตือนพื้นที่พิเศษ มีทั้งหมด ${numberToThaiWords(specialCustomers.length)} ท่าน ได้แก่ ${joinThaiSpeechList(specialPhrases)}ค่ะ`
+    );
+  }
+
+  if (reviewCustomers.length > 0) {
+    const reviewPhrases = reviewCustomers.map((c) => {
+      const displayName = getDisplayName(c) || String(c?.name || "").trim();
+      const province = c?.specialArea?.candidateAreas?.[0]?.province || "";
+      return province ? `${displayName} จังหวัด${province}` : displayName;
+    });
+    if (specialCustomers.length > 0) {
+      parts.push(
+        `และมีลูกค้าที่ต้องตรวจตำบลพื้นที่พิเศษอีก ${numberToThaiWords(reviewCustomers.length)} ท่าน ได้แก่ ${joinThaiSpeechList(reviewPhrases)}ค่ะ`
+      );
+    } else {
+      parts.push(
+        `แจ้งเตือน มีลูกค้าที่ต้องตรวจตำบลพื้นที่พิเศษ ${numberToThaiWords(reviewCustomers.length)} ท่าน ได้แก่ ${joinThaiSpeechList(reviewPhrases)}ค่ะ`
+      );
+    }
+  }
+
+  return parts.join(" ");
+}
+
 /**
  * Announces the list of customers requesting delivery for this shipping cycle with clear pauses between names,
  * followed by the post-live total sales revenue summary (in Baht).
@@ -515,15 +657,57 @@ export async function announceShippingCustomers(videoId = null, options = {}) {
       { delayAfter: 800 },
     );
 
-    // 2. Read each customer name with clear 800ms spacing
+    // 2. Read each customer name with clear 800ms spacing (tagging special-area surcharge inline)
     customers.forEach((cust, index) => {
       const phoneticName = nicknameStore.getPhoneticName(cust.uid, cust.name);
-      const msg = `คนที่ ${index + 1} ${phoneticName}`;
+      let msg = `คนที่ ${index + 1} ${phoneticName}`;
+      if (cust.specialArea?.isSpecial) {
+        const fee = cust.specialAreaFee || getFlashSpecialAreaFeeInfo(cust.specialArea);
+        if (fee) {
+          msg = `${msg} พื้นที่พิเศษ บวกค่าส่งเพิ่ม ${numberToThaiWords(fee.flashSurchargeBaht)} บาท`;
+        }
+      }
       queueAudio(null, "", msg, { delayAfter: 800 });
     });
 
-    // 3. Closing shipping count + post-live sales revenue summary
-    if (salesSummarySpeech) {
+    const specialAreaSpeech = formatSpecialAreaSummarySpeech(customers, {
+      getDisplayName: (c) => nicknameStore.getPhoneticName(c.uid, c.name),
+    });
+
+    // 3. Closing shipping count + optional special-area recap + post-live sales revenue summary
+    if (specialAreaSpeech && salesSummarySpeech) {
+      queueAudio(
+        null,
+        "",
+        `รวมทั้งหมด ${customers.length} ท่านค่ะ`,
+        { delayAfter: 800 },
+      );
+      queueAudio(
+        null,
+        "",
+        specialAreaSpeech,
+        { delayAfter: 800 },
+      );
+      queueAudio(
+        null,
+        "",
+        `${salesSummarySpeech} ขอบคุณลูกค้าทุกท่านค่ะ`,
+        { delayAfter: 500 },
+      );
+    } else if (specialAreaSpeech) {
+      queueAudio(
+        null,
+        "",
+        `รวมทั้งหมด ${customers.length} ท่านค่ะ`,
+        { delayAfter: 800 },
+      );
+      queueAudio(
+        null,
+        "",
+        `${specialAreaSpeech} ขอบคุณลูกค้าทุกท่านค่ะ`,
+        { delayAfter: 500 },
+      );
+    } else if (salesSummarySpeech) {
       queueAudio(
         null,
         "",

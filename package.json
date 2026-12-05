@@ -1,7 +1,7 @@
 {
   "name": "manowzab-command-center",
   "private": true,
-  "version": "5.13.2",
+  "version": "5.14.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:firebase": "node scripts/verify-firebase.mjs",
     "benchmark:performance": "node scripts/benchmark-performance.mjs",
-    "test:transcriber": "python -m unittest discover -s scripts -p test_*.py"
+    "test:transcriber": "python -m unittest discover -s scripts -p test_*.py",
+    "sync:flash-areas": "node scripts/sync-flash-special-areas.mjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

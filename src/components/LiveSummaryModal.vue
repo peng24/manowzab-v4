@@ -185,6 +185,57 @@
 
               </div>
 
+              <!-- SPECIAL SHIPPING AREAS ALERT PANEL (Shown only when shipping customers hit Flash special/review zones) -->
+              <div
+                v-if="specialAreaSummary.special.length > 0 || specialAreaSummary.review.length > 0"
+                class="special-area-panel"
+              >
+                <div class="special-area-header">
+                  <h3>
+                    <i class="fa-solid fa-triangle-exclamation" style="color: #f87171;"></i>
+                    แจ้งเตือนลูกค้าพื้นที่พิเศษ Flash Express (รอบ{{ cycleLabel }})
+                  </h3>
+                  <span class="special-area-count-pill" v-if="specialAreaSummary.special.length > 0">
+                    พื้นที่พิเศษ {{ specialAreaSummary.special.length }} ท่าน
+                  </span>
+                </div>
+
+                <div class="special-area-list" v-if="specialAreaSummary.special.length > 0">
+                  <div
+                    v-for="cust in specialAreaSummary.special"
+                    :key="cust.uid || cust.name"
+                    class="special-area-row"
+                  >
+                    <div class="sa-left">
+                      <span class="sa-name">{{ cust.name }}</span>
+                      <span class="sa-detail">{{ cust.specialArea.reason }}</span>
+                    </div>
+                    <div class="sa-badges">
+                      <span class="sa-surcharge-pill">
+                        {{ cust.specialAreaFee.zoneTypeLabel }} {{ cust.specialAreaFee.surchargeText }}
+                      </span>
+                      <span class="sa-label-fee-pill">
+                        ป้าย {{ cust.specialAreaFee.labelFeeBaht }}฿
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="special-area-review-list" v-if="specialAreaSummary.review.length > 0">
+                  <div
+                    v-for="cust in specialAreaSummary.review"
+                    :key="`rev-${cust.uid || cust.name}`"
+                    class="special-area-row is-review"
+                  >
+                    <div class="sa-left">
+                      <span class="sa-name">{{ cust.name }}</span>
+                      <span class="sa-detail">{{ cust.specialArea.reason }}</span>
+                    </div>
+                    <span class="sa-review-pill">⚠️ ตรวจตำบล</span>
+                  </div>
+                </div>
+              </div>
+
             </div>
 
             <!-- FOOTER QUICK ACTIONS -->
@@ -193,8 +244,8 @@
                 <button class="btn btn-primary-gradient" @click="copySummaryText">
                   <i class="fa-solid fa-copy"></i> คัดลอกสรุปข้อความ ( Copy )
                 </button>
-                <button class="btn btn-tts-read" @click="handleAnnounceShipping" :title="`อ่านออกเสียงรายชื่อลูกค้าที่ให้จัดส่งรอบ${cycleLabel} พร้อมสรุปยอดขาย`">
-                  <i class="fa-solid fa-volume-high"></i> อ่านรายชื่อจัดส่ง + สรุปยอด (รอบ{{ cycleLabel }})
+                <button class="btn btn-tts-read" @click="handleAnnounceShipping" :title="`อ่านออกเสียงรายชื่อลูกค้าที่ให้จัดส่งรอบ${cycleLabel} พร้อมแจ้งพื้นที่พิเศษ (+ค่าส่ง) และสรุปยอดขาย`">
+                  <i class="fa-solid fa-volume-high"></i> อ่านรายชื่อจัดส่ง + พื้นที่พิเศษ + สรุปยอด (รอบ{{ cycleLabel }})
                 </button>
               </div>
 
@@ -223,9 +274,23 @@ import { ref, computed, inject, onMounted, onUnmounted } from "vue";
 import { useSystemStore } from "../stores/system";
 import { useStockStore } from "../stores/stock";
 import { useChatStore } from "../stores/chat";
+import { useCustomerStore } from "../stores/customer";
 import { triggerCelebration } from "../utils/celebration";
 import { announceShippingCustomers, normalizeCustomerName, isProxyUid } from "../utils/deliverySync";
-import { formatShippingCycleLabel } from "../utils/chatParserUtils";
+import {
+  formatDateToYYYYMMDD,
+  formatShippingCycleLabel,
+  isAdminUser,
+  resolveShippingCycleDate,
+} from "../utils/chatParserUtils";
+import {
+  createFlashSpecialAreaIndex,
+  getBestLocalFlashSpecialAreaDataset,
+  getFlashSpecialAreaFeeInfo,
+  getFlashSpecialAreaPreferences,
+  matchFlashSpecialArea,
+  resolveCustomerAddressForSpecialCheck,
+} from "../utils/flashSpecialAreas";
 import Swal from "sweetalert2";
 
 const isOpen = ref(false);
@@ -233,9 +298,54 @@ const isOpen = ref(false);
 const systemStore = useSystemStore();
 const stockStore = useStockStore();
 const chatStore = useChatStore();
+const customerStore = useCustomerStore();
 
 const cycleLabel = computed(() => {
   return formatShippingCycleLabel(systemStore.shippingCycle);
+});
+
+const specialAreaSummary = computed(() => {
+  if (!isOpen.value) return { special: [], review: [] };
+  const rawCustomers = customerStore.deliveryCustomersRaw || {};
+  const addressBook = customerStore.addressBook || {};
+  const cycleSetting = systemStore.shippingCycle || "today";
+  let targetDateStr = null;
+  if (cycleSetting !== "all") {
+    targetDateStr = formatDateToYYYYMMDD(resolveShippingCycleDate(cycleSetting));
+  }
+
+  const index = createFlashSpecialAreaIndex(getBestLocalFlashSpecialAreaDataset());
+  const { includeTourism, labelText } = getFlashSpecialAreaPreferences();
+  const special = [];
+  const review = [];
+
+  Object.entries(rawCustomers).forEach(([uid, cust]) => {
+    if (!cust || cust.status === "done" || !cust.deliveryDate || typeof cust.deliveryDate !== "string") return;
+    if (targetDateStr && cust.deliveryDate.trim() !== targetDateStr) return;
+    const rawName = cust.name ? cust.name.trim() : "";
+    if (!rawName || isAdminUser(rawName)) return;
+
+    const addrData = resolveCustomerAddressForSpecialCheck(cust, addressBook);
+    if (!addrData.address && !addrData.postalCode) return;
+
+    const info = matchFlashSpecialArea(index, addrData, { includeTourism });
+    if (info.isSpecial) {
+      special.push({
+        uid,
+        name: rawName,
+        specialArea: info,
+        specialAreaFee: getFlashSpecialAreaFeeInfo(info, { labelText }),
+      });
+    } else if (info.needsReview) {
+      review.push({
+        uid,
+        name: rawName,
+        specialArea: info,
+      });
+    }
+  });
+
+  return { special, review };
 });
 
 const openShippingManager = inject("openShippingManager", null);
@@ -385,6 +495,21 @@ function copySummaryText() {
     m.topVolumeBuyers.slice(0, 3).forEach((b, idx) => {
       const medals = ["👑", "🥈", "🥉"];
       text += `${medals[idx] || "•"} ${b.name} - ${b.itemsCount} ชิ้น\n`;
+    });
+  }
+
+  const sa = specialAreaSummary.value;
+  if (sa.special.length > 0) {
+    text += `\n🏝️ ลูกค้าพื้นที่พิเศษ Flash Express (รอบ${cycleLabel.value}):\n`;
+    sa.special.forEach((c) => {
+      const fee = c.specialAreaFee;
+      text += `• ${c.name} — ${fee.zoneTypeLabel} (${fee.surchargeText} / ค่าส่งป้าย ${fee.labelFeeBaht}฿)\n`;
+    });
+  }
+  if (sa.review.length > 0) {
+    text += `\n⚠️ รอตรวจตำบลพื้นที่พิเศษ:\n`;
+    sa.review.forEach((c) => {
+      text += `• ${c.name} — ${c.specialArea.postalCode}\n`;
     });
   }
 
@@ -800,6 +925,126 @@ defineExpose({
   justify-content: center;
   font-size: 1em;
   flex-shrink: 0;
+}
+
+/* Special Shipping Areas Panel */
+.special-area-panel {
+  background: rgba(127, 29, 29, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.special-area-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.special-area-header h3 {
+  margin: 0;
+  font-size: 0.96em;
+  font-weight: 700;
+  color: #fecaca;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.special-area-count-pill {
+  font-size: 0.78em;
+  font-weight: 700;
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.special-area-list,
+.special-area-review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.special-area-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(248, 113, 113, 0.22);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.special-area-row.is-review {
+  border-color: rgba(250, 204, 21, 0.3);
+}
+
+.sa-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sa-name {
+  font-weight: 700;
+  font-size: 0.9em;
+  color: #f8fafc;
+}
+
+.sa-detail {
+  font-size: 0.76em;
+  color: #cbd5e1;
+}
+
+.sa-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sa-surcharge-pill {
+  font-size: 0.78em;
+  font-weight: 700;
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.25);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.sa-label-fee-pill {
+  font-size: 0.78em;
+  font-weight: 700;
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.sa-review-pill {
+  font-size: 0.76em;
+  font-weight: 600;
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
 }
 
 .box-details {

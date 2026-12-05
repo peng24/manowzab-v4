@@ -3,9 +3,16 @@ import {
   getShippingRequestedCustomers,
   getLiveSalesSummary,
   formatLiveSalesSummarySpeech,
+  formatSpecialAreaSummarySpeech,
   announceShippingCustomers,
   resetShippingAnnouncementGuard,
+  setLiveAddressBookCache,
 } from "../utils/deliverySync";
+import {
+  extractSpecialAreaLabelFeeBaht,
+  getFlashSpecialAreaFeeInfo,
+  resolveCustomerAddressForSpecialCheck,
+} from "../utils/flashSpecialAreas";
 
 // Mock Firebase Realtime Database methods
 vi.mock("firebase/database", () => ({
@@ -52,6 +59,7 @@ describe("Shipping Announcer (Live Finished Shipping Voice Announcements)", () =
   beforeEach(() => {
     vi.clearAllMocks();
     resetShippingAnnouncementGuard();
+    setLiveAddressBookCache(null);
     mockSystemStore.isSoundOn = true;
     mockSystemStore.shippingCycle = "2026-08-19";
   });
@@ -485,6 +493,214 @@ describe("Shipping Announcer (Live Finished Shipping Voice Announcements)", () =
         "สรุปยอดขายไลฟ์นี้ ขายได้ทั้งหมด สิบ ชิ้น ยังไม่มีข้อมูลราคาที่บันทึกไว้ค่ะ"
       );
       expect(formatLiveSalesSummarySpeech({ totalSales: 0, soldCount: 0 })).toBe("");
+    });
+  });
+
+  describe("Special shipping areas post-live voice announcement (+shipping fee)", () => {
+    it("extracts label shipping fee accurately including custom fees and Thai numerals", () => {
+      expect(extractSpecialAreaLabelFeeBaht("พื้นที่พิเศษ(ค่าส่ง90บาท)")).toBe(90);
+      expect(extractSpecialAreaLabelFeeBaht("พื้นที่พิเศษ(ค่าส่ง100บาท)")).toBe(100);
+      expect(extractSpecialAreaLabelFeeBaht("พื้นที่พิเศษ ค่าส่ง ๑๒๐ บาท")).toBe(120);
+      expect(extractSpecialAreaLabelFeeBaht("")).toBe(90);
+      expect(extractSpecialAreaLabelFeeBaht("พื้นที่พิเศษ")).toBe(90);
+    });
+
+    it("resolves customer address across inline fields, multi-address list, and address_book", () => {
+      expect(
+        resolveCustomerAddressForSpecialCheck({
+          name: "พี่นก",
+          address: "12 ต.สะเตง จ.ยะลา 95000",
+        })
+      ).toEqual({ address: "12 ต.สะเตง จ.ยะลา 95000", postalCode: "" });
+
+      expect(
+        resolveCustomerAddressForSpecialCheck({
+          name: "พี่นก",
+          selectedAddressId: "a2",
+          addresses: [
+            { id: "a1", address: "กทม 10110", postalCode: "10110" },
+            { id: "a2", address: "99 ต.บ่อผุด อ.เกาะสมุย จ.สุราษฎร์ธานี", postalCode: "84320" },
+          ],
+        })
+      ).toEqual({ address: "99 ต.บ่อผุด อ.เกาะสมุย จ.สุราษฎร์ธานี", postalCode: "84320" });
+
+      expect(
+        resolveCustomerAddressForSpecialCheck(
+          { name: "พี่ไหม" },
+          { พี่ไหม: { address: "36 ต.ตลาดใหญ่ อ.เมือง จ.ภูเก็ต 83000", postalCode: "83000" } }
+        )
+      ).toEqual({ address: "36 ต.ตลาดใหญ่ อ.เมือง จ.ภูเก็ต 83000", postalCode: "83000" });
+    });
+
+    it("announces inline surcharge & dedicated special-area recap (upcountry +50, tourism +30, island +60) using address_book fallback", async () => {
+      const { get } = await import("firebase/database");
+
+      get.mockImplementation((path) => {
+        if (path === "delivery_customers") {
+          return Promise.resolve({
+            val: () => ({
+              "c-normal": {
+                name: "ปิ๊กกี้",
+                deliveryDate: "2026-08-19",
+                status: "pending",
+                address: "191 ม.3 ต.ขามใหญ่ อ.เมือง จ.อุบลราชธานี 34000",
+              },
+              "c-remote": {
+                name: "สมศรี",
+                deliveryDate: "2026-08-19",
+                status: "pending",
+                address: "12/3 ต.สะเตง อ.เมือง จ.ยะลา 95000",
+              },
+              "c-tourism": {
+                name: "มาลี",
+                deliveryDate: "2026-08-19",
+                status: "pending",
+                // No inline address -> should resolve from address_book
+              },
+              "c-island": {
+                name: "แก้ว",
+                deliveryDate: "2026-08-19",
+                status: "pending",
+                address: "55 ม.2 ต.บ่อผุด อ.เกาะสมุย จ.สุราษฎร์ธานี 84320",
+              },
+              "c-review": {
+                name: "นก",
+                deliveryDate: "2026-08-19",
+                status: "pending",
+                address: "15 จ.ระนอง 85000", // Partial zip without subdistrict
+              },
+            }),
+          });
+        }
+        if (path === "address_book") {
+          return Promise.resolve({
+            val: () => ({
+              มาลี: {
+                name: "มาลี",
+                address: "36 ถ.พังงา ต.ตลาดใหญ่ อ.เมือง จ.ภูเก็ต 83000",
+                postalCode: "83000",
+              },
+            }),
+          });
+        }
+        if (path === "stock/live-special-areas") {
+          return Promise.resolve({
+            val: () => ({
+              1: { owner: "สมศรี", price: 100 },
+              2: { owner: "มาลี", price: 200 },
+            }),
+          });
+        }
+        return Promise.resolve({ val: () => null });
+      });
+
+      await announceShippingCustomers("live-special-areas", { force: true });
+
+      // 1 opening + 5 names + 1 count + 1 special-area recap + 1 sales summary = 9 calls
+      expect(mockQueueAudio).toHaveBeenCalledTimes(9);
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(2, null, "", "คนที่ 1 คุณปิ๊กกี้", { delayAfter: 800 });
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(
+        3,
+        null,
+        "",
+        "คนที่ 2 คุณสมศรี พื้นที่พิเศษ บวกค่าส่งเพิ่ม ห้าสิบ บาท",
+        { delayAfter: 800 }
+      );
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(
+        4,
+        null,
+        "",
+        "คนที่ 3 คุณมาลี พื้นที่พิเศษ บวกค่าส่งเพิ่ม สามสิบ บาท",
+        { delayAfter: 800 }
+      );
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(
+        5,
+        null,
+        "",
+        "คนที่ 4 คุณแก้ว พื้นที่พิเศษ บวกค่าส่งเพิ่ม หกสิบ บาท",
+        { delayAfter: 800 }
+      );
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(6, null, "", "คนที่ 5 คุณนก", { delayAfter: 800 });
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(7, null, "", "รวมทั้งหมด 5 ท่านค่ะ", { delayAfter: 800 });
+
+      const recapText = mockQueueAudio.mock.calls[7][2];
+      expect(recapText).toContain("แจ้งเตือนพื้นที่พิเศษ มีทั้งหมด สาม ท่าน ได้แก่");
+      expect(recapText).toContain("คุณสมศรี พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ห้าสิบ บาท รวมค่าส่ง เก้าสิบ บาท");
+      expect(recapText).toContain("คุณมาลี พื้นที่ท่องเที่ยวพิเศษ บวกค่าส่งเพิ่ม สามสิบ บาท ค่าส่งตามป้าย เก้าสิบ บาท");
+      expect(recapText).toContain("และ คุณแก้ว พื้นที่ท่องเที่ยวพิเศษหมู่เกาะ บวกค่าส่งเพิ่ม หกสิบ บาท ค่าส่งตามป้าย เก้าสิบ บาทค่ะ");
+      expect(recapText).toContain("และมีลูกค้าที่ต้องตรวจตำบลพื้นที่พิเศษอีก หนึ่ง ท่าน ได้แก่ คุณนก จังหวัดระนองค่ะ");
+      // Chirp 3: HD spacing hygiene: no Western commas, dots, ellipses, + or ฿ symbols
+      expect(recapText).not.toMatch(/[,.\+฿]/);
+
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(
+        9,
+        null,
+        "",
+        "สรุปยอดขายไลฟ์นี้ ขายได้ทั้งหมด สอง ชิ้น รวมเป็นเงิน สามร้อย บาทค่ะ ขอบคุณลูกค้าทุกท่านค่ะ",
+        { delayAfter: 500 }
+      );
+    });
+
+    it("announces special-area recap cleanly even when there is no sales summary", async () => {
+      const { get } = await import("firebase/database");
+      get.mockImplementation((path) => {
+        if (path === "delivery_customers") {
+          return Promise.resolve({
+            val: () => ({
+              "c-remote": {
+                name: "สมศรี",
+                deliveryDate: "2026-08-19",
+                status: "pending",
+                address: "12 ต.เบตง อ.เบตง จ.ยะลา 95110",
+              },
+            }),
+          });
+        }
+        return Promise.resolve({ val: () => null });
+      });
+
+      await announceShippingCustomers("live-special-no-sales", { force: true });
+
+      expect(mockQueueAudio).toHaveBeenCalledTimes(4);
+      expect(mockQueueAudio).toHaveBeenNthCalledWith(
+        4,
+        null,
+        "",
+        "แจ้งเตือนพื้นที่พิเศษ มีทั้งหมด หนึ่ง ท่าน ได้แก่ คุณสมศรี พื้นที่ห่างไกล บวกค่าส่งเพิ่ม ห้าสิบ บาท รวมค่าส่ง เก้าสิบ บาทค่ะ ขอบคุณลูกค้าทุกท่านค่ะ",
+        { delayAfter: 500 }
+      );
+    });
+
+    it("formats review-only notice cleanly and returns empty string when no special or review customers exist", () => {
+      expect(formatSpecialAreaSummarySpeech([{ name: "ปกติ", specialArea: { isSpecial: false, needsReview: false } }])).toBe("");
+      expect(
+        formatSpecialAreaSummarySpeech([
+          {
+            name: "พี่นก",
+            specialArea: {
+              isSpecial: false,
+              needsReview: true,
+              candidateAreas: [{ province: "ตราด" }],
+            },
+          },
+        ])
+      ).toBe("แจ้งเตือน มีลูกค้าที่ต้องตรวจตำบลพื้นที่พิเศษ หนึ่ง ท่าน ได้แก่ พี่นก จังหวัดตราดค่ะ");
+
+      const islandFee = getFlashSpecialAreaFeeInfo({
+        isSpecial: true,
+        category: "tourism",
+        matchedEntry: { postalCode: "21160", normCity: "เมืองระยอง", normDistrict: "เพ" },
+        reason: "พื้นที่ท่องเที่ยวพิเศษ Flash: ต.เพ อ.เมืองระยอง จ.ระยอง 21160 (เกาะเสม็ด (ต.เพ))",
+      });
+      expect(islandFee).toMatchObject({ isIsland: true, flashSurchargeBaht: 60, labelFeeBaht: 90 });
+
+      const mainlandPheFee = getFlashSpecialAreaFeeInfo({
+        isSpecial: true,
+        category: "tourism",
+        matchedEntry: { postalCode: "21160", normCity: "เมืองระยอง", normDistrict: "เพ" },
+        reason: "พื้นที่ท่องเที่ยวพิเศษ Flash: ต.เพ อ.เมืองระยอง จ.ระยอง 21160",
+      });
+      expect(mainlandPheFee).toMatchObject({ isIsland: false, flashSurchargeBaht: 30, labelFeeBaht: 90 });
     });
   });
 });

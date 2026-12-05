@@ -276,11 +276,9 @@ export function normalizeSessionFeedbackSnapshot(rawSnapshot) {
   const map = {};
   if (!rawSnapshot || typeof rawSnapshot !== "object") return map;
 
-  const entries = Array.isArray(rawSnapshot)
-    ? rawSnapshot.map((v, idx) => [String(idx), v])
-    : Object.entries(rawSnapshot);
-
-  for (const [key, val] of entries) {
+  // Use Object.entries directly: safely handles plain objects, dense arrays with null,
+  // AND true JS sparse arrays with empty holes returned by Firebase RTDB (unlike .map()).
+  for (const [key, val] of Object.entries(rawSnapshot)) {
     const itemId = parseInt(key, 10);
     if (!Number.isFinite(itemId) || itemId < 1 || itemId > 300) continue;
     if (!val || typeof val !== "object") continue;
@@ -328,10 +326,8 @@ export function buildPhotoGalleryItems(stockData, stockSize = 50, feedbackMap = 
   let maxKey = 0;
 
   if (stockData && typeof stockData === "object") {
-    const entries = Array.isArray(stockData)
-      ? stockData.map((v, idx) => [String(idx), v])
-      : Object.entries(stockData);
-    for (const [key, val] of entries) {
+    // Use Object.entries directly so Firebase RTDB sparse arrays with empty slots never yield undefined entries
+    for (const [key, val] of Object.entries(stockData)) {
       const id = parseInt(key, 10);
       if (!Number.isFinite(id) || id < 1 || id > 300) continue;
       if (val && typeof val === "object") {

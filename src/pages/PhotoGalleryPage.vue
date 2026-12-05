@@ -233,7 +233,7 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onUnmounted, ref, watch } from "vue";
 import { ref as dbRef, get, onValue } from "firebase/database";
 import Swal from "sweetalert2";
 import { db } from "../composables/useFirebase";
@@ -518,10 +518,6 @@ watch(
   },
   { immediate: true }
 );
-
-onMounted(() => {
-  authStore.initAuthListener();
-});
 
 onUnmounted(() => {
   teardownAllListeners();

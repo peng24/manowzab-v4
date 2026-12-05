@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.13.2',
+    date: '2026-12-05',
+    changes: {
+      fixed: [
+        'แก้บั๊ก Runtime 2 จุดบนหน้ารวมรูปสินค้า (`/photos/` และแท็บ `🖼️ รูปสินค้า` ในประวัติการขาย): (1) ลบการเรียก `authStore.initAuthListener()` ที่ไม่มีอยู่จริงใน `PhotoGalleryPage.vue` (เพราะ `useAuthStore` เริ่ม `onAuthStateChanged` อัตโนมัติอยู่แล้ว) และ (2) เปลี่ยน `normalizeSessionFeedbackSnapshot()` กับ `buildPhotoGalleryItems()` ใน `productImageUtils.js` ให้ใช้ `Object.entries()` แทน `.map()` เพื่อไม่ให้ Firebase RTDB sparse array ที่มีช่องว่าง (`empty holes`) พัง `TypeError: not iterable` พร้อมเพิ่มชุดทดสอบ SSR mount + sparse array (`photoGalleryPage.test.js`) ผ่านครบ 44 ไฟล์ / 1,004 tests',
+      ],
+    },
+  },
+  {
     version: '5.13.1',
     date: '2026-12-05',
     changes: {
@@ -227,16 +236,6 @@ export const changelog = [
       ],
       fixed: [
         'แก้จุดที่ทำให้ออเดอร์แรกของไลฟ์ใหม่ไม่แสดงแอนิเมชันจองใหม่ (`StockGrid.vue`) — ตั้งค่า `hydratedVideoId` ทันทีเมื่อโหลดกระดานไลฟ์ว่างเสร็จ (`loadedVideoId === activeVid`) เพื่อให้ออเดอร์แรกเด้งไฮไลต์ครบถ้วน',
-      ],
-    },
-  },
-  {
-    version: '5.8.3',
-    date: '2026-11-27',
-    changes: {
-      fixed: [
-        'แก้บั๊กพิมพ์จองให้ลูกค้าชื่อหนึ่งแล้วเด้งเป็นชื่อลูกค้าอีกคน (เช่น พิมพ์ "กุ้ง" แต่ขึ้น "พี่กวาง") — ป้องกัน `CustomerQuickEditModal.vue` และ `ChatPanel.vue` (`editProxyCustomer` ส่ง `isProxyEdit: true`) ไม่ให้เขียนคีย์ `nicknames/<ชื่อที่พิมพ์>` ทับชื่อลูกค้าทั้งระบบเมื่อแก้ไขข้อความจองแทน',
-        'ป้องกัน `nicknameStore.getNickname()` / `hasNickname()` สำหรับคีย์จองมือและจองแทน (`manual-*`, `proxy-*`, `multi-proxy-*`, `admin-proxy-*`, `manual`) ไม่ให้ fallback ไปดึงชื่อเล่นเก่าจากชื่อธรรมดามาทับชื่อที่แอดมินพิมพ์เอง (คงการแปลชื่อสำหรับ YouTube Channel ID และ `@handle` ครบ 100%) และเลิกใช้คีย์กลาง `"manual"` ใน `StockGrid.vue` / `HistoryModal.vue`',
       ],
     },
   },

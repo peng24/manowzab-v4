@@ -260,27 +260,27 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
   });
 
   it("normalizes RTDB feedback snapshots, builds/filters photo gallery items, and formats Thai feedback reports", () => {
-    // Sparse array RTDB snapshot -> normalized object
-    const normalized = normalizeSessionFeedbackSnapshot([
-      null,
-      { reasons: ["occluded"], note: "แขนบัง", source: "web_gallery", updatedAt: 10 },
-      null,
-      { reasons: ["duplicate"], duplicateOf: 4, source: "web_gallery", updatedAt: 20 },
-      { reasons: ["duplicate"], duplicateOf: 3, source: "web_gallery", updatedAt: 20 },
-    ]);
+    // Sparse array RTDB snapshot (both explicit null AND true uninitialized JS empty holes) -> normalized object
+    const trueSparseFeedback = [];
+    trueSparseFeedback[1] = { reasons: ["occluded"], note: "แขนบัง", source: "web_gallery", updatedAt: 10 };
+    trueSparseFeedback[3] = { reasons: ["duplicate"], duplicateOf: 4, source: "web_gallery", updatedAt: 20 };
+    trueSparseFeedback[4] = { reasons: ["duplicate"], duplicateOf: 3, source: "web_gallery", updatedAt: 20 };
+    expect(0 in trueSparseFeedback).toBe(false);
+    expect(2 in trueSparseFeedback).toBe(false);
+
+    const normalized = normalizeSessionFeedbackSnapshot(trueSparseFeedback);
     expect(Object.keys(normalized)).toEqual(["1", "3", "4"]);
     expect(normalized["3"].duplicateOf).toBe(4);
     expect(normalized["1"].note).toBe("แขนบัง");
 
-    // Sparse array stock + feedback -> gallery items & stats
-    const stockSparse = [
-      null,
-      { imageUrl: "https://pub-r2.dev/1.webp", price: 60, details: "อก 48 ยาว 27", owner: "พี่นก" },
-      { imageUrl: "https://pub-r2.dev/2.webp", price: 80, details: "อก 52", owner: "" },
-      { imageUrl: "https://pub-r2.dev/3.webp", price: 50, details: "อก 44" },
-      { imageUrl: "https://pub-r2.dev/4.webp", price: 50, details: "อก 44" },
-      { price: 40 }, // missing photo
-    ];
+    // True JS sparse array with empty holes (exact shape returned by Firebase RTDB SDK for 1-based keys)
+    const stockSparse = [];
+    stockSparse[1] = { imageUrl: "https://pub-r2.dev/1.webp", price: 60, details: "อก 48 ยาว 27", owner: "พี่นก" };
+    stockSparse[2] = { imageUrl: "https://pub-r2.dev/2.webp", price: 80, details: "อก 52", owner: "" };
+    stockSparse[3] = { imageUrl: "https://pub-r2.dev/3.webp", price: 50, details: "อก 44" };
+    stockSparse[4] = { imageUrl: "https://pub-r2.dev/4.webp", price: 50, details: "อก 44" };
+    stockSparse[5] = { price: 40 }; // missing photo
+    expect(0 in stockSparse).toBe(false);
     const { items, stats } = buildPhotoGalleryItems(stockSparse, 5, normalized);
     expect(stats).toEqual({
       total: 5,
@@ -347,6 +347,7 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(galleryPageSrc).toContain("ProductPhotoGallery");
     expect(galleryPageSrc).toContain("system/activeVideo");
     expect(galleryPageSrc).toContain("history");
+    expect(galleryPageSrc).not.toContain("initAuthListener");
     expect(galleryPageSrc).not.toMatch(/\binfinite\b/);
 
     // Navigation & History tab wiring

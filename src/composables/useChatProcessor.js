@@ -1263,9 +1263,10 @@ export function useChatProcessor() {
           .replace(STRIP_EDGE_PUNCT_REGEX, "")
           .trim();
 
+        const sanitizedCleanName = sanitizeAdminCustomerName(cleanName);
         const randSuffix = Math.random().toString(36).slice(2, 7);
-        if (cleanName.length > 0 && !isAdminUser(cleanName)) {
-          ownerName = cleanName;
+        if (sanitizedCleanName && !isAdminUser(sanitizedCleanName)) {
+          ownerName = sanitizedCleanName;
           ownerUid = `admin-proxy-${Date.now()}-${randSuffix}`;
         } else {
           ownerName = displayName;

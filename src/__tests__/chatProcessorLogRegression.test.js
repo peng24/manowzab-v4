@@ -293,4 +293,23 @@ describe('actual chat processor log safety', () => {
     const tryChat = await process('ขอดู 16 มะลิ', true);
     expect(tryChat).toMatchObject({ type: 'question', proxyCustomerName: 'มะลิ' });
   });
+
+  it('books Dec 5 digit-typo proxy (13ิ พี่กวาง), blocks น่าจะเล็ก from nicknames, and never extracts แค่ as proxy on เอาแค่ 22', async () => {
+    state.nick.hasNickname.mockReturnValue(false);
+    const typoChat = await process('13ิ พี่กวาง', true);
+    expect(state.stock.processOrder).toHaveBeenCalledTimes(1);
+    expect(state.stock.processOrder.mock.calls[0][0]).toBe(13);
+    expect(state.stock.processOrder.mock.calls[0][1]).toBe('พี่กวาง');
+    expect(typoChat.proxyCustomerName).toBe('พี่กวาง');
+
+    state.stock.processOrder.mockClear();
+    const onlyChat = await process('เอาแค่ 22', true);
+    expect(state.stock.processOrder).toHaveBeenCalledTimes(1);
+    expect(state.stock.processOrder.mock.calls[0][0]).toBe(22);
+    expect(onlyChat.proxyCustomerName || null).toBeNull();
+
+    state.update.mockClear();
+    await process('น่าจะเล็ก');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+  });
 });

@@ -403,4 +403,35 @@ describe('reviewed chat log regressions — 2026-10-31', () => {
     expect(parseIntentDetails('สวัสดีค่ะ')).toMatchObject({ type: 'ADMIN_STOPWORD' });
     expect(parseIntentDetails('24-25')).toMatchObject({ type: 'MULTI_BUY', itemIds: [24, 25] });
   });
+
+  // Audited Dec 4 (in0SvwUf_aY, 21 rows), Dec 5 (yx--YlVcMGg, 49 rows), Dec 7 (O9bn2RIHE_A, 12 rows) live chat CSVs
+  it('handles Dec 4-7 digit-typo combining vowel (13ิ พี่กวาง), เอาแค่ 22 without แค่ proxy name, strips เอาอยู่ from 9 อิ๋ว เอาอยู่, blocks น่าจะเล็ก self-name, and extracts admin proxy names', () => {
+    expect(parseIntentDetails('13ิ พี่กวาง')).toMatchObject({
+      type: 'SINGLE_BUY',
+      itemId: 13,
+      customerName: 'พี่กวาง',
+    });
+    expect(extractAdminCustomerName('13ิ พี่กวาง')).toBe('พี่กวาง');
+
+    expect(parseIntentDetails('เอาแค่ 22')).toMatchObject({
+      type: 'SINGLE_BUY',
+      itemId: 22,
+      method: 'explicit-keyword',
+    });
+    expect(extractAdminCustomerName('เอาแค่ 22')).toBeNull();
+
+    expect(extractAdminCustomerName('9 อิ๋ว เอาอยู่')).toBe('อิ๋ว');
+
+    expect(extractCustomerSelfName('น่าจะเล็ก')).toBeNull();
+    expect(parseIntentDetails('น่าจะเล็ก').type).toBe('UNKNOWN');
+
+    expect(extractAdminCustomerName('มะลิ ใส่38ให้ดูหน่อย')).toBe('มะลิ');
+    expect(parseIntentDetails('มะลิ ใส่38ให้ดูหน่อย')).toMatchObject({ type: 'TRY_ITEM', itemId: 38 });
+    expect(extractAdminCustomerName('สายเดี่ยวสีดำ มะระ')).toBe('มะระ');
+    expect(parseIntentDetails('สายเดี่ยวสีดำ มะระ')).toMatchObject({ type: 'ADMIN_NOTE', customerName: 'มะระ' });
+    expect(extractAdminCustomerName('มะลิ ทั้งหมดกี่บาท')).toBe('มะลิ');
+    expect(extractAdminCustomerName('มะลิ มีเดรสสายเดี่ยวอีกไหมสักตัว')).toBe('มะลิ');
+    expect(extractAdminCustomerName('มะลิ ขอดูที่มะลิเอฟไว้หน่อย 3ตัว')).toBe('มะลิ');
+    expect(parseIntentDetails('11 เจ๊แมว')).toMatchObject({ type: 'SINGLE_BUY', itemId: 11, customerName: 'เจ๊แมว' });
+  });
 });

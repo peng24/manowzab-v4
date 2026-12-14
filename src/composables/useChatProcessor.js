@@ -43,9 +43,11 @@ import {
   sizeRangeRegex,
   isSizeRangeText,
   quantityUnitRegex,
+  timeUnitRegex,
   pricePatternRegex,
   shippingRegex,
   holdRegex,
+  HOLD_RELEASE_SHIP_REGEX,
   questionRegex,
   pureNumberRegex,
   fuzzyNumberRegex,
@@ -66,6 +68,7 @@ import {
   formatDateToYYYYMMDD,
   numberWithQuestionRegex,
   negationGuardRegex,
+  conversationalFragmentRegex,
   stringToColor,
   isAdminUser,
   isDateMismatch,
@@ -78,8 +81,15 @@ import {
   parseCancelIds,
   normalizeChatText,
   isCancellationRequest,
+  canAutoCancelLatest,
+  isConflictingBuyAndCancel,
+  isHoldOnlyRequest,
+  isPartialShippingCountRequest,
   isShippingRequest,
   isShippingInquiry,
+  isReadyToShipSignal,
+  parseShippingDateFromMessage,
+  extractCombinedBuyAndShip,
   isTryRequest,
   conditionalBuyRegex,
 } from "../utils/chatParserUtils";
@@ -90,7 +100,6 @@ const BACKDATED_ORDER_REGEX = /เมื่อวาน|เมือวาน|�
 const STRIP_LEADING_NON_LETTER_REGEX = /^[^\u0E00-\u0E7Fa-zA-Z]+/;
 const STRIP_EDGE_PUNCT_REGEX = /^[^\w\u0E00-\u0E7F]+|[^\w\u0E00-\u0E7F]+$/g;
 const SHIP_TMR_REGEX = /ส(?:่ง|ง่)พรุ่งนี้|พรุ่งนี้ส(?:่ง|ง่)(?!\s*(?:รูป|ภาพ))|ส(?:่ง|ง่)วันพรุ่งนี้/;
-const SHIP_DATE_REGEX = /(?<!ค่า)ส(?:่ง|ง่)\s*(?:วันที่\s*)?([1-2]\d|3[01]|0?[1-9])(?!\d|\s*(?:บาท|บ\.|ตัว|ชิ้น|ใบ))(?:\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม))?/;
 const CANCEL_TARGET_POLITE_STRIP_REGEX = /(?:ค่ะ|ค่า+|ครับ|นะคะ|นะครับ|จ้า|จร้า|จ้ะ|จ่ะ|นะ|คะ|เด้อ|ด้วย)+$/gi;
 const CANCEL_HONORIFIC_STRIP_REGEX = /^(?:คุณ|พี่|น้อง|ป้า|น้า|อา|แม่|ยาย)\s*/i;
 function isMatchingSelfCancelOwner(actualName, targetName) {
@@ -111,8 +120,8 @@ function extractRawCancelTarget(raw) {
     .trim();
   return cleaned.length >= 2 ? cleaned : null;
 }
-const SHIP_NOW_REGEX = /ส(?:่ง|ง่)เ+ลย|ส(?:่ง|ง่)(?:วันนี้|ครับ|ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ|ด้วย)|พร้อมส(?:่ง|ง่)|ขอส(?:่ง|ง่)|แจ้งส(?:่ง|ง่)|รวมส(?:่ง|ง่)|(?:^|[^\u0E00-\u0E7F])(?<!คน|พนักงาน|พิมพ์|กด)ส(?:่ง|ง่)(?!\s*(?:รูป|ภาพ|สติกเกอร์|ข้อความ|คลิป|เสียง|กำลังใจ|ใจ|จุ๊บ))(?:$|[^\u0E00-\u0E7F\w])/;
-const TRANSFER_SLIP_REGEX = /โอนแล้ว|แจ้งโอน|สลิป/;
+const SHIP_NOW_REGEX = /(?:จัด)?ส(?:่ง|ง่)(?:ได้)?เ+ลย|ส(?:่ง|ง่)ได้(?:ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ)|ส(?:่ง|ง่)(?:วันนี้|ครับ|ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ|ด้วย)|พร้อมส(?:่ง|ง่)|ขอส(?:่ง|ง่)(?!\s*(?:รูป|ภาพ))|แจ้งส(?:่ง|ง่)|รวมส(?:่ง|ง่)|^ส(?:่ง|ง่)$/;
+const TRANSFER_SLIP_REGEX = /โอนแล้ว|แจ้งโอน|ส่งสลิป|สลิป/;
 const STRIP_PREFIX_OF_REGEX = /^(?:ของพี่|ของ|พี่)\s*/;
 const STRIP_BUY_VERB_REGEX = /f|cf|รับ|เอา|=/gi;
 const PURE_DIGITS_TEST_REGEX = /^\d+$/;
@@ -469,7 +478,7 @@ export function useChatProcessor() {
           bannedBy: displayName || realName || "Admin",
         });
 
-        chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+        chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id || `ban-cmd-${Date.now()}`,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -485,7 +494,7 @@ export function useChatProcessor() {
           sfxType: "error",
           ttsText: `แบนคุณ ${targetName} เรียบร้อยแล้วค่ะ`,
           detectionMethod: "admin-ban-command",
-          timestamp: new Date(item.snippet.publishedAt).getTime(),
+          timestamp: safeMsgTimestamp,
         });
         return;
       }
@@ -498,7 +507,7 @@ export function useChatProcessor() {
         const targetName = unbanMatch[1].trim().replace(/^@/, "");
         await blacklistStore.unbanUser(targetName);
 
-        chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+        chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id || `unban-cmd-${Date.now()}`,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -514,15 +523,22 @@ export function useChatProcessor() {
           sfxType: "success",
           ttsText: `ปลดแบนคุณ ${targetName} เรียบร้อยแล้วค่ะ`,
           detectionMethod: "admin-unban-command",
-          timestamp: new Date(item.snippet.publishedAt).getTime(),
+          timestamp: safeMsgTimestamp,
         });
         return;
       }
     }
 
     // 🛑 Admin Stopwords Guard: (e.g. "กำลัง รอแแแ", "รอแปป", "เทส")
-    if (isAdmin && adminStopwordsRegex.test(normalizedMsg)) {
-      chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+    // Synced with parseIntentDetails: never swallow shipping/cancel/numbered messages (e.g. "จบไลฟ์โทรแจ้งยอดด้วย")
+    if (
+      isAdmin &&
+      adminStopwordsRegex.test(normalizedMsg) &&
+      !isShippingRequest(normalizedMsg) &&
+      !isCancellationRequest(normalizedMsg) &&
+      !/\d/.test(normalizedMsg)
+    ) {
+      chatStore.sendMessageToFirebase(sessionVideoId, {
         id: item.id,
         text: msg,
         messageRuns: getMessageRuns(),
@@ -538,15 +554,15 @@ export function useChatProcessor() {
         sfxType: null,
         ttsText: isVoiceChat ? "" : ttsMessage,
         detectionMethod: "admin-stopword",
-        timestamp: new Date(item.snippet.publishedAt).getTime(),
+        timestamp: safeMsgTimestamp,
       });
       return;
     }
 
     // 🗓️ Yesterday / Backdated Debt Note (e.g. "หนิง เมื่อวาน", "หนิง เมื่อวาน 41 43", "ตุ๊ก บำรุงรัตน์ เมือวาน 32", "มะระ 39 เมื่อวาน")
     if (
-      !shippingRegex.test(normalizedMsg) &&
-      !holdRegex.test(normalizedMsg) &&
+      !isShippingRequest(normalizedMsg) &&
+      !isHoldOnlyRequest(normalizedMsg) &&
       backdatedNoteRegex.test(normalizedMsg) &&
       !tryRegex.test(normalizedMsg) &&
       (isAdmin || !questionRegex.test(normalizedMsg) || Boolean(extractAdminCustomerName(normalizedMsg)))
@@ -559,7 +575,7 @@ export function useChatProcessor() {
         ? nicknameStore.getPhoneticName(null, customerName)
         : phoneticName;
 
-      chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+      chatStore.sendMessageToFirebase(sessionVideoId, {
         id: item.id,
         text: msg,
         messageRuns: getMessageRuns(),
@@ -578,16 +594,16 @@ export function useChatProcessor() {
         sfxType: isNewCustomerChat ? "bell" : "success",
         ttsText: isVoiceChat ? "" : ttsMessage,
         detectionMethod: isAdmin ? "admin-yesterday-note" : "customer-yesterday-note",
-        timestamp: new Date(item.snippet.publishedAt).getTime(),
+        timestamp: safeMsgTimestamp,
       });
       return;
     }
 
-    // 📝 Admin Size Selection / Request Note (e.g. "พรจันทร์ อยสกได้ไซส์52 สัก3ตัว เล", "พรจันทร์ รับ", "พรจันทร์ เอา", "พรจันทร์ สีฟ้า", "อำไพ เอาตัวอก56", "3xl อำไพ", "เสื้อเชิ้ต อก56 สมฤทธิ์")
+    // 📝 Admin Size Selection / Request Note (e.g. "พรจันทร์ อยสกได้ไซส์52 สัก3ตัว เล", "พรจันทร์ รับ", "พรจันทร์ เอา", "อิ๋ว แถม", "พรจันทร์ สีฟ้า", "อำไพ เอาตัวอก56", "3xl อำไพ", "เสื้อเชิ้ต อก56 สมฤทธิ์")
     if (isAdmin && isAdminSizeSelectionNote(normalizedMsg)) {
       const customerName = extractAdminCustomerName(normalizedMsg);
       if (customerName) {
-        chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+        chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -606,10 +622,211 @@ export function useChatProcessor() {
           sfxType: isNewCustomerChat ? "bell" : null,
           ttsText: isVoiceChat ? "" : ttsMessage,
           detectionMethod: "admin-note",
-          timestamp: new Date(item.snippet.publishedAt).getTime(),
+          timestamp: safeMsgTimestamp,
         });
         return;
       }
+    }
+
+    // 🚚 Helper: Write customer deliveryDate (preserving existing labelPrinted when date unchanged) + readiness flag
+    const executeAutoShippingWrite = async (targetName, targetUid, autoShipDate, markReady = true) => {
+      if (!targetName || isAdminUser(targetName) || !autoShipDate || isNaN(autoShipDate.getTime())) {
+        return { ok: false, skipped: true };
+      }
+      if (systemStore.currentVideoId !== sessionVideoId) {
+        return { ok: false, switched: true };
+      }
+      const parsedDate = formatDateToYYYYMMDD(autoShipDate);
+      const resolvedUid = await resolveDeliveryUid(targetUid, targetName);
+      if (!resolvedUid) {
+        return { ok: false, error: "missing_uid" };
+      }
+      const existingRecord =
+        customerStore.deliveryByNormKey?.[resolvedUid] ||
+        customerStore.deliveryByNormKey?.[targetName.trim().toLowerCase()] ||
+        null;
+      const keepLabelState = Boolean(
+        existingRecord &&
+        existingRecord.status !== "done" &&
+        existingRecord.deliveryDate === parsedDate
+      );
+      const payload = {
+        name: targetName,
+        deliveryDate: parsedDate,
+        status: "pending",
+        updatedAt: Date.now(),
+      };
+      if (!keepLabelState) {
+        payload.labelPrinted = false;
+        payload.labelPrintedAt = null;
+      }
+
+      try {
+        await update(dbRef(db, `delivery_customers/${resolvedUid}`), payload);
+      } catch (e) {
+        logger.warn("Auto-ship delivery update error:", e);
+        Toast.fire({
+          icon: "error",
+          title: `⚠️ บันทึกรอบส่งให้ ${targetName} ไม่สำเร็จ กรุณาลองใหม่ในหน้าจัดส่ง`,
+          toast: true,
+        });
+        return { ok: false, error: e };
+      }
+
+      if (markReady && !isVoiceChat && !isAdmin && sessionVideoId && systemStore.currentVideoId === sessionVideoId) {
+        const safeShipUid = sanitizeDbKey(uid || displayName || "guest");
+        if (safeShipUid && safeShipUid !== "invalid_key") {
+          const shippingRef = dbRef(db, `system/shipping/${sessionVideoId}/${safeShipUid}`);
+          update(shippingRef, {
+            ready: true,
+            timestamp: Date.now(),
+            lastMessage: msg,
+          }).catch((e) => logger.error("Shipping update error:", e));
+
+          const historyRef = dbRef(db, `system/shipping/${sessionVideoId}/${safeShipUid}/history`);
+          push(historyRef, {
+            text: msg,
+            timestamp: Date.now(),
+            type: "user",
+          }).catch((e) => logger.warn("Shipping history push warning:", e));
+        }
+      }
+
+      Toast.fire({
+        icon: "success",
+        title: `📦 เพิ่มรอบส่งให้ ${targetName} แล้ว`,
+        toast: true,
+      });
+      return { ok: true, parsedDate };
+    };
+
+    // 🛒+🚚 COMBINED BUY + SHIP (e.g. "รับ 15 ส่งเลยค่ะ", "15 ส่งเลย", "รับ 12 15 ส่งเลยค่ะ")
+    // Must book items FIRST; only auto-schedule shipping when booking succeeds cleanly.
+    const combinedBuyShip = !isAdmin ? extractCombinedBuyAndShip(normalizedMsg) : null;
+    if (combinedBuyShip && combinedBuyShip.itemIds.length > 0) {
+      if (isDateMismatch(normalizedMsg, safeMsgTimestamp)) {
+        logger.log(`🗓️ Skipping buy-and-ship: date in "${msg}" does not match live date`);
+        Toast.fire({
+          icon: "warning",
+          title: `🗓️ ข้ามการจอง: วันที่ในแชทไม่ตรงกับวันไลฟ์สด`,
+          toast: true,
+        });
+        await chatStore.sendMessageToFirebase(sessionVideoId, {
+          id: item.id,
+          text: msg,
+          messageRuns: getMessageRuns(),
+          authorName: realName,
+          displayName,
+          phoneticName,
+          realName,
+          uid,
+          avatar,
+          color: stringToColor(uid),
+          isAdmin,
+          type: "general",
+          sfxType: isNewCustomerChat ? "bell" : "success",
+          ttsText: isVoiceChat ? "" : ttsMessage,
+          detectionMethod: "date-mismatch-skip",
+          timestamp: safeMsgTimestamp,
+        });
+        return;
+      }
+
+      const maxId = Math.max(...combinedBuyShip.itemIds);
+      if (maxId > stockStore.stockSize) {
+        const newSize = Math.ceil(maxId / 10) * 10;
+        await stockStore.updateStockSize(newSize, sessionVideoId);
+      }
+
+      const claimedIds = [];
+      const queuedIds = [];
+      const alreadyIds = [];
+      const failedIds = [];
+      let switchedMidLoop = false;
+
+      for (const itemId of combinedBuyShip.itemIds) {
+        if (systemStore.currentVideoId !== sessionVideoId) {
+          switchedMidLoop = true;
+          break;
+        }
+        if (processingLocks.has(itemId)) {
+          failedIds.push(itemId);
+          continue;
+        }
+        processingLocks.add(itemId);
+        try {
+          const res = await stockStore.processOrder(
+            itemId,
+            displayName,
+            uid,
+            "chat",
+            null,
+            "buy-and-ship",
+            BACKDATED_ORDER_REGEX.test(normalizedMsg),
+            sessionVideoId,
+          );
+          if (res?.action === "claimed") claimedIds.push(itemId);
+          else if (res?.action === "queued") queuedIds.push(itemId);
+          else if (res?.action === "already_owned" || res?.action === "already_queued") alreadyIds.push(itemId);
+          else failedIds.push(itemId);
+        } finally {
+          processingLocks.delete(itemId);
+        }
+      }
+
+      if (switchedMidLoop || systemStore.currentVideoId !== sessionVideoId) {
+        const remaining = combinedBuyShip.itemIds.filter(
+          (id) => !claimedIds.includes(id) && !queuedIds.includes(id) && !alreadyIds.includes(id) && !failedIds.includes(id)
+        );
+        logger.warn(`⚠️ Live video switched during buy-and-ship (${sessionVideoId} -> ${systemStore.currentVideoId}); claimed=[${claimedIds}], remaining=[${remaining}]`);
+        Toast.fire({
+          icon: "warning",
+          title: `⚠️ สลับไลฟ์กลางคัน: จองแล้ว ${claimedIds.join(", ") || "-"} | ค้าง ${remaining.join(", ") || "-"}`,
+          toast: true,
+        });
+        return;
+      }
+
+      if (claimedIds.length > 0 && queuedIds.length === 0 && failedIds.length === 0) {
+        const autoShipDate = resolveShippingCycleDate(systemStore.shippingCycle);
+        await executeAutoShippingWrite(displayName, uid, autoShipDate, true);
+        Toast.fire({
+          icon: "success",
+          title: `✅ ตัดรหัส ${claimedIds.join(", ")} และตั้งรอบส่งให้ ${displayName} แล้ว`,
+          toast: true,
+        });
+      } else {
+        const parts = [];
+        if (claimedIds.length > 0) parts.push(`ได้ ${claimedIds.join(", ")}`);
+        if (queuedIds.length > 0) parts.push(`เข้าคิว ${queuedIds.join(", ")}`);
+        if (alreadyIds.length > 0) parts.push(`ซ้ำ ${alreadyIds.join(", ")}`);
+        if (failedIds.length > 0) parts.push(`ไม่สำเร็จ ${failedIds.join(", ")}`);
+        Toast.fire({
+          icon: "warning",
+          title: `⚠️ จอง+ส่งของ ${displayName}: ${parts.join(" • ")} (กรุณาตรวจรอบส่ง)`,
+          toast: true,
+        });
+      }
+
+      await chatStore.sendMessageToFirebase(sessionVideoId, {
+        id: item.id,
+        text: msg,
+        messageRuns: getMessageRuns(),
+        authorName: realName,
+        displayName,
+        phoneticName,
+        realName,
+        uid,
+        avatar,
+        color: stringToColor(uid),
+        isAdmin,
+        type: "buy",
+        sfxType: claimedIds.length > 0 ? (isNewCustomerChat ? "bell" : "success") : "error",
+        ttsText: isVoiceChat ? "" : ttsMessage,
+        detectionMethod: "buy-and-ship",
+        timestamp: safeMsgTimestamp,
+      });
+      return;
     }
 
     // 🔥 HIGHEST PRIORITY: Multi-Buy Logic (Guarded against cancel, try, question, negation, shipping, and size/price queries)
@@ -623,29 +840,27 @@ export function useChatProcessor() {
       const rawSuffix = matchMultiBuy[3] ? matchMultiBuy[3].trim() : null;
       const cleanPrefix = rawPrefix ? sanitizeAdminCustomerName(rawPrefix) : null;
       const cleanSuffix = rawSuffix ? sanitizeAdminCustomerName(rawSuffix) : null;
-      const fallbackPrefix = rawPrefix && !nonNameWordsRegex.test(rawPrefix) ? rawPrefix : null;
-      const fallbackSuffix = rawSuffix && !nonNameWordsRegex.test(rawSuffix) ? rawSuffix : null;
-      const proxyName = cleanPrefix || cleanSuffix || fallbackPrefix || fallbackSuffix || null; // Optional client name (prefix or suffix)
+      // 🛡️ Never fall back to raw unsanitized text (prevents "[ADM] 12 15 ขอบคุณค่ะ" -> owner "ขอบคุณค่ะ")
+      const proxyName = cleanPrefix || cleanSuffix || null;
 
-      // Parse all IDs (Allow IDs > stockSize, but cap at MAX_ITEM_ID)
-      const itemIds = numbersStr
-        .split(SPLIT_NUMS_REGEX)
-        .map((n) => parseInt(n))
-        .filter((n) => n > 0 && n <= MAX_ITEM_ID);
+      // Parse & deduplicate all IDs (Allow IDs > stockSize, but cap at MAX_ITEM_ID)
+      const itemIds = [...new Set(
+        numbersStr
+          .split(SPLIT_NUMS_REGEX)
+          .map((n) => parseInt(n, 10))
+          .filter((n) => !isNaN(n) && n > 0 && n <= MAX_ITEM_ID)
+      )];
 
       if (itemIds.length > 0) {
         // ✅ Check Date Mismatch (If date specified in message does not match live date -> sync message & skip stock booking)
-        const msgTimestamp = item.snippet?.publishedAt
-          ? new Date(item.snippet.publishedAt).getTime()
-          : Date.now();
-        if (isDateMismatch(normalizedMsg, msgTimestamp)) {
+        if (isDateMismatch(normalizedMsg, safeMsgTimestamp)) {
           logger.log(`🗓️ Skipping multi-buy: date in "${msg}" does not match live date`);
           Toast.fire({
             icon: "warning",
             title: `🗓️ ข้ามการจอง: วันที่ในแชทไม่ตรงกับวันไลฟ์สด`,
             toast: true,
           });
-          await chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+          await chatStore.sendMessageToFirebase(sessionVideoId, {
             id: item.id,
             text: msg,
             messageRuns: getMessageRuns(),
@@ -661,7 +876,7 @@ export function useChatProcessor() {
             sfxType: isNewCustomerChat ? "bell" : "success",
             ttsText: isVoiceChat ? "" : ttsMessage,
             detectionMethod: "date-mismatch-skip",
-            timestamp: msgTimestamp,
+            timestamp: safeMsgTimestamp,
           });
           return;
         }
@@ -670,7 +885,7 @@ export function useChatProcessor() {
         const maxId = Math.max(...itemIds);
         if (maxId > stockStore.stockSize) {
           const newSize = Math.ceil(maxId / 10) * 10;
-          await stockStore.updateStockSize(newSize);
+          await stockStore.updateStockSize(newSize, sessionVideoId);
           logger.log(`📦 Auto-expanded stock to ${newSize} for multi-buy`);
           Toast.fire({ icon: "info", title: `📦 ขยายรายการเป็น ${newSize} อัตโนมัติ`, toast: true });
         }
@@ -681,9 +896,7 @@ export function useChatProcessor() {
         const isBackdatedOrder = BACKDATED_ORDER_REGEX.test(normalizedMsg);
 
         if (proxyName && isAdmin) {
-          // Admin Proxy Mode
-          // 🆕 v4.67.0: Sanitize proxy name — strip leading punctuation and action words
-          ownerName = sanitizeAdminCustomerName(proxyName) || proxyName.replace(STRIP_LEADING_NON_LETTER_REGEX, "").trim();
+          ownerName = proxyName;
           ownerUid =
             "multi-proxy-" +
             Date.now() +
@@ -691,18 +904,29 @@ export function useChatProcessor() {
             Math.random().toString(36).substr(2, 5);
         }
 
-        // Process all orders
+        // Process all orders with live-switch guard and truthful per-item outcome tracking
+        const claimedIds = [];
+        const queuedIds = [];
+        const alreadyIds = [];
+        const failedIds = [];
+        let switchedMidLoop = false;
+
         for (const itemId of itemIds) {
+          if (systemStore.currentVideoId !== sessionVideoId) {
+            switchedMidLoop = true;
+            break;
+          }
           if (processingLocks.has(itemId)) {
             logger.warn(
               `Item ${itemId} is being processed. Skipping in multi-buy.`,
             );
+            failedIds.push(itemId);
             continue;
           }
 
           processingLocks.add(itemId);
           try {
-            await stockStore.processOrder(
+            const res = await stockStore.processOrder(
               itemId,
               ownerName,
               ownerUid,
@@ -710,17 +934,50 @@ export function useChatProcessor() {
               null, // No price for multi-buy
               "multi-buy",
               isBackdatedOrder,
+              sessionVideoId,
             );
+            if (res?.success && res.action === "claimed") claimedIds.push(itemId);
+            else if (res?.success && res.action === "queued") queuedIds.push(itemId);
+            else if (res?.action === "already_owned" || res?.action === "already_queued") alreadyIds.push(itemId);
+            else failedIds.push(itemId);
           } finally {
             processingLocks.delete(itemId);
           }
         }
 
-        Toast.fire({
-          icon: "success",
-          title: `✅ ตัดรหัส ${itemIds.join(", ")} ให้ ${ownerName} แล้ว`,
-          toast: true,
-        });
+        if (switchedMidLoop || systemStore.currentVideoId !== sessionVideoId) {
+          const remaining = itemIds.filter(
+            (id) => !claimedIds.includes(id) && !queuedIds.includes(id) && !alreadyIds.includes(id) && !failedIds.includes(id)
+          );
+          logger.warn(
+            `⚠️ Live video switched mid multi-buy (${sessionVideoId} -> ${systemStore.currentVideoId}); done=[${[...claimedIds, ...queuedIds]}], remaining=[${remaining}]`,
+          );
+          Toast.fire({
+            icon: "warning",
+            title: `⚠️ สลับไลฟ์กลางคัน: ทำแล้ว ${[...claimedIds, ...queuedIds].join(", ") || "-"} | ค้าง ${remaining.join(", ") || "-"}`,
+            toast: true,
+          });
+          return;
+        }
+
+        if (claimedIds.length === itemIds.length) {
+          Toast.fire({
+            icon: "success",
+            title: `✅ ตัดรหัส ${claimedIds.join(", ")} ให้ ${ownerName} แล้ว`,
+            toast: true,
+          });
+        } else {
+          const summaryParts = [];
+          if (claimedIds.length > 0) summaryParts.push(`ตัด ${claimedIds.join(", ")}`);
+          if (queuedIds.length > 0) summaryParts.push(`เข้าคิว ${queuedIds.join(", ")}`);
+          if (alreadyIds.length > 0) summaryParts.push(`ซ้ำ ${alreadyIds.join(", ")}`);
+          if (failedIds.length > 0) summaryParts.push(`ล้มเหลว ${failedIds.join(", ")}`);
+          Toast.fire({
+            icon: failedIds.length > 0 ? "warning" : claimedIds.length > 0 || queuedIds.length > 0 ? "info" : "warning",
+            title: `📦 ${ownerName}: ${summaryParts.join(" • ")}`,
+            toast: true,
+          });
+        }
 
         // ✅ Push message to Firebase (Listener will update UI)
         const isProxyMulti = Boolean(proxyName && isAdmin);
@@ -728,8 +985,12 @@ export function useChatProcessor() {
           isProxyMulti && ownerName
             ? nicknameStore.getPhoneticName(ownerUid, ownerName)
             : phoneticName;
+        const multiSfx =
+          claimedIds.length > 0 || queuedIds.length > 0
+            ? (isNewCustomerChat ? "bell" : "success")
+            : "error";
 
-        chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+        await chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -744,12 +1005,12 @@ export function useChatProcessor() {
           color: stringToColor(uid),
           isAdmin,
           type: "buy",
-          sfxType: isNewCustomerChat ? "bell" : "success",
+          sfxType: multiSfx,
           ttsText: isVoiceChat
             ? ""
             : formatMultiBuyTtsMessage(normalizedMsg, numbersStr, itemIds),
           detectionMethod: "multi-buy",
-          timestamp: new Date(item.snippet.publishedAt).getTime(),
+          timestamp: safeMsgTimestamp,
         });
 
         // Exit early - don't process further
@@ -820,10 +1081,20 @@ export function useChatProcessor() {
         }
       }
 
-      // 4. Check no-number cancel keywords
-      if (!isCancel && cancelKeywordRegex.test(normalizedMsg)) {
-        isCancel = true;
-        method = "contextual-cancel";
+      // 4. Check no-number explicit cancel keywords ONLY (NEVER auto-cancel latest if digits were present e.g. "ยกเลิก 999")
+      if (!isCancel) {
+        if (/\d/.test(normalizedMsg)) {
+          logger.warn(`⚠️ Cancel skipped: message "${msg}" contains invalid or unparsed item ID (will not auto-cancel latest)`);
+          Toast.fire({
+            icon: "warning",
+            title: `⚠️ รหัสยกเลิกไม่ถูกต้อง (1-${MAX_ITEM_ID}) — ข้ามการยกเลิกอัตโนมัติ`,
+            toast: true,
+          });
+          method = "invalid-cancel-id";
+        } else if (canAutoCancelLatest(normalizedMsg)) {
+          isCancel = true;
+          method = "contextual-cancel";
+        }
       }
     }
 
@@ -837,16 +1108,13 @@ export function useChatProcessor() {
 
     if (isCancel) {
       intent = "cancel";
-      if (!targetId) {
+      if (!targetId && canAutoCancelLatest(normalizedMsg)) {
         // ✅ Auto-resolve: ยกเลิกรายการล่าสุดของลูกค้า (ต้องจองไปไม่เกิน 1 นาที / 60,000 ms)
-        const msgTimestamp = item.snippet?.publishedAt
-          ? new Date(item.snippet.publishedAt).getTime()
-          : Date.now();
         const recentId = stockStore.findMostRecentItemForUser(
           uid,
           displayName,
           60000, // 1 นาที
-          msgTimestamp
+          safeMsgTimestamp
         );
         if (recentId) {
           targetId = recentId;
@@ -864,6 +1132,8 @@ export function useChatProcessor() {
 
     if (intent === "cancel") {
       // Done cancel detection, bypass shipping and other checks
+    } else if (method === "invalid-cancel-id") {
+      // Do NOT fall through to buy/shipping when cancel ID was out of range (e.g. "ยกเลิก 999", "ยกเลิก 0")
     } else if (isShippingRequest(normalizedMsg)) {
       intent = "shipping";
       method = "regex-ship";
@@ -874,37 +1144,31 @@ export function useChatProcessor() {
       let autoShipUid = uid;
       let isAutoShip = false;
 
-      const isHoldRequest = holdRegex.test(normalizedMsg);
-      const shipTmrMatch = !isHoldRequest && normalizedMsg.match(SHIP_TMR_REGEX);
-      const shipDateMatch = !isHoldRequest && normalizedMsg.match(SHIP_DATE_REGEX);
-      const shipDayOfWeekMatch = !isHoldRequest && normalizedMsg.match(shipDayOfWeekRegex);
-      const shipNowMatch = !isHoldRequest && normalizedMsg.match(SHIP_NOW_REGEX);
+      const isHoldRequest = isHoldOnlyRequest(normalizedMsg);
+      const isPartialShip = isPartialShippingCountRequest(normalizedMsg);
+      const isHoldReleaseShip = HOLD_RELEASE_SHIP_REGEX.test(normalizedMsg);
+      const shipTmrMatch = !isHoldRequest && !isPartialShip && normalizedMsg.match(SHIP_TMR_REGEX);
+      const parsedShipDate = !isHoldRequest && !isPartialShip
+        ? parseShippingDateFromMessage(normalizedMsg)
+        : { matched: false, date: null, invalidDate: false, matchedText: null };
+      const shipDayOfWeekMatch = !isHoldRequest && !isPartialShip && normalizedMsg.match(shipDayOfWeekRegex);
+      const shipNowMatch = !isHoldRequest && !isPartialShip && (isHoldReleaseShip || normalizedMsg.match(SHIP_NOW_REGEX));
 
-      let matchedKeyword = null;
-      if (shipTmrMatch) matchedKeyword = shipTmrMatch[0];
-      else if (shipDateMatch) matchedKeyword = shipDateMatch[0];
-      else if (shipDayOfWeekMatch) matchedKeyword = shipDayOfWeekMatch[0];
-      else if (shipNowMatch) matchedKeyword = shipNowMatch[0];
-      else matchedKeyword = "ส่ง";
+      if (parsedShipDate.invalidDate) {
+        logger.warn(`⚠️ Invalid shipping date in "${msg}" (${parsedShipDate.matchedText}) — skipping auto-ship`);
+        Toast.fire({
+          icon: "warning",
+          title: `⚠️ วันที่จัดส่งไม่ถูกต้อง (${parsedShipDate.matchedText}) — กรุณาตรวจสอบ`,
+          toast: true,
+        });
+      }
 
       if (isAdmin) {
-        // ✅ สกัดชื่อลูกค้าเป้าหมายจากข้อความคำสั่งแอดมิน (เช่น "วาศินา เอาไปฝากคนอื่นด้วย", "กุญสิญา ส่งเลย", "วิระวัลย์ รวมยอด")
+        // ✅ สกัดชื่อลูกค้าเป้าหมายจากข้อความคำสั่งแอดมิน (ต้องผ่าน sanitizeAdminCustomerName เท่านั้น ห้ามใช้ข้อความดิบเป็นชื่อลูกค้า!)
         const proxyTarget = extractAdminCustomerName(normalizedMsg);
-        let cleanName = proxyTarget || "";
-        if (!cleanName && matchedKeyword) {
-          cleanName = normalizedMsg
-            .replace(matchedKeyword, "")
-            .replace(STRIP_PREFIX_OF_REGEX, "")
-            .replace(STRIP_EDGE_PUNCT_REGEX, "")
-            .trim();
-        }
-
-        if (cleanName.length > 0 && !isAdminUser(cleanName)) {
-          autoShipName = cleanName;
-
-          // 🚀 Phase 1.3: ใช้ computed nameToUidMap แทน getNameToUidMap() — O(1) lookup, recomputed only when nicknames change
+        if (proxyTarget && !isAdminUser(proxyTarget)) {
+          autoShipName = proxyTarget;
           let foundUid = nameToUidMap.value[autoShipName.toLowerCase()];
-
           if (!foundUid) {
             foundUid =
               "manual-" +
@@ -914,108 +1178,34 @@ export function useChatProcessor() {
           }
           autoShipUid = foundUid;
         } else {
-          // If Admin typed a shipping keyword without specifying a customer name,
-          // Admin is not a customer, so do NOT create autoShip for admin
+          // Admin typed a shipping keyword without a valid customer name → never create fake customer!
           autoShipName = "";
         }
       }
 
-      if (shipTmrMatch) {
-        isAutoShip = true;
-        autoShipDate = new Date();
-        autoShipDate.setDate(autoShipDate.getDate() + 1);
-      } else if (shipDayOfWeekMatch) {
-        isAutoShip = true;
-        const dayName = shipDayOfWeekMatch[1];
-        autoShipDate = calcNextDayOfWeekDate(dayName);
-      } else if (shipDateMatch) {
-        isAutoShip = true;
-        const now = new Date();
-        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const day = parseInt(shipDateMatch[1], 10);
-        let targetYear = now.getFullYear();
-        let targetMonth = now.getMonth();
-
-        const monthStr = shipDateMatch[2];
-        if (monthStr) {
-          const mNamesShort = [
-            "มค",
-            "กพ",
-            "มีค",
-            "เมย",
-            "พค",
-            "มิย",
-            "กค",
-            "สค",
-            "กย",
-            "ตค",
-            "พย",
-            "ธค",
-          ];
-          const mNamesFull = [
-            "มกราคม",
-            "กุมภาพันธ์",
-            "มีนาคม",
-            "เมษายน",
-            "พฤษภาคม",
-            "มิถุนายน",
-            "กรกฎาคม",
-            "สิงหาคม",
-            "กันยายน",
-            "ตุลาคม",
-            "พฤศจิกายน",
-            "ธันวาคม",
-          ];
-          const cleanMonth = monthStr.replace(DOT_GLOBAL_REGEX, "");
-          let mIndex = mNamesShort.indexOf(cleanMonth);
-          if (mIndex === -1) mIndex = mNamesFull.indexOf(cleanMonth);
-          if (mIndex !== -1) {
-            targetMonth = mIndex;
-            const candidate = new Date(targetYear, targetMonth, day);
-            if (candidate < todayStart && (todayStart - candidate) > 30 * 86400000) {
-              targetYear += 1;
-            }
-          }
-        } else {
-          const candidate = new Date(targetYear, targetMonth, day);
-          if (candidate < todayStart && todayStart.getDate() - day > 15) {
-            targetMonth += 1;
-          }
+      if (!parsedShipDate.invalidDate && !isHoldRequest && !isPartialShip) {
+        if (shipTmrMatch) {
+          isAutoShip = true;
+          autoShipDate = new Date();
+          autoShipDate.setDate(autoShipDate.getDate() + 1);
+        } else if (shipDayOfWeekMatch) {
+          isAutoShip = true;
+          autoShipDate = calcNextDayOfWeekDate(shipDayOfWeekMatch[1]);
+        } else if (parsedShipDate.matched && parsedShipDate.date) {
+          isAutoShip = true;
+          autoShipDate = parsedShipDate.date;
+        } else if (shipNowMatch || TRANSFER_SLIP_REGEX.test(normalizedMsg)) {
+          isAutoShip = true;
+          autoShipDate = resolveShippingCycleDate(systemStore.shippingCycle);
         }
-        autoShipDate = new Date(targetYear, targetMonth, day);
-      } else if ((shipNowMatch || TRANSFER_SLIP_REGEX.test(normalizedMsg)) && !holdRegex.test(normalizedMsg)) {
-        // Default to active Shipping Cycle (e.g. Thursday, Today, etc.) for explicit ship/transfer keywords AND NOT a hold request
-        isAutoShip = true;
-        autoShipDate = resolveShippingCycleDate(systemStore.shippingCycle);
       }
 
       if (isAutoShip && autoShipName && !isAdminUser(autoShipName)) {
-        const y = autoShipDate.getFullYear();
-        const m = String(autoShipDate.getMonth() + 1).padStart(2, "0");
-        const d = String(autoShipDate.getDate()).padStart(2, "0");
-        const parsedDate = `${y}-${m}-${d}`;
-
-        // ✅ DEDUP: Check if customer with same name already exists in delivery_customers
-        let targetUid = await resolveDeliveryUid(autoShipUid, autoShipName);
-        if (targetUid) {
-          await update(dbRef(db, `delivery_customers/${targetUid}`), {
-            name: autoShipName,
-            deliveryDate: parsedDate,
-            status: "pending",
-            labelPrinted: false,
-            labelPrintedAt: null,
-            updatedAt: Date.now(),
-          }).catch((e) => logger.warn("Auto-ship delivery update error:", e));
-        }
-
-        Toast.fire({
-          icon: "success",
-          title: `📦 เพิ่มรอบส่งให้ ${autoShipName} แล้ว`,
-          toast: true,
-        });
+        await executeAutoShippingWrite(autoShipName, autoShipUid, autoShipDate, false);
       }
       // --- END AUTO SHIP LOGIC ---
     } else if (
+      isConflictingBuyAndCancel(normalizedMsg) ||
       questionRegex.test(normalizedMsg) ||
       isTryRequest(normalizedMsg) ||
       isShippingInquiry(normalizedMsg) ||
@@ -1023,16 +1213,29 @@ export function useChatProcessor() {
       numberWithQuestionRegex.test(normalizedMsg) ||
       negationGuardRegex.test(normalizedMsg) ||
       isSizeRangeText(normalizedMsg) ||
+      (timeUnitRegex.test(normalizedMsg) && !explicitBuyRegex.test(normalizedMsg)) ||
       ((quantityUnitRegex.test(normalizedMsg) || pricePatternRegex.test(normalizedMsg)) && !explicitBuyRegex.test(normalizedMsg))
     ) {
-      method =
-        questionRegex.test(normalizedMsg) || numberWithQuestionRegex.test(normalizedMsg) || isSizeRangeText(normalizedMsg)
-          ? "question-skip"
-          : negationGuardRegex.test(normalizedMsg)
-          ? "negation-skip"
-          : isTryRequest(normalizedMsg)
-          ? "try-skip"
-          : "unit-or-price-skip";
+      if (isConflictingBuyAndCancel(normalizedMsg)) {
+        method = "conflict-buy-cancel-skip";
+        Toast.fire({
+          icon: "warning",
+          title: `⚠️ ข้อความมีทั้งจองและยกเลิกคนละรหัส — พักไว้ให้แม่ค้าตรวจสอบ`,
+          toast: true,
+        });
+      } else {
+        method =
+          questionRegex.test(normalizedMsg) ||
+          numberWithQuestionRegex.test(normalizedMsg) ||
+          isShippingInquiry(normalizedMsg) ||
+          isSizeRangeText(normalizedMsg)
+            ? "question-skip"
+            : negationGuardRegex.test(normalizedMsg)
+            ? "negation-skip"
+            : isTryRequest(normalizedMsg)
+            ? "try-skip"
+            : "unit-or-price-skip";
+      }
     } else {
       // 🟢 Lazy Short-Circuit Regex Matching (evaluates regexes only when prior branches don't match)
       let m;
@@ -1051,11 +1254,12 @@ export function useChatProcessor() {
         isAdmin &&
         (m = normalizedMsg.match(adminProxyNumFirstRegex)) &&
         parseInt(m[1]) >= 1 &&
-        parseInt(m[1]) <= MAX_ITEM_ID
+        parseInt(m[1]) <= MAX_ITEM_ID &&
+        sanitizeAdminCustomerName(m[2])
       ) {
         intent = "buy";
         targetId = parseInt(m[1]);
-        forcedOwnerName = sanitizeAdminCustomerName(m[2]) || m[2].replace(STRIP_LEADING_NON_LETTER_REGEX, "").trim();
+        forcedOwnerName = sanitizeAdminCustomerName(m[2]);
         method = "admin-proxy-num-first";
       } else if (
         (m = normalizedMsg.match(pureNumberRegex)) &&
@@ -1093,6 +1297,10 @@ export function useChatProcessor() {
         (m = normalizedMsg.match(dashBuyRegex)) &&
         !PURE_DIGITS_TEST_REGEX.test(m[1].trim()) &&
         !isSizeRangeText(normalizedMsg) &&
+        !nonNameNounsRegex.test(m[1].trim()) &&
+        !nonNameWordsRegex.test(m[1].trim()) &&
+        !questionRegex.test(m[1].trim()) &&
+        !conversationalFragmentRegex.test(m[1].trim()) &&
         parseInt(m[2]) >= 1 &&
         parseInt(m[2]) <= MAX_ITEM_ID
       ) {
@@ -1104,17 +1312,20 @@ export function useChatProcessor() {
         parseInt(m[2]) >= 1 &&
         parseInt(m[2]) <= MAX_ITEM_ID
       ) {
-        // Guard: ต้องเป็นชื่อคนจริงๆ ไม่ใช่คำลักษณนาม (เช่น "ตัว 100") หรือคำถาม/shipping keyword
+        // Guard: ต้องเป็นชื่อคนจริงๆ ไม่ใช่คำลักษณนาม/เสื้อผ้า/คำกริยา (เช่น "ตัว 100", "ขอคิวต่อ 15", "เอาเสื้อกล้าม 15")
         const nameOnly = m[1].trim();
+        const sanitizedNameOnly = sanitizeAdminCustomerName(nameOnly);
         if (
+          sanitizedNameOnly &&
           !nonNameNounsRegex.test(nameOnly) &&
           !nonNameWordsRegex.test(nameOnly) &&
+          !conversationalFragmentRegex.test(nameOnly) &&
           !questionRegex.test(nameOnly) &&
           !shippingRegex.test(nameOnly)
         ) {
           intent = "buy";
           targetId = parseInt(m[2]);
-          forcedOwnerName = nameOnly;
+          forcedOwnerName = sanitizedNameOnly;
           method = "regex-customer-name";
         }
       } else if (
@@ -1123,14 +1334,23 @@ export function useChatProcessor() {
         parseInt(m[1]) <= MAX_ITEM_ID
       ) {
         const desc = m[2].trim();
-        // Guard: ต้องไม่ใช่คำถาม/shipping keyword ในรายละเอียด
-        if (!questionRegex.test(desc) && !shippingRegex.test(desc)) {
-          intent = "buy";
-          targetId = parseInt(m[1]);
+        // Guard: ต้องไม่ใช่คำถาม/shipping/หน่วยเวลา ในรายละเอียด
+        if (
+          !questionRegex.test(desc) &&
+          !shippingRegex.test(desc) &&
+          !timeUnitRegex.test(normalizedMsg)
+        ) {
           if (isAdmin) {
-            forcedOwnerName = desc;
-            method = "admin-proxy-num-desc";
+            const sanitizedAdminDesc = sanitizeAdminCustomerName(desc);
+            if (sanitizedAdminDesc) {
+              intent = "buy";
+              targetId = parseInt(m[1]);
+              forcedOwnerName = sanitizedAdminDesc;
+              method = "admin-proxy-num-desc";
+            }
           } else {
+            intent = "buy";
+            targetId = parseInt(m[1]);
             method = "regex-num-desc";
             // Auto-learn customer nickname if not admin and desc is customer name (e.g. "40 บุญญาภา")
             const cleanSelfName = extractCustomerSelfName(normalizedMsg);
@@ -1188,7 +1408,7 @@ export function useChatProcessor() {
           title: `🗓️ ข้ามการจอง: วันที่ในแชทไม่ตรงกับวันไลฟ์สด`,
           toast: true,
         });
-        await chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+        await chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -1204,7 +1424,7 @@ export function useChatProcessor() {
           sfxType: isNewCustomerChat ? "bell" : "success",
           ttsText: isVoiceChat ? "" : ttsMessage,
           detectionMethod: "date-mismatch-skip",
-          timestamp: msgTimestamp,
+          timestamp: safeMsgTimestamp,
         });
         return;
       }
@@ -1237,7 +1457,7 @@ export function useChatProcessor() {
       // ✅ Auto-Expand Stock for Single Buy
       if (targetId > stockStore.stockSize) {
         const newSize = Math.ceil(targetId / 10) * 10;
-        await stockStore.updateStockSize(newSize);
+        await stockStore.updateStockSize(newSize, sessionVideoId);
         logger.log(`📦 Auto-expanded stock to ${newSize} for item ${targetId}`);
         Toast.fire({ icon: "info", title: `📦 ขยายรายการเป็น ${newSize} อัตโนมัติ`, toast: true });
       }
@@ -1253,8 +1473,8 @@ export function useChatProcessor() {
           "proxy-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
       } else if (isAdmin) {
         // Regular Admin Mode (buying for self or using F syntax)
-        // Clean Name Logic
-        let cleanName = msg
+        // Use normalizedMsg so Thai numerals (e.g. "เอาแค่ ๒๒") and double sara-e ("เอาเเค่ 22") are stripped cleanly
+        let cleanName = normalizedMsg
           .replace(targetId.toString(), "")
           .replace(STRIP_BUY_VERB_REGEX, "");
         if (targetPrice)
@@ -1318,7 +1538,7 @@ export function useChatProcessor() {
         lockAcquired = true;
 
         const isBackdatedOrder = BACKDATED_ORDER_REGEX.test(normalizedMsg);
-        // ✅ Try to process order (auto-queues if item is taken)
+        // ✅ Try to process order pinned to sessionVideoId (auto-queues if item is taken)
         const result = await stockStore.processOrder(
           targetId,
           ownerName,
@@ -1327,6 +1547,7 @@ export function useChatProcessor() {
           targetPrice,
           method,
           isBackdatedOrder,
+          sessionVideoId,
         );
 
         // ✅ ยังอ่านข้อความแม้ซื้อซ้ำ/อยู่ในคิวแล้ว
@@ -1363,16 +1584,22 @@ export function useChatProcessor() {
     } else if (intent === "cancel") {
       // --- Cancel Logic (Single or Multi-Item) ---
       let cancelSuccess = false;
-      const idsToCancel =
+      const idsToCancel = [...new Set(
         cancelIds.length > 0
           ? cancelIds
           : targetId && targetId > 0
           ? [targetId]
-          : [];
+          : []
+      )];
       const cancelledIds = [];
       let lastCancelledName = cancelTargetName || displayName;
+      let switchedMidCancel = false;
 
       for (const idToCancel of idsToCancel) {
+        if (systemStore.currentVideoId !== sessionVideoId) {
+          switchedMidCancel = true;
+          break;
+        }
         const currentItem = stockStore.stockData[idToCancel];
         const isUserInQueue =
           currentItem &&
@@ -1404,6 +1631,7 @@ export function useChatProcessor() {
             idToCancel,
             cancelUid,
             cancelOwnerName,
+            sessionVideoId,
           );
           if (
             result &&
@@ -1434,6 +1662,11 @@ export function useChatProcessor() {
         }
       }
 
+      if (switchedMidCancel || systemStore.currentVideoId !== sessionVideoId) {
+        logger.warn(`⚠️ Live video switched mid-cancel (${sessionVideoId} -> ${systemStore.currentVideoId}); cancelled=[${cancelledIds}]`);
+        return;
+      }
+
       if (cancelledIds.length > 0) {
         const isAutoResolved = method && method.includes("auto-latest");
         Toast.fire({
@@ -1444,7 +1677,7 @@ export function useChatProcessor() {
       }
 
       const sfxType = cancelSuccess ? "cancel" : (isNewCustomerChat ? "bell" : null);
-      await chatStore.sendMessageToFirebase(systemStore.currentVideoId, {
+      await chatStore.sendMessageToFirebase(sessionVideoId, {
         id: item.id,
         text: msg,
         messageRuns: getMessageRuns(),
@@ -1461,11 +1694,18 @@ export function useChatProcessor() {
         sfxType,
         ttsText: isVoiceChat ? "" : ttsMessage,
         detectionMethod: method,
-        timestamp: new Date(item.snippet.publishedAt).getTime(),
+        timestamp: safeMsgTimestamp,
       });
     } else {
       // --- Other Intents / General Chat ---
-      if (intent === "shipping" && !isVoiceChat && !holdRegex.test(normalizedMsg) && !isAdmin && sessionVideoId) {
+      if (
+        intent === "shipping" &&
+        !isVoiceChat &&
+        !isAdmin &&
+        sessionVideoId &&
+        systemStore.currentVideoId === sessionVideoId &&
+        isReadyToShipSignal(normalizedMsg)
+      ) {
         const safeShipUid = sanitizeDbKey(uid || displayName || "guest");
         if (safeShipUid && safeShipUid !== "invalid_key") {
           const shippingRef = dbRef(
@@ -1490,7 +1730,7 @@ export function useChatProcessor() {
         }
       }
 
-      const proxyCustomerName = isAdmin ? extractAdminCustomerName(msg) : null;
+      const proxyCustomerName = isAdmin ? extractAdminCustomerName(normalizedMsg) : null;
       await chatStore.sendMessageToFirebase(sessionVideoId, {
         id: item.id,
         text: msg,
@@ -1506,7 +1746,7 @@ export function useChatProcessor() {
         isAdmin,
         type:
           intent ||
-          (method === "question-skip" || isSmartQuestionText(normalizedMsg)
+          (method === "question-skip" || method === "try-skip" || isSmartQuestionText(normalizedMsg)
             ? "question"
             : null),
         sfxType: isNewCustomerChat ? "bell" : null,

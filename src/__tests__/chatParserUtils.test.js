@@ -153,7 +153,7 @@ describe("chatParserUtils", () => {
 
     it("parses cancel requests from CSV", () => {
       expect(parseIntentDetails("ยกเลิก 5")).toEqual({ type: "CANCEL_ITEM", itemId: 5 });
-      expect(parseIntentDetails("ขอผ่านค่ะ")).toEqual({ type: "CANCEL_LATEST", method: "auto-pass-latest" });
+      expect(parseIntentDetails("ขอผ่านค่ะ").type).toBe("UNKNOWN");
       expect(parseIntentDetails("cc")).toEqual({ type: "CANCEL_LATEST", method: "auto-cancel-latest" });
       expect(parseIntentDetails("ยกให้พี่เค้า")).toEqual({ type: "CANCEL_LATEST", method: "auto-cancel-latest" });
     });
@@ -327,9 +327,9 @@ describe("chatParserUtils", () => {
       // Should be NEGATION (NOT buy)
       expect(parseIntentDetails("ไม่ใช่19").type).toBe("NEGATION");
 
-      // Should be CANCEL
+      // Should be CANCEL (standalone pass "ผ่านโลด" does NOT cancel latest item)
       expect(parseIntentDetails("ยกเลิกก่อน").type).toBe("CANCEL_LATEST");
-      expect(parseIntentDetails("ผ่านโลด").type).toBe("CANCEL_LATEST");
+      expect(parseIntentDetails("ผ่านโลด").type).toBe("UNKNOWN");
       expect(parseIntentDetails("ยกเลย 12").type).toBe("CANCEL_ITEM");
       expect(parseIntentDetails("ยกเลย 12").itemId).toBe(12);
       expect(parseIntentDetails("ยกเลย").type).toBe("CANCEL_LATEST");
@@ -943,7 +943,7 @@ describe("chatParserUtils", () => {
     it("preserves all genuine self-introductions from CSV logs", () => {
       expect(extractCustomerSelfName("บุญญาภาค่ะ")).toBe("บุญญาภา");
       expect(extractCustomerSelfName("แอนนันทนาค่ะ")).toBe("แอนนันทนา");
-      expect(extractCustomerSelfName("พี่มอเเละดอ")).toBe("พี่มอเเละดอ");
+      expect(extractCustomerSelfName("พี่มอเเละดอ")).toBe("พี่มอและดอ");
       expect(extractCustomerSelfName("ต่าย")).toBe("ต่าย");
       expect(extractCustomerSelfName("40 บุญญาภา")).toBe("บุญญาภา");
     });

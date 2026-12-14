@@ -291,7 +291,13 @@ describe("Bug Audit Regression Suite (manowzab-v4)", () => {
     });
 
     it("formats ISO delivery date safely and finds dotted customer & addresses array in portfolio", () => {
-      expect(formatSmartDeliveryDate("2026-12-15")).toContain("15");
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date("2026-12-10T10:00:00"));
+        expect(formatSmartDeliveryDate("2026-12-15")).toContain("15");
+      } finally {
+        vi.useRealTimers();
+      }
       const portfolio = getCustomerStoredPortfolio("a.b", null, null, {
         deliveryByNormKey: {
           a_b: { name: "a.b", status: "pending", itemCount: 2, sessions: { v1: { count: 2, totalPrice: 160 } } },

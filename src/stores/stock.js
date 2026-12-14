@@ -281,8 +281,9 @@ export const useStockStore = defineStore("stock", () => {
     price = null,
     method = "manual",
     isBackdated = false,
+    targetVideoId = null,
   ) {
-    const videoId = systemStore.currentVideoId;
+    const videoId = targetVideoId || systemStore.currentVideoId;
     if (!videoId) {
       return { success: false, action: "error", error: "No active videoId" };
     }
@@ -394,8 +395,8 @@ export const useStockStore = defineStore("stock", () => {
    * @param {string|null} ownerName - Display name of the buyer to cancel.
    * @returns {Promise<{previousOwner: string|null, previousUid: string|null, nextOwner: string|null, nextUid: string|null, cancelledFromQueue: boolean}|null>} Info about the cancellation for TTS.
    */
-  async function processCancel(num, uid = null, ownerName = null) {
-    const videoId = systemStore.currentVideoId;
+  async function processCancel(num, uid = null, ownerName = null, targetVideoId = null) {
+    const videoId = targetVideoId || systemStore.currentVideoId;
     if (!videoId) {
       return {
         success: false,
@@ -698,7 +699,7 @@ export const useStockStore = defineStore("stock", () => {
    * @param {number} newSize
    * @returns {Promise<{ok: boolean, size?: number, error?: any}>}
    */
-  async function updateStockSize(newSize) {
+  async function updateStockSize(newSize, targetVideoId = null) {
     const parsedSize = parseInt(newSize, 10);
     if (!Number.isFinite(parsedSize) || parsedSize < 1) {
       return { ok: false, error: "invalid_size" };
@@ -714,8 +715,9 @@ export const useStockStore = defineStore("stock", () => {
     const prevSize = stockSize.value;
     const prevDefault = defaultStockSize.value;
     const prevHasRemote = hasRemoteStockSize.value;
-    const videoId = typeof systemStore.currentVideoId === "string"
-      ? systemStore.currentVideoId.trim()
+    const rawVid = targetVideoId !== null ? targetVideoId : systemStore.currentVideoId;
+    const videoId = typeof rawVid === "string"
+      ? rawVid.trim()
       : "";
 
     // Optimistic local update so UI responds immediately

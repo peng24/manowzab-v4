@@ -1215,7 +1215,7 @@
     "line": 89,
     "text": "เอาตัวเมื่อกี้",
     "expected": {
-      "type": "QUESTION"
+      "type": "UNKNOWN"
     }
   },
   {
@@ -1961,7 +1961,7 @@
     "line": 55,
     "text": "เชิตเมื่อกี้นะ",
     "expected": {
-      "type": "QUESTION"
+      "type": "UNKNOWN"
     }
   },
   {
@@ -2538,7 +2538,7 @@
     "line": 29,
     "text": "รับตัวเมื่อกี้จ้า",
     "expected": {
-      "type": "QUESTION"
+      "type": "UNKNOWN"
     }
   },
   {

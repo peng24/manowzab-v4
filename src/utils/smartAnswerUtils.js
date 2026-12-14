@@ -28,6 +28,7 @@ const YESTERDAY_ITEM_NUM_REGEX = /(?:ตัวที่|รหัส|เบอ�
 const SIZE_PREFIX_GUARD_REGEX = /(?:รอบอก|วัดอก|ติดอก|เสื้ออก|อก|เอว|พุง|สะโพก|ยาว|ความยาว|ไซส์|ไซร์|ไชส์|ไซด์|ขนาด|size)\s*$/i;
 const ITEM_OWNERSHIP_QUERY_REGEX = /(?:(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|รายการ|ใบที่|ชิ้นที่|คู่ที่)?\s*(\d{1,3})\s*(?:พี่|หนู|เค้า|เรา|แม่|ป้า|น้า|ยาย|ย่า|คุณ)?\s*(?:ใส่(?:ได้|ดัย)(?:ไหม|มั้ย|มัย|ไม๊|บ่|ป่าว|เปล่า)|ได้(?:ไหม|มั้ย|มัย|ไห๊ม|ไม๊|ป่าว|เปล่า)|ทันไหม|ทันมั้ย|ทันป่าว|ใครได้|ของใคร|ว่างไหม|ว่างมั้ย|ว่างป่าว|ยังว่างไหม|ยังอยู่ไหม|ยังอยู่มั้ย|เหลือไหม|เหลือมั้ย))|(?:(?:ใครได้|ของใคร|ว่างไหม|ว่างมั้ย|ยังอยู่ไหม|ใส่(?:ได้|ดัย)(?:ไหม|มั้ย|มัย|ไม๊|บ่|ป่าว|เปล่า)(?:คะ|ค่ะ|จ๊ะ|จ้า|นาว)?|ได้(?:ไหม|มั้ย|มัย|ไห๊ม|ไม๊|ป่าว|เปล่า)\s*(?:คะ|ค่ะ|จ๊ะ|จ้า)?)\s*(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|ใบที่|ชิ้นที่)?\s*(\d{1,3})\s*(?:น้องนาว|นาว|แม่ค้า|คะ|ค่ะ|จ๊ะ|จ๋า|ไหม|มั้ย|มัย|ไม๊|ป่าว|เปล่า|\?|$))|(?:(?:ได้|ทัน)\s*(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|ใบที่|ชิ้นที่)?\s*(\d{1,3})\s*(?:ไหม|มั้ย|มัย|ไห๊ม|ไม๊|ป่าว|เปล่า|\?))/i;
 const ITEM_SPEC_QUERY_REGEX = /^(?:(?:ของ\s*[ก-๙a-zA-Z0-9_.\-]+\s+|(?:พี่นาว|น้องนาว|คุณนาว|นาว|แม่ค้า)\s*|[ก-๙a-zA-Z]{2,20}(?:\s+[ก-๙a-zA-Z]{2,20})?\s+)?(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|รายการ|ใบที่|ชิ้นที่|คู่ที่)?\s*)?(\d{1,3})\s*(?:(?:พี่นาว|น้องนาว|คุณนาว|นาว|แม่ค้า|ค่ะ|ครับ|จ้า|จ้ะ|นะ|คะ)\s*)?(?:รอบอก|วัดอก|อก|เอว|พุง|สะโพก|ความยาว|ยาว|ราคา|กี่บาท|เท่าไหร่|เท่าไร|เท่าไหร|ทไหร|ไซส์|ไซร์|ไชส์|ไซด์|ไฃร้|ไฃส์|ขนาด|สีอะไร|สีอาไร|ผ้าอะไร|ผ้าอาไร|เนื้อผ้าอะไร|มีตำหนิไหม|ตำหนิ|ขอดู|ดูหน่อย)/i;
+const MULTI_ITEM_SPEC_QUERY_REGEX = /^(?:(?:ของ\s*[ก-๙a-zA-Z0-9_.\-]+\s+|(?:พี่นาว|น้องนาว|คุณนาว|นาว|แม่ค้า)\s*|[ก-๙a-zA-Z]{2,20}(?:\s+[ก-๙a-zA-Z]{2,20})?\s+)?(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|รายการ|ใบที่|ชิ้นที่|คู่ที่)?\s*)?(\d{1,3}(?:(?:[\s,_/]+|\s*(?:และ|กับ|กะ)\s*)\d{1,3})+)\s*(?:(?:พี่นาว|น้องนาว|คุณนาว|นาว|แม่ค้า|ค่ะ|ครับ|จ้า|จ้ะ|นะ|คะ)\s*)?(?:รอบอก|วัดอก|อก|เอว|พุง|สะโพก|ความยาว|ยาว|ราคา|กี่บาท|เท่าไหร่|เท่าไร|เท่าไหร|ทไหร|เท้ช่าไหร่|ไซส์|ไซร์|ไชส์|ไซด์|ไฃร้|ไฃส์|ขนาด|สีอะไร|สีอาไร|ผ้าอะไร|ผ้าอาไร|เนื้อผ้าอะไร|มีตำหนิไหม|ตำหนิ|ว่างไหม|ว่างมั้ย|ยังอยู่ไหม|ขอดู|ดูหน่อย)/i;
 const ITEM_SPEC_PREFIX_QUERY_REGEX = /(?:(?:รอบอก|วัดอก|อก|เอว|พุง|สะโพก|ความยาว|ยาว|ราคา|กี่บาท|ไซส์|ไซร์|ไชส์|ไซด์|สีอะไร|สีอาไร|ผ้าอะไร|ผ้าอาไร)\s*(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|ใบที่|ชิ้นที่)\s*(\d{1,3})|ขอดู\s*(?:ตัวที่|ตัว|รหัส|ระหัส|เบอร์|รายการที่|ใบที่|ชิ้นที่)?\s*(\d{1,3}))/i;
 
 // 3. My Orders / Count / Bill Summary ("นาวพี่ได้กี่ตัววันนี้", "พี่ได้กี่ตัวเอฟ2วัน", "ของพี่ได้2ตัวใช่ไหม", "พี่นับได่8", "ใช่14ตัว", "ได้ตัวไหนบ้าง", "รวมยอด", "ยอดเท่าไหร่")
@@ -201,15 +202,32 @@ export function isSmartQuestionText(rawText) {
 }
 
 /**
- * Extracts a specific queried item number (1..MAX_ITEM_ID) if the message is asking about an item's
- * ownership, availability, price, or chest/size spec.
+ * Extracts one or more queried item numbers (1..MAX_ITEM_ID) if the message is asking about
+ * specific items' ownership, availability, price, or chest/size spec (e.g. "17,18 อกเท่าไรคะ", "44 46 อกเท่าไหร่").
  * Avoids false-matching garment size requests like "อก 44 มีไหมคะ".
  *
- * @param {string} normalizedText - Text after thaiToArabic()
- * @returns {number|null}
+ * @param {string} normalizedText - Text after normalizeChatText()
+ * @returns {number[]}
  */
-export function extractQueriedItemId(normalizedText) {
-  if (!normalizedText) return null;
+export function extractQueriedItemIds(normalizedText) {
+  if (!normalizedText) return [];
+
+  // 0. Multi-item spec/availability query ("17,18 อกเท่าไรคะ", "44 46 อกเท่าไหร่")
+  const multiSpecMatch = normalizedText.match(MULTI_ITEM_SPEC_QUERY_REGEX);
+  if (multiSpecMatch && multiSpecMatch[1]) {
+    const numsStr = multiSpecMatch[1];
+    const matchIndex = multiSpecMatch.index || 0;
+    const prefix = normalizedText.slice(0, matchIndex + multiSpecMatch[0].indexOf(numsStr));
+    if (!SIZE_PREFIX_GUARD_REGEX.test(prefix)) {
+      const ids = [...new Set(
+        numsStr
+          .split(/(?:[\s,_/]+|\s*(?:และ|กับ|กะ)\s*)+/)
+          .map((n) => parseInt(n, 10))
+          .filter((n) => !isNaN(n) && n >= 1 && n <= MAX_ITEM_ID)
+      )];
+      if (ids.length > 0) return ids;
+    }
+  }
 
   // 1. Ownership / Availability query ("ตัว51พี่ได้ไหม", "51ใครได้", "12ว่างไหม", "ได้51ไหม")
   const ownMatch = normalizedText.match(ITEM_OWNERSHIP_QUERY_REGEX);
@@ -220,7 +238,7 @@ export function extractQueriedItemId(normalizedText) {
     const matchIndex = ownMatch.index || 0;
     const prefix = normalizedText.slice(0, matchIndex + ownMatch[0].indexOf(numStr));
     if (num >= 1 && num <= MAX_ITEM_ID && !SIZE_PREFIX_GUARD_REGEX.test(prefix)) {
-      return num;
+      return [num];
     }
   }
 
@@ -232,7 +250,7 @@ export function extractQueriedItemId(normalizedText) {
     const prefix = normalizedText.slice(0, matchIndex + specMatch[0].indexOf(numStr));
     const num = !SIZE_PREFIX_GUARD_REGEX.test(prefix) ? parseInt(numStr, 10) : NaN;
     if (num >= 1 && num <= MAX_ITEM_ID) {
-      return num;
+      return [num];
     }
   }
 
@@ -241,11 +259,24 @@ export function extractQueriedItemId(normalizedText) {
   if (prefixSpecMatch && (prefixSpecMatch[1] || prefixSpecMatch[2])) {
     const num = parseInt(prefixSpecMatch[1] || prefixSpecMatch[2], 10);
     if (num >= 1 && num <= MAX_ITEM_ID) {
-      return num;
+      return [num];
     }
   }
 
-  return null;
+  return [];
+}
+
+/**
+ * Extracts a specific queried item number (1..MAX_ITEM_ID) if the message is asking about an item's
+ * ownership, availability, price, or chest/size spec.
+ * Avoids false-matching garment size requests like "อก 44 มีไหมคะ".
+ *
+ * @param {string} normalizedText - Text after thaiToArabic()
+ * @returns {number|null}
+ */
+export function extractQueriedItemId(normalizedText) {
+  const ids = extractQueriedItemIds(normalizedText);
+  return ids.length > 0 ? ids[0] : null;
 }
 
 /**
@@ -534,8 +565,45 @@ export function resolveSmartAnswer(chat, context = {}) {
     };
   }
 
-  // ── Category 1: Specific Item Query (#N) ──
-  const queriedItemId = extractQueriedItemId(normalizedText);
+  // ── Category 1: Specific Item Query (#N or multi-item #N1, #N2) ──
+  const queriedItemIds = extractQueriedItemIds(normalizedText);
+  if (queriedItemIds.length > 1) {
+    const itemSummaries = queriedItemIds.map((id) => {
+      const it = stockData?.[id] || null;
+      const owner = it?.owner || null;
+      const price = parseInt(it?.price, 10) || 0;
+      const size = it?.details || it?.size || null;
+      const meta = [size, price > 0 ? `${price.toLocaleString()}฿` : null, owner ? `ของ ${owner}` : "ว่าง"].filter(Boolean).join(" • ");
+      return `#${id}: ${meta}`;
+    });
+    const itemPills = queriedItemIds.map((id) => ({
+      text: `ดูสินค้า #${id} →`,
+      tone: "sky",
+      action: "jump-to-item",
+      itemId: id,
+    }));
+    return {
+      category: "item",
+      categoryLabel: `รหัส ${queriedItemIds.map((id) => `#${id}`).join(", ")}`,
+      icon: "🏷️",
+      tone: "sky",
+      customerName,
+      customerUid,
+      itemId: queriedItemIds[0],
+      itemIds: queriedItemIds,
+      headline: `🏷️ ${itemSummaries.join(" | ")}`,
+      subline: portfolio.todayOwned.length > 0
+        ? `วันนี้ได้ ${portfolio.todayOwned.length} ตัว (${portfolio.todayOwned.slice(0, 6).map((x) => `#${x.id}`).join(", ")})`
+        : "",
+      pills: itemPills,
+      fingerprint: `items:${queriedItemIds.map((id) => {
+        const it = stockData?.[id] || null;
+        return `${id}-${it?.owner || ""}-${it?.price || 0}-${it?.details || it?.size || ""}`;
+      }).join(",")}`,
+    };
+  }
+
+  const queriedItemId = queriedItemIds.length === 1 ? queriedItemIds[0] : null;
   if (queriedItemId !== null) {
     const item = stockData?.[queriedItemId] || null;
     const itemOwner = item?.owner || null;

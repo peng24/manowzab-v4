@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '5.14.9',
+    date: '2026-12-14',
+    changes: {
+      improved: [
+        'อัปเกรด **AI จับภาพสินค้า & จับราคา/ไซส์คู่หู Waves 1–3 (`live-product-capture-ai` v1.6.3)** จากไลฟ์จริง 4 รอบใหม่ (8, 9, 12, 13 ธ.ค. รวม 220 รายการ) และ Feedback แอดมิน — รีเพลย์ครบ 4 ไลฟ์ได้ **0 Gaps ทั้งหมด** (`51/51`, `70/70`, `50/50`, `51/51`) และไลฟ์ 13 ธ.ค. จับรอบอกครบ **100% (`No bust = 0`)**',
+        'อัปเกรด **ระบบคัดเฟรม & Ring Buffer โหมดไลฟ์สด (`smart_frame_selector.py`, `video_frame_buffer.py`)** — ขยาย Ring Buffer เป็น **`2.0 fps × 180 วินาที`** + paired-neighbor sampling + **Early-Item Anchor Snapshot** กันคุยต่อตัวนานเกิน 3 นาที, เพิ่มสาขาตรวจราวว่างเสาไม้บังด้วย Sobel anisotropy จับราวว่างจริง **4/4 (100%)** บน 220 รายการโดย **0 False Positives**, ปรับน้ำหนักเน้นความคม/นิ่ง + Stage-A shortlist `4+4+4`, แยกสถานะ `waiting_for_stream` จาก `stream_reconnect`, และบันทึกเวลาอัปโหลดจริง `last_upload_ms` ของ R2 (ผ่านครบ AI `178/178` tests และเว็บ 48 ไฟล์ / `1,143` tests)',
+      ],
+      fixed: [
+        'แก้บั๊กจับราคาและไซส์ฝั่ง AI (`product_parser.py`, `measurement_resolution.py`, `price_resolution.py`, `live_stream_detector.py`) — กัน fake `#60` จาก `"ตัวที่ 60 บาทนะ"`, แปลง `"ปกสักประมาณ 50 พอ"` เป็นรอบอกแทนราคา `฿50` (คง `"คอปก"`), รวมช่วงอก 4 หลัก `"อบ 5 4 5 6"`, กู้ `#34 "34 คุณแม่อก 48 ยาว 29"`, กัน `is_stepped_item_list`/`CUSTOMER_ROLLCALL_REGEX` ทิ้งบรรทัดมีสเปก, กันราคาเฟ้อ ASR (`17 180` ➔ `80`, `5 300 1` ➔ `100`), รีเซ็ต `trailing_text` ตอนแยก mid-chunk cue, กู้สเปกก่อนประกาศเบอร์ด้วย `last_orphan_details`, และไม่ตี `back_turned` เป็น `YOLO_SUSPECT_FP` ใน Telemetry',
+      ],
+    },
+  },
+  {
     version: '5.14.8',
     date: '2026-12-14',
     changes: {

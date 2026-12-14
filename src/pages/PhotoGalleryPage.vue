@@ -47,6 +47,7 @@
           </button>
         </div>
       </header>
+      <UpdatePrompt :has-header-pill="false" />
 
       <!-- BODY: SIDEBAR + GALLERY WORKSPACE -->
       <div class="pg-body">
@@ -239,6 +240,7 @@ import Swal from "sweetalert2";
 import { db } from "../composables/useFirebase";
 import { useAuthStore } from "../stores/auth";
 import AuthSplash from "../components/AuthSplash.vue";
+import UpdatePrompt from "../components/UpdatePrompt.vue";
 import ProductPhotoGallery from "../components/ProductPhotoGallery.vue";
 
 const AuthGate = defineAsyncComponent(() => import("../components/AuthGate.vue"));

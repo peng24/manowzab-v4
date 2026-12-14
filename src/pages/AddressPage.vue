@@ -68,6 +68,7 @@
           </button>
         </div>
       </header>
+      <UpdatePrompt :has-header-pill="false" />
 
       <!-- ============ STATS METRICS STRIP ============ -->
       <section class="ap-stats-strip">
@@ -372,6 +373,7 @@ import { useCustomerStore } from "../stores/customer";
 import { useBlacklistStore } from "../stores/blacklist";
 import { useNicknameStore } from "../stores/nickname";
 import AuthSplash from "../components/AuthSplash.vue";
+import UpdatePrompt from "../components/UpdatePrompt.vue";
 const AuthGate = defineAsyncComponent(() => import("../components/AuthGate.vue"));
 const CustomerQuickEditModal = defineAsyncComponent(() => import("../components/CustomerQuickEditModal.vue"));
 const AddressImportModal = defineAsyncComponent(() => import("../components/AddressImportModal.vue"));

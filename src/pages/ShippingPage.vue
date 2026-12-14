@@ -37,6 +37,7 @@
           </button>
         </div>
       </header>
+      <UpdatePrompt :has-header-pill="false" />
 
     <!-- ============ SEARCH (simple) ============ -->
     <div class="sp-toolbar">
@@ -351,6 +352,7 @@ import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } fr
 import { useAuthStore } from "../stores/auth";
 import { useCustomerStore } from "../stores/customer";
 import AuthSplash from "../components/AuthSplash.vue";
+import UpdatePrompt from "../components/UpdatePrompt.vue";
 const AuthGate = defineAsyncComponent(() => import("../components/AuthGate.vue"));
 import { ref as dbRef, onValue, update } from "firebase/database";
 import { db } from "../composables/useFirebase";

@@ -37,6 +37,17 @@
         >
           {{ systemStore.version }}
         </span>
+        <button
+          v-if="appUpdate.isHeaderBadgeVisible.value"
+          type="button"
+          class="header-update-pill"
+          :class="{ 'is-live': systemStore.isConnected }"
+          @click="appUpdate.restoreBanner()"
+          :title="headerUpdateTooltip"
+        >
+          <i class="fa-solid fa-cloud-arrow-down"></i>
+          <span>{{ headerUpdateCopy.pillLabel }}</span>
+        </button>
       </div>
 
       <!-- 🚚 Shipping Cycle Badge Button (Replaces History button) -->
@@ -278,6 +289,10 @@
                 <i class="fa-solid fa-expand"></i>
                 <span>เต็มจอ</span>
               </a>
+              <a @click="checkUpdatesManual" class="menu-check-update">
+                <i class="fa-solid fa-cloud-arrow-down" style="color: #34d399;"></i>
+                <span>{{ appUpdate.isChecking.value ? "กำลังตรวจหาอัปเดต..." : "ตรวจหาอัปเดต" }}</span>
+              </a>
               <a @click="forceUpdate" class="menu-update">
                 <i class="fa-solid fa-rotate"></i>
                 <span>บังคับอัปเดต</span>
@@ -334,6 +349,8 @@ import { useChatStore } from "../stores/chat";
 import { useStockStore } from "../stores/stock";
 import { useYouTube } from "../composables/useYouTube";
 import { useAudio } from "../composables/useAudio";
+import { useAppUpdate } from "../composables/useAppUpdate";
+import { formatUpdateBannerCopy } from "../utils/pwaUpdateUtils";
 import { ttsService } from "../services/TextToSpeech";
 import { ref as dbRef, onValue, update, set } from "firebase/database";
 import { db } from "../composables/useFirebase"; // เช็ค path ให้ตรงกับเครื่องคุณ
@@ -791,23 +808,34 @@ function openPhoneticMgr() {
   showDropdown.value = false;
 }
 
-function forceUpdate() {
-  // (Logic เดิม)
-  Swal.fire({
-    title: "บังคับอัปเดต?",
-    text: "ระบบจะโหลดหน้าเว็บใหม่",
-    icon: "question",
-    showCancelButton: true,
-    confirmButtonText: "ใช่, อัปเดต",
-    cancelButtonText: "ยกเลิก",
-    confirmButtonColor: "#00e676",
-  }).then((result) => {
-    if (result.isConfirmed) {
-      localStorage.removeItem("app_version");
-      window.location.reload();
-    }
-  });
+const appUpdate = useAppUpdate();
+
+const headerUpdateCopy = computed(() =>
+  formatUpdateBannerCopy({
+    currentVersion: appUpdate.currentVersion,
+    remoteMeta: appUpdate.remoteMeta.value,
+    isConnected: systemStore.isConnected,
+    isUpdating: appUpdate.isUpdating.value,
+  }),
+);
+
+const headerUpdateTooltip = computed(() => {
+  const nextVer = appUpdate.remoteMeta.value?.version
+    ? ` v${appUpdate.remoteMeta.value.version}`
+    : "";
+  return systemStore.isConnected
+    ? `มีเวอร์ชันใหม่${nextVer} พร้อมอัปเดต (กำลังไลฟ์อยู่ — คลิกเพื่อดูรายละเอียดและอัปเดตหลังจบไลฟ์ได้)`
+    : `มีเวอร์ชันใหม่${nextVer} พร้อมใช้งาน — คลิกเพื่อเปิดแถบอัปเดต`;
+});
+
+async function checkUpdatesManual() {
   showDropdown.value = false;
+  await appUpdate.checkForUpdates({ silent: false, force: true });
+}
+
+async function forceUpdate() {
+  showDropdown.value = false;
+  await appUpdate.forceClearAndReload();
 }
 
 function getVersionTooltip() {

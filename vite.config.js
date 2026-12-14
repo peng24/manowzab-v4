@@ -1,9 +1,52 @@
 import { fileURLToPath, URL } from "node:url";
 import { resolve } from "node:path";
+import fs from "node:fs";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
 import { spawn } from "node:child_process";
+import { changelog } from "./src/data/changelog.js";
+import { extractChangelogHeadline } from "./src/utils/pwaUpdateUtils.js";
+
+function buildVersionMetaPayload() {
+  const pkg = JSON.parse(
+    fs.readFileSync(resolve(__dirname, "package.json"), "utf8"),
+  );
+  const latest = Array.isArray(changelog) ? changelog[0] : null;
+  const summary = extractChangelogHeadline(latest, 110);
+  return {
+    version: pkg.version,
+    date: latest?.date || new Date().toISOString().slice(0, 10),
+    summary,
+    builtAt: new Date().toISOString(),
+  };
+}
+
+// Emit lightweight version.json (uncached by Workbox) so clients can show exact target version & release headline
+function versionMetaPlugin() {
+  return {
+    name: "manowzab-version-meta",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const cleanUrl = (req.url || "").split("?")[0];
+        if (cleanUrl === "/version.json" || cleanUrl.endsWith("/version.json")) {
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(JSON.stringify(buildVersionMetaPayload(), null, 2));
+          return;
+        }
+        next();
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "version.json",
+        source: JSON.stringify(buildVersionMetaPayload(), null, 2),
+      });
+    },
+  };
+}
 
 // Keep active Python transcriber process reference
 let pythonProcess = null;
@@ -65,6 +108,7 @@ export default defineConfig({
   plugins: [
     vue(),
     transcriberPlugin(),
+    versionMetaPlugin(),
     VitePWA({
       registerType: "prompt", // Changed from autoUpdate to prompt to allow user control
       includeAssets: ["favicon.ico", "apple-touch-icon.png", "masked-icon.svg"],
@@ -89,6 +133,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // Multi-Page App (MPA): prevent SPA index.html fallback from hijacking sub-pages
         // and let ?v=<videoId> match precached HTML directly.

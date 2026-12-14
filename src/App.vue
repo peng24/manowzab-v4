@@ -8,8 +8,8 @@
 
     <!-- Protected Application Views -->
     <template v-else>
-      <UpdatePrompt />
       <Header />
+      <UpdatePrompt />
 
       <div v-if="systemStore.isAway" class="away-banner">
         <div class="away-content">

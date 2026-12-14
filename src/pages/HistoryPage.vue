@@ -36,6 +36,7 @@
           </button>
         </div>
       </header>
+      <UpdatePrompt :has-header-pill="false" />
 
       <!-- FULL PAGE HISTORY INTERFACE -->
       <div class="history-page-body">
@@ -49,6 +50,7 @@
 import { onMounted, onUnmounted, watch, defineAsyncComponent } from "vue";
 import { useAuthStore } from "../stores/auth";
 import AuthSplash from "../components/AuthSplash.vue";
+import UpdatePrompt from "../components/UpdatePrompt.vue";
 const AuthGate = defineAsyncComponent(() => import("../components/AuthGate.vue"));
 import { useNicknameStore } from "../stores/nickname";
 import { useBlacklistStore } from "../stores/blacklist";

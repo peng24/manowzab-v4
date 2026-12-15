@@ -22,9 +22,11 @@ import {
   FLASH_UPCOUNTRY_API,
   diffFlashSpecialAreaDatasets,
   getBestLocalFlashSpecialAreaDataset,
+  parseSpecialShippingFee,
   serializeFlashAreaLines,
   validateFlashSpecialAreaDataset,
 } from "./flashSpecialAreas";
+import { normalizeName } from "./addressParser";
 
 export const LOCAL_STORAGE_KEY = FLASH_LOCAL_STORAGE_KEY;
 export const LAST_ERROR_STORAGE_KEY = "manowzab_flash_special_areas_last_err";
@@ -353,4 +355,162 @@ export async function syncFlashSpecialAreas(options = {}) {
 export function __resetFlashSpecialAreasMemoryCacheForTest() {
   cachedDataset = null;
   inFlightSyncPromise = null;
+}
+
+const INVALID_FIREBASE_KEY_REGEX = /[.#$[\]/\u0000-\u001F\u007F]/;
+
+function isSafeRtdbKey(key) {
+  return typeof key === "string" && key.trim().length > 0 && !INVALID_FIREBASE_KEY_REGEX.test(key);
+}
+
+function normalizeSavedAddresses(raw) {
+  if (Array.isArray(raw)) return raw.filter((a) => a && typeof a === "object");
+  if (raw && typeof raw === "object") {
+    return Object.values(raw).filter((a) => a && typeof a === "object");
+  }
+  return [];
+}
+
+/**
+ * Builds an atomic multi-path Firebase RTDB update map to persist an individual
+ * customer's special-area shipping fee (in Baht, or `null` to reset to default)
+ * across `delivery_customers/{id}`, `address_book/{normKey}`, and the active address
+ * entry inside `addresses[]` (preserving other saved addresses untouched).
+ *
+ * @param {object} customer
+ * @param {number|string|null} feeValue
+ * @param {Record<string, any>|null} [addressBook]
+ * @param {number} [now]
+ * @returns {{ fee: number|null, updates: Record<string, any>, normKey: string }}
+ */
+export function buildCustomerSpecialShippingFeeUpdates(
+  customer,
+  feeValue,
+  addressBook = null,
+  now = Date.now()
+) {
+  const fee = parseSpecialShippingFee(feeValue);
+  const updates = {};
+  if (!customer || typeof customer !== "object") {
+    return { fee, updates, normKey: "" };
+  }
+
+  const custId = typeof customer.id === "string" ? customer.id.trim() : "";
+  const rawName = typeof customer.name === "string" ? customer.name.trim() : "";
+  const normKey = rawName ? normalizeName(rawName).replace(/[.#$[\]/]/g, "_") : "";
+
+  if (isSafeRtdbKey(custId)) {
+    updates[`delivery_customers/${custId}/specialShippingFee`] = fee;
+    updates[`delivery_customers/${custId}/updatedAt`] = now;
+  }
+
+  if (isSafeRtdbKey(normKey)) {
+    updates[`address_book/${normKey}/specialShippingFee`] = fee;
+    if (rawName) {
+      updates[`address_book/${normKey}/name`] = rawName;
+    }
+    updates[`address_book/${normKey}/updatedAt`] = now;
+  }
+
+  // Update only the active address inside `addresses[]` so multi-address customers keep distinct fees per address
+  const custAddrs = normalizeSavedAddresses(customer.addresses);
+  const bookAddrs =
+    normKey && addressBook && addressBook[normKey]
+      ? normalizeSavedAddresses(addressBook[normKey].addresses)
+      : [];
+  const savedAddrs = custAddrs.length > 0 ? custAddrs : bookAddrs;
+
+  if (savedAddrs.length > 0) {
+    const activeId = customer.selectedAddressId || addressBook?.[normKey]?.selectedAddressId || "";
+    const activeAddrText = String(customer.address || addressBook?.[normKey]?.address || "").trim();
+    let matchedAny = false;
+
+    const updatedAddrs = savedAddrs.map((addr, idx) => {
+      const isMatch =
+        (activeId && addr.id === activeId) ||
+        (!activeId && activeAddrText && String(addr.address || "").trim() === activeAddrText) ||
+        (savedAddrs.length === 1 && idx === 0);
+      if (!isMatch) return { ...addr };
+      matchedAny = true;
+      const next = { ...addr };
+      if (fee === null) {
+        delete next.specialShippingFee;
+      } else {
+        next.specialShippingFee = fee;
+      }
+      return next;
+    });
+
+    if (matchedAny) {
+      if (isSafeRtdbKey(custId)) {
+        updates[`delivery_customers/${custId}/addresses`] = updatedAddrs;
+      }
+      if (isSafeRtdbKey(normKey)) {
+        updates[`address_book/${normKey}/addresses`] = updatedAddrs;
+      }
+    }
+  }
+
+  return { fee, updates, normKey };
+}
+
+/**
+ * Persists an individual customer's special-area shipping fee atomically in Firebase RTDB
+ * and applies optimistic local state updates on `customer` and `addressBook`.
+ *
+ * @param {object} customer
+ * @param {number|string|null} feeValue
+ * @param {Record<string, any>|null} [addressBook]
+ * @returns {Promise<{ ok: boolean, fee: number|null, updates: Record<string, any>, error?: any }>}
+ */
+export async function saveCustomerSpecialShippingFee(customer, feeValue, addressBook = null) {
+  const { fee, updates, normKey } = buildCustomerSpecialShippingFeeUpdates(
+    customer,
+    feeValue,
+    addressBook
+  );
+  if (Object.keys(updates).length === 0) {
+    return { ok: false, fee, updates, error: "invalid_customer" };
+  }
+
+  const prevCustFee = customer.specialShippingFee ?? null;
+  const prevCustAddrs = customer.addresses;
+  const prevBookFee =
+    normKey && addressBook?.[normKey] ? addressBook[normKey].specialShippingFee ?? null : null;
+  const prevBookAddrs = normKey && addressBook?.[normKey] ? addressBook[normKey].addresses : undefined;
+
+  const custId = typeof customer.id === "string" ? customer.id.trim() : "";
+  const nextCustAddrs = custId ? updates[`delivery_customers/${custId}/addresses`] : undefined;
+  const nextBookAddrs = normKey ? updates[`address_book/${normKey}/addresses`] : undefined;
+
+  // Optimistic update
+  customer.specialShippingFee = fee;
+  if (nextCustAddrs) {
+    customer.addresses = nextCustAddrs;
+  }
+  if (normKey && addressBook && addressBook[normKey]) {
+    addressBook[normKey].specialShippingFee = fee;
+    if (nextBookAddrs) {
+      addressBook[normKey].addresses = nextBookAddrs;
+    }
+  }
+
+  try {
+    await update(dbRef(db), updates);
+    return { ok: true, fee, updates };
+  } catch (error) {
+    // Rollback optimistic mutation on write failure
+    customer.specialShippingFee = prevCustFee;
+    if (nextCustAddrs) {
+      customer.addresses = prevCustAddrs;
+    }
+    if (normKey && addressBook && addressBook[normKey]) {
+      addressBook[normKey].specialShippingFee = prevBookFee;
+      if (nextBookAddrs) {
+        addressBook[normKey].addresses = prevBookAddrs;
+      }
+    }
+    console.error("[FlashSpecialAreas] Error saving customer specialShippingFee:", error);
+    return { ok: false, fee: prevCustFee, updates, error };
+  }
 }

@@ -7,15 +7,19 @@ import {
   FLASH_UPCOUNTRY_API,
   AUTO_UPDATE_TTL_MS,
   ERROR_BACKOFF_TTL_MS,
+  SPECIAL_SHIPPING_FEE_PRESETS,
   computeFlashDatasetHash,
   createFlashSpecialAreaIndex,
   diffFlashSpecialAreaDatasets,
   extractThaiAdminParts,
+  formatSpecialAreaLabel,
   getBundledFlashSpecialAreaDataset,
   matchFlashSpecialArea,
   normalizeFlashAreaRows,
   normalizeThaiAdminName,
   parseFlashAreaLines,
+  parseSpecialShippingFee,
+  resolveCustomerSpecialShippingFee,
   serializeFlashAreaLines,
   validateFlashSpecialAreaDataset,
 } from "../utils/flashSpecialAreas";
@@ -23,6 +27,7 @@ import {
   LAST_ERROR_STORAGE_KEY,
   LOCAL_STORAGE_KEY,
   __resetFlashSpecialAreasMemoryCacheForTest,
+  buildCustomerSpecialShippingFeeUpdates,
   syncFlashSpecialAreas,
   toCompactStoragePayload,
 } from "../utils/flashSpecialAreasSync";
@@ -498,17 +503,145 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
     });
   });
 
-  describe("ShippingLabelModal.vue bottom-left integration & print invariants", () => {
-    it("renders special area badge at bottom-left for both landscape & portrait preview and thermal print safely", () => {
+  describe("Per-customer special shipping fee (parse, resolve, format, atomic Firebase updates)", () => {
+    it("parses valid Baht amounts including Thai numerals and rejects invalid values", () => {
+      expect(SPECIAL_SHIPPING_FEE_PRESETS).toEqual([70, 80, 90, 100, 120]);
+      expect(parseSpecialShippingFee(70)).toBe(70);
+      expect(parseSpecialShippingFee("120")).toBe(120);
+      expect(parseSpecialShippingFee(" 100 บาท ")).toBe(100);
+      expect(parseSpecialShippingFee("๑๒๐")).toBe(120);
+      expect(parseSpecialShippingFee("๗๐฿")).toBe(70);
+      expect(parseSpecialShippingFee(89.6)).toBe(90);
+      expect(parseSpecialShippingFee("")).toBeNull();
+      expect(parseSpecialShippingFee(null)).toBeNull();
+      expect(parseSpecialShippingFee(undefined)).toBeNull();
+      expect(parseSpecialShippingFee(0)).toBeNull();
+      expect(parseSpecialShippingFee(-50)).toBeNull();
+      expect(parseSpecialShippingFee(10000)).toBeNull();
+      expect(parseSpecialShippingFee("abc")).toBeNull();
+    });
+
+    it("resolves per-customer fee with strict multi-address isolation and address_book fallback", () => {
+      // 1. Direct customer field wins
+      expect(
+        resolveCustomerSpecialShippingFee({
+          id: "u1",
+          name: "คุณฝน",
+          specialShippingFee: 120,
+        })
+      ).toBe(120);
+
+      // 2. Multi-address: picks active address only (does not leak other address's fee)
+      const multiCustomer = {
+        id: "u2",
+        name: "คุณเมย์",
+        selectedAddressId: "addr_bkk",
+        address: "10 ถ.สุขุมวิท กทม. 10110",
+        addresses: [
+          { id: "addr_phuket", address: "36 ต.ตลาดใหญ่ จ.ภูเก็ต 83000", specialShippingFee: 70 },
+          { id: "addr_bkk", address: "10 ถ.สุขุมวิท กทม. 10110" },
+        ],
+      };
+      expect(resolveCustomerSpecialShippingFee(multiCustomer)).toBeNull();
+      expect(
+        resolveCustomerSpecialShippingFee({
+          ...multiCustomer,
+          selectedAddressId: "addr_phuket",
+          address: "36 ต.ตลาดใหญ่ จ.ภูเก็ต 83000",
+        })
+      ).toBe(70);
+
+      // 3. Falls back to address_book when customer record has no direct fee yet
+      const addressBook = {
+        คุณดาว: {
+          name: "คุณดาว",
+          specialShippingFee: 110,
+        },
+      };
+      expect(
+        resolveCustomerSpecialShippingFee({ id: "u3", name: "คุณดาว" }, addressBook)
+      ).toBe(110);
+    });
+
+    it("formats shipping label badge text with per-customer fee or default fallback", () => {
+      expect(formatSpecialAreaLabel({ template: DEFAULT_SPECIAL_AREA_LABEL, feeBaht: null })).toBe(
+        "พื้นที่พิเศษ(ค่าส่ง90บาท)"
+      );
+      expect(formatSpecialAreaLabel({ template: DEFAULT_SPECIAL_AREA_LABEL, feeBaht: 70 })).toBe(
+        "พื้นที่พิเศษ(ค่าส่ง70บาท)"
+      );
+      expect(formatSpecialAreaLabel({ template: DEFAULT_SPECIAL_AREA_LABEL, feeBaht: 120 })).toBe(
+        "พื้นที่พิเศษ(ค่าส่ง120บาท)"
+      );
+      expect(formatSpecialAreaLabel({ template: "พื้นที่พิเศษ(ค่าส่ง๙๐บาท)", feeBaht: 100 })).toBe(
+        "พื้นที่พิเศษ(ค่าส่ง100บาท)"
+      );
+      expect(formatSpecialAreaLabel({ template: "พื้นที่ห่างไกล 90฿", feeBaht: 110 })).toBe(
+        "พื้นที่ห่างไกล 110฿"
+      );
+      expect(formatSpecialAreaLabel({ template: "พื้นที่พิเศษ", feeBaht: 80 })).toBe(
+        "พื้นที่พิเศษ(ค่าส่ง80บาท)"
+      );
+    });
+
+    it("builds atomic multi-path Firebase updates without touching inactive saved addresses", () => {
+      const cust = {
+        id: "UC_test_123",
+        name: "คุณรุ้ง",
+        selectedAddressId: "addr_2",
+        address: "88 ม.2 ต.เกาะช้าง อ.เกาะช้าง จ.ตราด 23170",
+        addresses: [
+          { id: "addr_1", label: "บ้านภูเก็ต", address: "36 ต.ตลาดใหญ่ ภูเก็ต 83000", specialShippingFee: 70 },
+          { id: "addr_2", label: "เกาะช้าง", address: "88 ม.2 ต.เกาะช้าง อ.เกาะช้าง จ.ตราด 23170" },
+        ],
+      };
+
+      const { fee, updates } = buildCustomerSpecialShippingFeeUpdates(cust, 120, null, 1700000000000);
+      expect(fee).toBe(120);
+      expect(updates["delivery_customers/UC_test_123/specialShippingFee"]).toBe(120);
+      expect(updates["address_book/คุณรุ้ง/specialShippingFee"]).toBe(120);
+      expect(updates["delivery_customers/UC_test_123/addresses"][0].specialShippingFee).toBe(70);
+      expect(updates["delivery_customers/UC_test_123/addresses"][1].specialShippingFee).toBe(120);
+      expect(updates["address_book/คุณรุ้ง/addresses"][1].specialShippingFee).toBe(120);
+
+      // Resetting active address to default clears top-level & active entry only
+      const resetRes = buildCustomerSpecialShippingFeeUpdates(
+        {
+          ...cust,
+          addresses: updates["delivery_customers/UC_test_123/addresses"],
+        },
+        null,
+        null,
+        1700000001000
+      );
+      expect(resetRes.fee).toBeNull();
+      expect(resetRes.updates["delivery_customers/UC_test_123/specialShippingFee"]).toBeNull();
+      expect(resetRes.updates["address_book/คุณรุ้ง/specialShippingFee"]).toBeNull();
+      expect(resetRes.updates["delivery_customers/UC_test_123/addresses"][0].specialShippingFee).toBe(70);
+      expect("specialShippingFee" in resetRes.updates["delivery_customers/UC_test_123/addresses"][1]).toBe(false);
+
+      // Unsafe RTDB key segments are rejected cleanly
+      const unsafe = buildCustomerSpecialShippingFeeUpdates({ id: "bad/id#1", name: "" }, 100);
+      expect(Object.keys(unsafe.updates)).toHaveLength(0);
+    });
+  });
+
+  describe("ShippingLabelModal.vue & cross-view per-customer special area fee invariants", () => {
+    it("renders per-customer special area badge at bottom-left for preview, thermal print, and CSV safely", () => {
       const modalPath = path.resolve(process.cwd(), "src/components/ShippingLabelModal.vue");
       const src = fs.readFileSync(modalPath, "utf8");
 
-      // Both preview layouts include .ls-special-area-tag inside bottom-left meta
+      // Both preview layouts include .ls-special-area-tag inside bottom-left meta with per-customer label
       expect(src.match(/class="ls-special-area-tag"/g)?.length).toBe(2);
-      // Both print templates inject escaped specialAreaBadgeHtml inside .ls-meta-bottom & .port-meta-bottom
+      expect(src).toContain("getCustomerSpecialAreaLabel(customer)");
+      // Both print templates inject escaped per-customer specialAreaBadgeHtml inside .ls-meta-bottom & .port-meta-bottom
       expect(src.match(/\$\{specialAreaBadgeHtml\}/g)?.length).toBe(2);
-      expect(src).toContain("escapeHtml(effectiveSpecialAreaLabel.value)");
+      expect(src).toContain("escapeHtml(getCustomerSpecialAreaLabel(customer))");
       expect(src).toContain('class="meta-special-area"');
+      // Per-customer fee inline editor & modal prompt
+      expect(src).toContain("SPECIAL_SHIPPING_FEE_PRESETS");
+      expect(src).toContain("saveSpecialShippingFeeForCustomer");
+      expect(src).toContain("promptEditSpecialShippingFee");
       // Auto-sync + manual refresh + tourism toggle + CSV export column
       expect(src).toContain("runFlashAreasSync({ force: false })");
       expect(src).toContain("handleRefreshFlashAreas");
@@ -517,6 +650,25 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
       // Preserves thermal print & 60fps invariants
       expect(src).not.toContain("TH Sarabun New");
       expect(src).not.toMatch(/animation:[^;]*\binfinite\b/);
+    });
+
+    it("wires per-customer special shipping fee across ShippingManager, ShippingPage, CustomerAddressModal, and LiveSummaryModal", () => {
+      const managerSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/ShippingManager.vue"), "utf8");
+      const pageSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/ShippingPage.vue"), "utf8");
+      const addrSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/CustomerAddressModal.vue"), "utf8");
+      const summarySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/LiveSummaryModal.vue"), "utf8");
+      const promptSrc = fs.readFileSync(path.resolve(process.cwd(), "src/utils/specialShippingFeePrompt.js"), "utf8");
+
+      expect(managerSrc).toContain("promptCustomerSpecialShippingFee");
+      expect(managerSrc).toContain("resolveCustomerSpecialShippingFee");
+      expect(pageSrc).toContain("promptCustomerSpecialShippingFee");
+      expect(pageSrc).toContain("resolveCustomerSpecialShippingFee");
+      expect(addrSrc).toContain("specialShippingFee");
+      expect(addrSrc).toContain("SPECIAL_SHIPPING_FEE_PRESETS");
+      expect(summarySrc).toContain("resolveCustomerSpecialShippingFee");
+      // Prompt modal escapes dynamic text and avoids inline onclick handlers
+      expect(promptSrc).toContain("escapeHtml(");
+      expect(promptSrc).not.toContain("onclick=");
     });
   });
 });

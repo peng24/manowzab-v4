@@ -299,6 +299,25 @@
                     <i :class="c.labelPrinted ? 'fa-solid fa-circle-check' : 'fa-solid fa-print'"></i>
                     <span>{{ c.labelPrinted ? 'พิมพ์แล้ว' : 'ยังไม่พิมพ์' }}</span>
                   </span>
+
+                  <!-- 🏝️ Flash Express Special Area Shipping Fee Pill -->
+                  <span
+                    v-if="getCustomerSpecialArea(c).isSpecial"
+                    class="sm-special-fee-pill"
+                    :class="{ 'is-custom': getCustomerCustomSpecialFee(c) !== null }"
+                    @click.stop="promptEditSpecialShippingFee(c)"
+                    :title="`${getCustomerSpecialArea(c).reason} • คลิกเพื่อระบุค่าจัดส่งของคนนี้`"
+                  >
+                    🏝️ พื้นที่พิเศษ {{ getCustomerSpecialFeeDisplay(c) }}฿
+                  </span>
+                  <span
+                    v-else-if="getCustomerSpecialArea(c).needsReview"
+                    class="sm-special-review-pill"
+                    @click.stop="selectedCustomerForAddress = c"
+                    :title="`${getCustomerSpecialArea(c).reason} • คลิกเพื่อตรวจสอบ/ระบุตำบล`"
+                  >
+                    ⚠️ เช็กตำบล
+                  </span>
                 </div>
               </td>
               <td class="td-center">
@@ -444,6 +463,24 @@
                   <i :class="getCustomerContactChannel(c) === 'lineoa' ? 'fa-solid fa-comment-dots' : (getCustomerContactChannel(c) === 'phone' ? 'fa-solid fa-phone' : (getCustomerContactChannel(c) === 'line' ? 'fa-brands fa-line' : 'fa-regular fa-comment'))"></i>
                   <span>{{ getContactChannelDisplay(c) }}</span>
                 </span>
+                <!-- 🏝️ Flash Express Special Area Shipping Fee Pill -->
+                <span
+                  v-if="getCustomerSpecialArea(c).isSpecial"
+                  class="sm-special-fee-pill"
+                  :class="{ 'is-custom': getCustomerCustomSpecialFee(c) !== null }"
+                  @click.stop="promptEditSpecialShippingFee(c)"
+                  :title="`${getCustomerSpecialArea(c).reason} • คลิกเพื่อระบุค่าจัดส่งของคนนี้`"
+                >
+                  🏝️ พื้นที่พิเศษ {{ getCustomerSpecialFeeDisplay(c) }}฿
+                </span>
+                <span
+                  v-else-if="getCustomerSpecialArea(c).needsReview"
+                  class="sm-special-review-pill"
+                  @click.stop="selectedCustomerForAddress = c"
+                  :title="`${getCustomerSpecialArea(c).reason} • คลิกเพื่อตรวจสอบ/ระบุตำบล`"
+                >
+                  ⚠️ เช็กตำบล
+                </span>
               </div>
               <span
                 class="sm-printed-pill"
@@ -502,7 +539,7 @@
       :customers="allCustomers"
       :addressBook="addressBook"
       :initialSelectedId="selectedCustomerForPrint"
-      @close="showShippingLabels = false; selectedCustomerForPrint = null"
+      @close="showShippingLabels = false; selectedCustomerForPrint = null; refreshFlashAreaState()"
     />
 
     <!-- 📥 Address Import Modal -->
@@ -554,6 +591,15 @@ import {
   resolveDayMonthShippingDate,
   getLocalDiffDays,
 } from "../utils/thaiDateUtils";
+import {
+  createFlashSpecialAreaIndex,
+  getBestLocalFlashSpecialAreaDataset,
+  getFlashSpecialAreaPreferences,
+  matchFlashSpecialArea,
+  resolveCustomerAddressForSpecialCheck,
+  resolveCustomerSpecialShippingFee,
+} from "../utils/flashSpecialAreas";
+import { promptCustomerSpecialShippingFee } from "../utils/specialShippingFeePrompt";
 import { logger } from "../utils/logger";
 
 const emit = defineEmits(["close"]);
@@ -574,6 +620,53 @@ const showAddressImport = ref(false);
 const selectedCustomerForAddress = ref(null);
 const addressBook = computed(() => customerStore.addressBook);
 const cleanupFns = [];
+
+// 🏝️ Flash Express Special Area Detection & Per-Customer Fee
+const flashAreaDataset = ref(getBestLocalFlashSpecialAreaDataset());
+const flashAreaPrefs = ref(getFlashSpecialAreaPreferences());
+const flashAreaIndex = computed(() => createFlashSpecialAreaIndex(flashAreaDataset.value));
+
+function refreshFlashAreaState() {
+  flashAreaDataset.value = getBestLocalFlashSpecialAreaDataset();
+  flashAreaPrefs.value = getFlashSpecialAreaPreferences();
+}
+
+const specialAreaById = computed(() => {
+  const map = Object.create(null);
+  const idx = flashAreaIndex.value;
+  const includeTourism = flashAreaPrefs.value.includeTourism;
+  const book = addressBook.value;
+  for (const c of allCustomers.value) {
+    if (!c?.id) continue;
+    const addrData = resolveCustomerAddressForSpecialCheck(c, book);
+    if (!addrData.address && !addrData.postalCode) continue;
+    map[c.id] = matchFlashSpecialArea(idx, addrData, { includeTourism });
+  }
+  return map;
+});
+
+function getCustomerSpecialArea(customer) {
+  if (!customer?.id) return { isSpecial: false, needsReview: false, reason: "" };
+  return specialAreaById.value[customer.id] || { isSpecial: false, needsReview: false, reason: "" };
+}
+
+function getCustomerCustomSpecialFee(customer) {
+  return resolveCustomerSpecialShippingFee(customer, addressBook.value);
+}
+
+function getCustomerSpecialFeeDisplay(customer) {
+  return getCustomerCustomSpecialFee(customer) ?? flashAreaPrefs.value.labelFeeBaht;
+}
+
+async function promptEditSpecialShippingFee(customer) {
+  if (!customer?.id) return;
+  await promptCustomerSpecialShippingFee({
+    customer,
+    addressBook: addressBook.value,
+    specialInfo: getCustomerSpecialArea(customer),
+    templateLabel: flashAreaPrefs.value.labelText,
+  });
+}
 
 const currentCustomerForModal = computed(() => {
   if (!selectedCustomerForAddress.value) return null;
@@ -988,6 +1081,7 @@ function addManualCustomer() {
   const normKey = normalizeName(name).replace(/[.#$[\]/]/g, "_");
   const defaultPaymentType = existingCustomer?.paymentType || (addressBook.value && addressBook.value[normKey]?.paymentType) || "";
   const defaultContactChannel = existingCustomer?.contactChannel || (addressBook.value && addressBook.value[normKey]?.contactChannel) || "";
+  const defaultSpecialFee = resolveCustomerSpecialShippingFee(existingCustomer || { name }, addressBook.value);
 
   update(dbRef(db, `delivery_customers/${targetUid}`), {
     name,
@@ -996,6 +1090,7 @@ function addManualCustomer() {
     note: (existingCustomer && existingCustomer.note) || "",
     paymentType: defaultPaymentType,
     contactChannel: defaultContactChannel,
+    ...(defaultSpecialFee !== null ? { specialShippingFee: defaultSpecialFee } : {}),
     status: "pending",
     labelPrinted: false,
     labelPrintedAt: null,
@@ -2122,7 +2217,9 @@ function deleteCustomer(id, name) {
 .sm-payment-pill,
 .sm-contact-pill,
 .sm-printed-pill,
-.sm-multi-addr-pill {
+.sm-multi-addr-pill,
+.sm-special-fee-pill,
+.sm-special-review-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2261,6 +2358,44 @@ function deleteCustomer(id, name) {
 .sm-printed-pill.unprinted:hover {
   background: rgba(245, 158, 11, 0.18);
   border-color: rgba(245, 158, 11, 0.55);
+}
+
+/* 🏝️ Flash Express Special Area Shipping Fee Pill */
+.sm-special-fee-pill {
+  background: rgba(220, 38, 38, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  white-space: nowrap;
+}
+
+.sm-special-fee-pill:hover {
+  background: rgba(220, 38, 38, 0.3);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.sm-special-fee-pill.is-custom {
+  background: rgba(234, 88, 12, 0.22);
+  color: #fed7aa;
+  border-color: rgba(251, 146, 60, 0.55);
+}
+
+.sm-special-fee-pill.is-custom:hover {
+  background: rgba(234, 88, 12, 0.34);
+  border-color: #fb923c;
+  color: #ffffff;
+}
+
+.sm-special-review-pill {
+  background: rgba(234, 179, 8, 0.14);
+  color: #fde047;
+  border: 1px dashed rgba(250, 204, 21, 0.45);
+  white-space: nowrap;
+}
+
+.sm-special-review-pill:hover {
+  background: rgba(234, 179, 8, 0.24);
+  border-color: #facc15;
 }
 
 .sm-card-name {

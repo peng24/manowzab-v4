@@ -290,6 +290,7 @@ import {
   getFlashSpecialAreaPreferences,
   matchFlashSpecialArea,
   resolveCustomerAddressForSpecialCheck,
+  resolveCustomerSpecialShippingFee,
 } from "../utils/flashSpecialAreas";
 import Swal from "sweetalert2";
 
@@ -330,11 +331,15 @@ const specialAreaSummary = computed(() => {
 
     const info = matchFlashSpecialArea(index, addrData, { includeTourism });
     if (info.isSpecial) {
+      const customFee = resolveCustomerSpecialShippingFee(cust, addressBook);
       special.push({
         uid,
         name: rawName,
         specialArea: info,
-        specialAreaFee: getFlashSpecialAreaFeeInfo(info, { labelText }),
+        specialAreaFee: getFlashSpecialAreaFeeInfo(info, {
+          labelText,
+          labelFeeBaht: customFee ?? undefined,
+        }),
       });
     } else if (info.needsReview) {
       review.push({

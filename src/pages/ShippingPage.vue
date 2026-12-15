@@ -261,6 +261,25 @@
               <i :class="c.labelPrinted ? 'fa-solid fa-circle-check' : 'fa-solid fa-print'"></i>
               <span>{{ c.labelPrinted ? 'พิมพ์แล้ว' : 'ยังไม่พิมพ์' }}</span>
             </span>
+
+            <!-- 🏝️ Flash Express Special Area Shipping Fee Pill -->
+            <span
+              v-if="getCustomerSpecialArea(c).isSpecial"
+              class="sp-special-fee-pill"
+              :class="{ 'is-custom': getCustomerCustomSpecialFee(c) !== null }"
+              @click.stop="promptEditSpecialShippingFee(c)"
+              :title="`${getCustomerSpecialArea(c).reason} • คลิกเพื่อระบุค่าจัดส่งของคนนี้`"
+            >
+              🏝️ พื้นที่พิเศษ {{ getCustomerSpecialFeeDisplay(c) }}฿
+            </span>
+            <span
+              v-else-if="getCustomerSpecialArea(c).needsReview"
+              class="sp-special-review-pill"
+              @click.stop="selectedCustomerForAddress = c"
+              :title="`${getCustomerSpecialArea(c).reason} • คลิกเพื่อตรวจสอบ/ระบุตำบล`"
+            >
+              ⚠️ เช็กตำบล
+            </span>
           </div>
 
           <!-- Row 4: Note (compact) -->
@@ -325,7 +344,7 @@
       :customers="allCustomers"
       :addressBook="addressBook"
       :initialSelectedId="selectedCustomerForPrint"
-      @close="showShippingLabels = false; selectedCustomerForPrint = null"
+      @close="showShippingLabels = false; selectedCustomerForPrint = null; refreshFlashAreaState()"
     />
 
     <!-- 📥 Address Import Modal -->
@@ -382,11 +401,65 @@ import {
   shipDayOfWeekRegex,
   calcNextDayOfWeekDate,
 } from "../utils/chatParserUtils";
+import {
+  createFlashSpecialAreaIndex,
+  getBestLocalFlashSpecialAreaDataset,
+  getFlashSpecialAreaPreferences,
+  matchFlashSpecialArea,
+  resolveCustomerAddressForSpecialCheck,
+  resolveCustomerSpecialShippingFee,
+} from "../utils/flashSpecialAreas";
+import { promptCustomerSpecialShippingFee } from "../utils/specialShippingFeePrompt";
 
 // ====== State ======
 const authStore = useAuthStore();
 const customerStore = useCustomerStore();
 const allCustomers = computed(() => customerStore.deliveryCustomersList || []);
+const flashAreaDataset = ref(getBestLocalFlashSpecialAreaDataset());
+const flashAreaPrefs = ref(getFlashSpecialAreaPreferences());
+const flashAreaIndex = computed(() => createFlashSpecialAreaIndex(flashAreaDataset.value));
+
+function refreshFlashAreaState() {
+  flashAreaDataset.value = getBestLocalFlashSpecialAreaDataset();
+  flashAreaPrefs.value = getFlashSpecialAreaPreferences();
+}
+
+const specialAreaById = computed(() => {
+  const map = Object.create(null);
+  const idx = flashAreaIndex.value;
+  const includeTourism = flashAreaPrefs.value.includeTourism;
+  const book = customerStore.addressBook || {};
+  for (const c of allCustomers.value) {
+    if (!c?.id) continue;
+    const addrData = resolveCustomerAddressForSpecialCheck(c, book);
+    if (!addrData.address && !addrData.postalCode) continue;
+    map[c.id] = matchFlashSpecialArea(idx, addrData, { includeTourism });
+  }
+  return map;
+});
+
+function getCustomerSpecialArea(customer) {
+  if (!customer?.id) return { isSpecial: false, needsReview: false, reason: "" };
+  return specialAreaById.value[customer.id] || { isSpecial: false, needsReview: false, reason: "" };
+}
+
+function getCustomerCustomSpecialFee(customer) {
+  return resolveCustomerSpecialShippingFee(customer, customerStore.addressBook);
+}
+
+function getCustomerSpecialFeeDisplay(customer) {
+  return getCustomerCustomSpecialFee(customer) ?? flashAreaPrefs.value.labelFeeBaht;
+}
+
+async function promptEditSpecialShippingFee(customer) {
+  if (!customer?.id) return;
+  await promptCustomerSpecialShippingFee({
+    customer,
+    addressBook: customerStore.addressBook,
+    specialInfo: getCustomerSpecialArea(customer),
+    templateLabel: flashAreaPrefs.value.labelText,
+  });
+}
 const newName = ref("");
 const newDate = ref("");
 const showDone = ref(false);
@@ -861,6 +934,7 @@ function addManualCustomer() {
   const normKey = normalizeName(name).replace(/[.#$[\]/]/g, "_");
   const defaultPaymentType = existingCustomer?.paymentType || (addressBook.value && addressBook.value[normKey]?.paymentType) || "";
   const defaultContactChannel = existingCustomer?.contactChannel || (addressBook.value && addressBook.value[normKey]?.contactChannel) || "line";
+  const defaultSpecialFee = resolveCustomerSpecialShippingFee(existingCustomer || { name }, addressBook.value);
 
   update(dbRef(db, `delivery_customers/${targetUid}`), {
     name,
@@ -868,6 +942,7 @@ function addManualCustomer() {
     deliveryDate: parsedDate,
     note: (existingCustomer && existingCustomer.note) || "",
     paymentType: defaultPaymentType,
+    ...(defaultSpecialFee !== null ? { specialShippingFee: defaultSpecialFee } : {}),
     contactChannel: defaultContactChannel,
     status: "pending",
     labelPrinted: false,
@@ -2016,6 +2091,58 @@ body {
 .sp-printed-pill.unprinted:hover {
   background: rgba(245, 158, 11, 0.2);
   border-color: #f59e0b;
+}
+
+/* 🏝️ Flash Express Special Area Shipping Fee Pill */
+.sp-special-fee-pill,
+.sp-special-review-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.84em;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  user-select: none;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.sp-special-fee-pill {
+  background: rgba(220, 38, 38, 0.16);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.42);
+}
+
+.sp-special-fee-pill:hover {
+  background: rgba(220, 38, 38, 0.3);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.sp-special-fee-pill.is-custom {
+  background: rgba(234, 88, 12, 0.22);
+  color: #fed7aa;
+  border-color: rgba(251, 146, 60, 0.58);
+}
+
+.sp-special-fee-pill.is-custom:hover {
+  background: rgba(234, 88, 12, 0.35);
+  border-color: #fb923c;
+  color: #ffffff;
+}
+
+.sp-special-review-pill {
+  background: rgba(234, 179, 8, 0.14);
+  color: #fde047;
+  border: 1px dashed rgba(250, 204, 21, 0.45);
+}
+
+.sp-special-review-pill:hover {
+  background: rgba(234, 179, 8, 0.24);
+  border-color: #facc15;
 }
 
 .sp-act--print {

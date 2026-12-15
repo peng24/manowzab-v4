@@ -13,6 +13,7 @@ import {
   isYouTubeChannelId,
   isYouTubeHandle,
 } from "./customerIdentityGuard";
+import { parseSpecialShippingFee } from "./flashSpecialAreas";
 
 const NON_DIGIT_REGEX = /\D/g;
 const HONORIFIC_PREFIX_REGEX =
@@ -966,6 +967,7 @@ function mergeAddressLists(primaryName, primaryAddresses, secondaryAddresses, no
       String(raw.postalCode || "").trim() || extractPostalCode(addr).postalCode;
     const contactChannel = raw.contactChannel || "";
     const paymentType = raw.paymentType || "";
+    const specialShippingFee = parseSpecialShippingFee(raw.specialShippingFee);
 
     if (!addr) continue;
 
@@ -1000,6 +1002,9 @@ function mergeAddressLists(primaryName, primaryAddresses, secondaryAddresses, no
         existing.contactChannel = contactChannel;
       }
       if (!existing.paymentType && paymentType) existing.paymentType = paymentType;
+      if (parseSpecialShippingFee(existing.specialShippingFee) === null && specialShippingFee !== null) {
+        existing.specialShippingFee = specialShippingFee;
+      }
       // If existing address is shorter/less detailed than incoming (same normalized place), keep the richer formatted string
       if (addr.length > existing.address.length + 5 && (!phoneDigits || !existing.phone || normalizePhoneDigits(existing.phone) === phoneDigits)) {
         existing.address = addr;
@@ -1016,6 +1021,7 @@ function mergeAddressLists(primaryName, primaryAddresses, secondaryAddresses, no
         postalCode,
         contactChannel,
         paymentType,
+        ...(specialShippingFee !== null ? { specialShippingFee } : {}),
       });
     }
   }
@@ -1260,6 +1266,23 @@ export function buildCustomerMergePlan({
   const mergedContactChannel = firstNonEmpty((c) => c.contactChannel);
   const mergedPaymentType = firstNonEmpty((c) => c.paymentType);
   const selectedAddressId = preferredActiveAddr?.id || null;
+  const mergedSpecialShippingFee =
+    parseSpecialShippingFee(preferredActiveAddr?.specialShippingFee) ??
+    parseSpecialShippingFee(primaryBookObj?.specialShippingFee) ??
+    (() => {
+      for (const bk of [...primaryBookKeys, ...secondaryBookKeys]) {
+        const fee = parseSpecialShippingFee(addressBook?.[bk]?.specialShippingFee);
+        if (fee !== null) return fee;
+      }
+      for (const id of [
+        ...(primary.deliveryIds || []),
+        ...validSecondaries.flatMap((s) => s.deliveryIds || []),
+      ]) {
+        const fee = parseSpecialShippingFee(deliveryCustomers?.[id]?.specialShippingFee);
+        if (fee !== null) return fee;
+      }
+      return null;
+    })();
 
   const mergedAddressBookEntry = {
     name: primaryName,
@@ -1271,6 +1294,7 @@ export function buildCustomerMergePlan({
     paymentType: mergedPaymentType,
     addresses: mergedAddresses,
     selectedAddressId,
+    ...(mergedSpecialShippingFee !== null ? { specialShippingFee: mergedSpecialShippingFee } : {}),
     updatedAt: now,
   };
 
@@ -1395,6 +1419,7 @@ export function buildCustomerMergePlan({
       paymentType: mergedPaymentType,
       addresses: mergedAddresses,
       selectedAddressId,
+      ...(mergedSpecialShippingFee !== null ? { specialShippingFee: mergedSpecialShippingFee } : {}),
       sessions: mergedSessions,
       totalBookings: totalBookingsSum,
       note: notes.join(" / "),

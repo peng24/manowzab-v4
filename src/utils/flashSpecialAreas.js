@@ -4,6 +4,7 @@ import bundledSnapshot from "../data/flashSpecialAreas.json";
 
 export const DEFAULT_SPECIAL_AREA_LABEL = "พื้นที่พิเศษ(ค่าส่ง90บาท)";
 export const DEFAULT_SPECIAL_AREA_FEE_BAHT = 90;
+export const SPECIAL_SHIPPING_FEE_PRESETS = Object.freeze([70, 80, 90, 100, 120]);
 export const FLASH_UPCOUNTRY_SURCHARGE_BAHT = 50; // พื้นที่ห่างไกล +50฿
 export const FLASH_TOURISM_SURCHARGE_BAHT = 30; // พื้นที่ท่องเที่ยวพิเศษ (0-7 กก.) +30฿
 export const FLASH_ISLAND_EXTRA_SURCHARGE_BAHT = 30; // หมู่เกาะบวกเพิ่มอีก +30฿ (รวม +60฿)
@@ -1020,6 +1021,122 @@ export function extractSpecialAreaLabelFeeBaht(labelText = DEFAULT_SPECIAL_AREA_
     }
   }
   return DEFAULT_SPECIAL_AREA_FEE_BAHT;
+}
+
+/**
+ * Parses an individual customer's custom special-area shipping fee (in Baht).
+ * Accepts numbers or strings (including Thai numerals). Returns `null` if blank/invalid.
+ * @param {number|string|null|undefined} value
+ * @returns {number|null}
+ */
+export function parseSpecialShippingFee(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    const rounded = Math.round(value);
+    return rounded >= 1 && rounded <= 9999 ? rounded : null;
+  }
+  const arabic = thaiToArabic(String(value)).trim();
+  if (!arabic) return null;
+  const digitsMatch = arabic.match(/\d+/);
+  if (!digitsMatch) return null;
+  const parsed = parseInt(digitsMatch[0], 10);
+  if (Number.isNaN(parsed) || parsed < 1 || parsed > 9999) return null;
+  return parsed;
+}
+
+/**
+ * Resolves an individual customer's custom special-area shipping fee across:
+ * 1. Direct `customer.specialShippingFee`
+ * 2. Active address entry inside `customer.addresses`
+ * 3. Central `address_book[normKey].specialShippingFee` or its active address entry
+ * Returns `null` when no individual fee is saved (meaning use the default label/fee).
+ *
+ * @param {object|null} customer
+ * @param {Record<string, any>|null} [addressBook]
+ * @returns {number|null}
+ */
+export function resolveCustomerSpecialShippingFee(customer, addressBook = null) {
+  if (!customer || typeof customer !== "object") return null;
+
+  const directFee = parseSpecialShippingFee(customer.specialShippingFee);
+  if (directFee !== null) return directFee;
+
+  const pickActiveAddrFee = (rawList, selectedId, activeAddrText) => {
+    const list = Array.isArray(rawList)
+      ? rawList.filter(Boolean)
+      : rawList && typeof rawList === "object"
+        ? Object.values(rawList).filter(Boolean)
+        : [];
+    if (list.length === 0) return null;
+    let active = null;
+    if (selectedId) {
+      active = list.find((a) => a && a.id === selectedId) || null;
+    }
+    if (!active && activeAddrText) {
+      const trimmed = String(activeAddrText).trim();
+      active = list.find((a) => a && typeof a.address === "string" && a.address.trim() === trimmed) || null;
+    }
+    if (!active && list.length === 1) {
+      active = list[0];
+    }
+    return active ? parseSpecialShippingFee(active.specialShippingFee) : null;
+  };
+
+  const fromCustAddrs = pickActiveAddrFee(
+    customer.addresses,
+    customer.selectedAddressId,
+    customer.address
+  );
+  if (fromCustAddrs !== null) return fromCustAddrs;
+
+  if (addressBook && typeof addressBook === "object" && customer.name) {
+    const normKey = String(customer.name)
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[.#$[\]/]/g, "_");
+    const bookEntry = normKey ? addressBook[normKey] : null;
+    if (bookEntry && typeof bookEntry === "object") {
+      const bookFee = parseSpecialShippingFee(bookEntry.specialShippingFee);
+      if (bookFee !== null) return bookFee;
+      const fromBookAddrs = pickActiveAddrFee(
+        bookEntry.addresses,
+        customer.selectedAddressId || bookEntry.selectedAddressId,
+        customer.address || bookEntry.address
+      );
+      if (fromBookAddrs !== null) return fromBookAddrs;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Formats the shipping label special-area tag using a template (default "พื้นที่พิเศษ(ค่าส่ง90บาท)")
+ * and an optional per-customer custom shipping fee (e.g. 70 -> "พื้นที่พิเศษ(ค่าส่ง70บาท)").
+ *
+ * @param {{ template?: string, feeBaht?: number|string|null }} [options]
+ * @returns {string}
+ */
+export function formatSpecialAreaLabel({
+  template = DEFAULT_SPECIAL_AREA_LABEL,
+  feeBaht = null,
+} = {}) {
+  const baseTemplate = String(template || "").trim() || DEFAULT_SPECIAL_AREA_LABEL;
+  const customFee = parseSpecialShippingFee(feeBaht);
+  if (customFee === null) {
+    return baseTemplate;
+  }
+
+  const normalizedTemplate = thaiToArabic(baseTemplate);
+  if (/ค่าส่ง\s*\d+\s*บาท/.test(normalizedTemplate)) {
+    return normalizedTemplate.replace(/ค่าส่ง\s*\d+\s*บาท/, `ค่าส่ง${customFee}บาท`);
+  }
+  if (/\d+\s*(?:บาท|฿)/.test(normalizedTemplate)) {
+    return normalizedTemplate.replace(/\d+(\s*(?:บาท|฿))/, `${customFee}$1`);
+  }
+  return `${baseTemplate}(ค่าส่ง${customFee}บาท)`;
 }
 
 /**

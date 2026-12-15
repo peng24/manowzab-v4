@@ -774,6 +774,7 @@ export async function restoreDeletedAddressBookCustomers() {
             note: "",
             paymentType: bookEntry.paymentType || "",
             contactChannel: bookEntry.contactChannel || "",
+            specialShippingFee: bookEntry.specialShippingFee ?? null,
             recipientName: bookEntry.recipientName || "",
             phone: bookEntry.phone || "",
             address: bookEntry.address || "",

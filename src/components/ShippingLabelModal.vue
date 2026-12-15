@@ -126,9 +126,11 @@
               <span
                 v-else-if="isCustomerSpecialAreaActive(c)"
                 class="chip-special-tag"
-                :title="getCustomerSpecialAreaTooltip(c)"
+                :class="{ 'has-custom-fee': getCustomerCustomSpecialFee(c) !== null }"
+                @click.stop="promptEditSpecialShippingFee(c)"
+                :title="`${getCustomerSpecialAreaTooltip(c)} — คลิกเพื่อระบุค่าจัดส่งของคนนี้`"
               >
-                🏝️ พื้นที่พิเศษ
+                🏝️ พื้นที่พิเศษ {{ getCustomerEffectiveSpecialFee(c) }}฿
               </span>
               <span
                 v-else-if="getCustomerSpecialAreaInfo(c).needsReview"
@@ -310,19 +312,83 @@
             </button>
           </div>
 
-          <!-- 🏝️ Special Area Review / Override Banner in Preview (Excluded from print) -->
+          <!-- 🏝️ Special Area Per-Customer Fee Control Bar in Preview (Excluded from print) -->
           <div
-            v-if="getCustomerSpecialAreaInfo(customer).needsReview || hasCustomerSpecialAreaOverride(customer)"
+            v-if="isCustomerSpecialAreaActive(customer)"
+            class="label-special-fee-banner no-print"
+            @click.stop
+          >
+            <div class="lsf-header">
+              <div class="lsf-zone-title">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span>{{ getCustomerSpecialAreaZoneHint(customer) }}</span>
+                <span
+                  v-if="getCustomerCustomSpecialFee(customer) !== null"
+                  class="lsf-custom-pill"
+                >
+                  กำหนดเอง
+                </span>
+              </div>
+              <button
+                class="lsf-hide-btn"
+                type="button"
+                @click.stop="toggleCustomerSpecialAreaOverride(customer)"
+                title="ซ่อนป้ายพื้นที่พิเศษเฉพาะใบนี้"
+              >
+                ซ่อนป้ายนี้
+              </button>
+            </div>
+            <div class="lsf-controls">
+              <span class="lsf-label">ค่าส่งใบนี้:</span>
+              <div class="lsf-presets">
+                <button
+                  v-for="preset in SPECIAL_SHIPPING_FEE_PRESETS"
+                  :key="preset"
+                  type="button"
+                  class="lsf-preset-btn"
+                  :class="{ active: getCustomerEffectiveSpecialFee(customer) === preset }"
+                  @click.stop="saveSpecialShippingFeeForCustomer(customer, preset)"
+                  :title="`ตั้งค่าส่งพื้นที่พิเศษของ ${customer.name} เป็น ${preset} บาท`"
+                >
+                  {{ preset }}฿
+                </button>
+              </div>
+              <label class="lsf-input-wrap" title="พิมพ์ค่าจัดส่งพื้นที่พิเศษของคนนี้แล้วกด Enter">
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="9999"
+                  step="5"
+                  class="lsf-fee-input"
+                  :value="getCustomerEffectiveSpecialFee(customer)"
+                  @change="onInlineSpecialFeeChange(customer, $event)"
+                  @keydown.enter.prevent="onInlineSpecialFeeChange(customer, $event)"
+                  @click.stop
+                />
+                <span class="lsf-unit">฿</span>
+              </label>
+              <button
+                v-if="getCustomerCustomSpecialFee(customer) !== null"
+                type="button"
+                class="lsf-reset-btn"
+                @click.stop="saveSpecialShippingFeeForCustomer(customer, null)"
+                :title="`รีเซ็ตกลับเป็นค่าเริ่มต้น (${extractSpecialAreaLabelFeeBaht(effectiveSpecialAreaLabel)}฿)`"
+              >
+                ↺ ค่าเริ่มต้น
+              </button>
+            </div>
+          </div>
+
+          <!-- 🏝️ Special Area Review / Hidden Override Banner in Preview (Excluded from print) -->
+          <div
+            v-else-if="getCustomerSpecialAreaInfo(customer).needsReview || hasCustomerSpecialAreaOverride(customer)"
             class="label-special-review-banner no-print"
-            :class="{ 'is-active': isCustomerSpecialAreaActive(customer) }"
           >
             <div class="banner-text">
-              <i class="fa-solid" :class="isCustomerSpecialAreaActive(customer) ? 'fa-triangle-exclamation' : 'fa-magnifying-glass-location'"></i>
+              <i class="fa-solid fa-magnifying-glass-location"></i>
               <span v-if="getCustomerSpecialAreaInfo(customer).needsReview && !hasCustomerSpecialAreaOverride(customer)">
                 {{ getCustomerSpecialAreaInfo(customer).reason }}
-              </span>
-              <span v-else-if="getCustomerSpecialAreaOverride(customer) === true">
-                เปิดป้าย <b>{{ effectiveSpecialAreaLabel }}</b> ด้วยตนเองสำหรับใบนี้
               </span>
               <span v-else>
                 ซ่อนป้ายพื้นที่พิเศษชั่วคราวสำหรับใบนี้ ({{ getCustomerSpecialAreaInfo(customer).reason }})
@@ -333,7 +399,7 @@
               type="button"
               @click.stop="toggleCustomerSpecialAreaOverride(customer)"
             >
-              {{ isCustomerSpecialAreaActive(customer) ? 'ซ่อนป้ายนี้' : 'ใส่ป้ายพื้นที่พิเศษ' }}
+              ใส่ป้ายพื้นที่พิเศษ
             </button>
           </div>
 
@@ -371,10 +437,10 @@
                 <div
                   v-if="isCustomerSpecialAreaActive(customer)"
                   class="ls-special-area-tag"
-                  @click.stop="toggleCustomerSpecialAreaOverride(customer)"
-                  :title="`${getCustomerSpecialAreaTooltip(customer)} (คลิกเพื่อซ่อน/สลับเฉพาะใบนี้)`"
+                  @click.stop="promptEditSpecialShippingFee(customer)"
+                  :title="`${getCustomerSpecialAreaTooltip(customer)} (คลิกเพื่อระบุค่าจัดส่งพื้นที่พิเศษของคนนี้)`"
                 >
-                  {{ effectiveSpecialAreaLabel }}
+                  {{ getCustomerSpecialAreaLabel(customer) }}
                 </div>
               </div>
             </div>
@@ -451,10 +517,10 @@
               <div
                 v-if="isCustomerSpecialAreaActive(customer)"
                 class="ls-special-area-tag"
-                @click.stop="toggleCustomerSpecialAreaOverride(customer)"
-                :title="`${getCustomerSpecialAreaTooltip(customer)} (คลิกเพื่อซ่อน/สลับเฉพาะใบนี้)`"
+                @click.stop="promptEditSpecialShippingFee(customer)"
+                :title="`${getCustomerSpecialAreaTooltip(customer)} (คลิกเพื่อระบุค่าจัดส่งพื้นที่พิเศษของคนนี้)`"
               >
-                {{ effectiveSpecialAreaLabel }}
+                {{ getCustomerSpecialAreaLabel(customer) }}
               </div>
             </div>
           </div>
@@ -485,14 +551,22 @@ import { normalizeName, cleanShippingLabelAddress } from "../utils/addressParser
 import { escapeHtml } from "../utils/dbUtils";
 import {
   DEFAULT_SPECIAL_AREA_LABEL,
+  SPECIAL_SHIPPING_FEE_PRESETS,
   createFlashSpecialAreaIndex,
+  extractSpecialAreaLabelFeeBaht,
   formatFlashDatasetDate,
+  formatSpecialAreaLabel,
+  getFlashSpecialAreaFeeInfo,
   matchFlashSpecialArea,
+  parseSpecialShippingFee,
+  resolveCustomerSpecialShippingFee,
 } from "../utils/flashSpecialAreas";
 import {
   getInitialFlashSpecialAreaDataset,
+  saveCustomerSpecialShippingFee,
   syncFlashSpecialAreas,
 } from "../utils/flashSpecialAreasSync";
+import { promptCustomerSpecialShippingFee } from "../utils/specialShippingFeePrompt";
 import CustomerAddressModal from "./CustomerAddressModal.vue";
 import Swal from "sweetalert2";
 
@@ -792,12 +866,128 @@ function isCustomerSpecialAreaActive(customer) {
   return Boolean(getCustomerSpecialAreaInfo(customer).isSpecial);
 }
 
-function getCustomerSpecialAreaTooltip(customer) {
+function getCustomerCustomSpecialFee(customer) {
+  return resolveCustomerSpecialShippingFee(customer, props.addressBook);
+}
+
+function getCustomerEffectiveSpecialFee(customer) {
+  return (
+    getCustomerCustomSpecialFee(customer) ??
+    extractSpecialAreaLabelFeeBaht(effectiveSpecialAreaLabel.value)
+  );
+}
+
+function getCustomerSpecialAreaLabel(customer) {
+  return formatSpecialAreaLabel({
+    template: effectiveSpecialAreaLabel.value,
+    feeBaht: getCustomerCustomSpecialFee(customer),
+  });
+}
+
+function getCustomerSpecialAreaZoneHint(customer) {
   const info = getCustomerSpecialAreaInfo(customer);
   if (getCustomerSpecialAreaOverride(customer) === true && !info.isSpecial) {
-    return `เปิดป้าย ${effectiveSpecialAreaLabel.value} ด้วยตนเอง`;
+    return "เปิดป้ายพื้นที่พิเศษด้วยตนเอง";
   }
-  return info.reason || effectiveSpecialAreaLabel.value;
+  const feeInfo = getFlashSpecialAreaFeeInfo(info, {
+    labelText: effectiveSpecialAreaLabel.value,
+    labelFeeBaht: getCustomerCustomSpecialFee(customer) ?? undefined,
+  });
+  if (feeInfo?.surchargeText) {
+    return `${feeInfo.zoneTypeLabel} (Flash ${feeInfo.surchargeText})`;
+  }
+  return info.categoryLabel || "พื้นที่พิเศษ";
+}
+
+function getCustomerSpecialAreaTooltip(customer) {
+  const info = getCustomerSpecialAreaInfo(customer);
+  const customFee = getCustomerCustomSpecialFee(customer);
+  const feeTag =
+    customFee !== null
+      ? ` • กำหนดค่าส่งเฉพาะคนนี้ ${customFee} บาท`
+      : ` • ค่าส่งเริ่มต้น ${getCustomerEffectiveSpecialFee(customer)} บาท`;
+  if (getCustomerSpecialAreaOverride(customer) === true && !info.isSpecial) {
+    return `เปิดป้าย ${getCustomerSpecialAreaLabel(customer)} ด้วยตนเอง${feeTag}`;
+  }
+  return `${info.reason || getCustomerSpecialAreaLabel(customer)}${feeTag}`;
+}
+
+async function saveSpecialShippingFeeForCustomer(customer, rawValue) {
+  if (!customer?.id) return;
+  const isReset = rawValue === null || rawValue === "";
+  const parsed = isReset ? null : parseSpecialShippingFee(rawValue);
+  if (!isReset && parsed === null) {
+    Swal.fire({
+      icon: "warning",
+      title: "กรุณากรอกค่าจัดส่ง 1 - 9,999 บาท",
+      toast: true,
+      position: "top-end",
+      timer: 2000,
+      showConfirmButton: false,
+    });
+    return;
+  }
+
+  const res = await saveCustomerSpecialShippingFee(customer, parsed, props.addressBook);
+  if (!res.ok) {
+    Swal.fire({
+      icon: "error",
+      title: "บันทึกค่าจัดส่งพื้นที่พิเศษไม่สำเร็จ",
+      toast: true,
+      position: "top-end",
+      timer: 2200,
+      showConfirmButton: false,
+    });
+    return;
+  }
+
+  const defaultFee = extractSpecialAreaLabelFeeBaht(effectiveSpecialAreaLabel.value);
+  Swal.fire({
+    icon: "success",
+    title:
+      res.fee !== null
+        ? `ตั้งค่าส่ง "${customer.name}" เป็น ${res.fee}฿ แล้ว`
+        : `รีเซ็ตค่าส่ง "${customer.name}" เป็นค่าเริ่มต้น (${defaultFee}฿) แล้ว`,
+    toast: true,
+    position: "top-end",
+    timer: 1800,
+    showConfirmButton: false,
+  });
+}
+
+function onInlineSpecialFeeChange(customer, event) {
+  const raw = String(event?.target?.value ?? "").trim();
+  if (!raw) {
+    saveSpecialShippingFeeForCustomer(customer, null);
+    return;
+  }
+  const parsed = parseSpecialShippingFee(raw);
+  if (parsed === null) {
+    if (event?.target) {
+      event.target.value = String(getCustomerEffectiveSpecialFee(customer));
+    }
+    Swal.fire({
+      icon: "warning",
+      title: "กรุณากรอกค่าจัดส่งเป็นตัวเลข 1 - 9,999 บาท",
+      toast: true,
+      position: "top-end",
+      timer: 2000,
+      showConfirmButton: false,
+    });
+    return;
+  }
+  if (parsed === getCustomerCustomSpecialFee(customer)) return;
+  saveSpecialShippingFeeForCustomer(customer, parsed);
+}
+
+async function promptEditSpecialShippingFee(customer) {
+  if (!customer?.id) return;
+  await promptCustomerSpecialShippingFee({
+    customer,
+    addressBook: props.addressBook,
+    specialInfo: getCustomerSpecialAreaInfo(customer),
+    templateLabel: effectiveSpecialAreaLabel.value,
+  });
 }
 
 function toggleCustomerSpecialAreaOverride(customer) {
@@ -1304,7 +1494,7 @@ function handlePrint() {
       const contactChannelDisplay = escapeHtml(getContactChannelShort(customer));
       const isSpecialArea = isCustomerSpecialAreaActive(customer);
       const specialAreaBadgeHtml = isSpecialArea
-        ? `<div class="meta-special-area">${escapeHtml(effectiveSpecialAreaLabel.value)}</div>`
+        ? `<div class="meta-special-area">${escapeHtml(getCustomerSpecialAreaLabel(customer))}</div>`
         : "";
       const nameSizeClass = rawRecipient.length > 26 ? "name-long" : "";
       const addrSizeClass =
@@ -1717,7 +1907,7 @@ function exportExcelForApp() {
     const addr = getCustomerAddress(c) || "";
     const zip = getCustomerZip(c) || "";
     const payment = getPaymentTypeDisplay(c);
-    const specialAreaNote = isCustomerSpecialAreaActive(c) ? effectiveSpecialAreaLabel.value : "";
+    const specialAreaNote = isCustomerSpecialAreaActive(c) ? getCustomerSpecialAreaLabel(c) : "";
     rows.push([
       idx + 1,
       csvCell(recipient),
@@ -2091,6 +2281,20 @@ function exportExcelForApp() {
   padding: 1px 6px;
   border-radius: 6px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.chip-special-tag:hover {
+  background: rgba(220, 38, 38, 0.36);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.chip-special-tag.has-custom-fee {
+  background: rgba(234, 88, 12, 0.28);
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #fed7aa;
 }
 
 .chip-review-tag {
@@ -2493,6 +2697,154 @@ function exportExcelForApp() {
 
 .label-multi-addr-banner .banner-switch-btn:hover {
   background: #6366f1;
+}
+
+/* 🏝️ Special Area Per-Customer Fee Control Bar in Preview */
+.label-special-fee-banner {
+  background: #450a0a;
+  border: 1px solid #ef4444;
+  color: #fee2e2;
+  padding: 6px 10px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78em;
+  font-family: "Kanit", sans-serif;
+}
+
+.lsf-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lsf-zone-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #fecaca;
+}
+
+.lsf-custom-pill {
+  font-size: 0.82em;
+  font-weight: 700;
+  background: rgba(249, 115, 22, 0.28);
+  border: 1px solid rgba(251, 146, 60, 0.6);
+  color: #ffedd5;
+  padding: 0 6px;
+  border-radius: 999px;
+}
+
+.lsf-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lsf-label {
+  color: #fca5a5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lsf-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.lsf-preset-btn {
+  background: rgba(24, 24, 27, 0.75);
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.92em;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.lsf-preset-btn:hover {
+  background: rgba(220, 38, 38, 0.45);
+  border-color: #fca5a5;
+  color: #ffffff;
+}
+
+.lsf-preset-btn.active {
+  background: #dc2626;
+  border-color: #fca5a5;
+  color: #ffffff;
+}
+
+.lsf-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #18181b;
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.lsf-fee-input {
+  width: 54px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.96em;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+}
+
+.lsf-unit {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+.lsf-reset-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lsf-reset-btn:hover {
+  background: rgba(251, 191, 36, 0.22);
+}
+
+.lsf-hide-btn {
+  background: #7f1d1d;
+  color: #fecaca;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.86em;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lsf-hide-btn:hover {
+  background: #991b1b;
+  color: #ffffff;
 }
 
 /* 🏝️ Special Area Review / Override Banner in Preview */

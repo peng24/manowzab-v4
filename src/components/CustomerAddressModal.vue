@@ -74,6 +74,17 @@
                   <i class="fa-solid fa-map-location-dot"></i>
                   <span>{{ addr.address }}</span>
                 </div>
+                <div
+                  class="cam-special-line"
+                  v-if="getAddrSpecialInfo(addr).isSpecial || parseSpecialShippingFee(addr.specialShippingFee) !== null"
+                >
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                  <span>
+                    <b>พื้นที่พิเศษ:</b> ค่าส่งบนใบปะหน้า {{ getAddrSpecialFeeDisplay(addr) }}฿
+                    <template v-if="parseSpecialShippingFee(addr.specialShippingFee) !== null"> (กำหนดเอง)</template>
+                    <template v-else> (ค่าเริ่มต้น)</template>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -177,6 +188,60 @@
               </select>
             </div>
 
+            <!-- 🏝️ Special Area Per-Customer Shipping Fee (Auto-shown for special zones or if already configured) -->
+            <div
+              v-if="formSpecialAreaInfo.isSpecial || formSpecialAreaInfo.needsReview || parseSpecialShippingFee(formData.specialShippingFee) !== null"
+              class="cam-special-fee-box col-span"
+            >
+              <div class="cam-sf-header">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+                <span v-if="formSpecialAreaInfo.isSpecial">
+                  ที่อยู่นี้อยู่ใน<b>{{ formSpecialFeeInfo?.zoneTypeLabel || 'พื้นที่พิเศษ' }}</b>
+                  <template v-if="formSpecialFeeInfo?.surchargeText"> (Flash {{ formSpecialFeeInfo.surchargeText }})</template>
+                </span>
+                <span v-else-if="formSpecialAreaInfo.needsReview">
+                  {{ formSpecialAreaInfo.reason }}
+                </span>
+                <span v-else>
+                  กำหนดค่าจัดส่งพื้นที่พิเศษของที่อยู่นี้
+                </span>
+              </div>
+              <div class="cam-sf-row">
+                <label class="cam-sf-label">ค่าส่งบนใบปะหน้า (บาท):</label>
+                <div class="cam-sf-presets">
+                  <button
+                    v-for="preset in SPECIAL_SHIPPING_FEE_PRESETS"
+                    :key="preset"
+                    type="button"
+                    class="cam-sf-preset"
+                    :class="{ active: parseSpecialShippingFee(formData.specialShippingFee) === preset }"
+                    @click="formData.specialShippingFee = String(preset)"
+                  >
+                    {{ preset }}฿
+                  </button>
+                  <button
+                    v-if="formData.specialShippingFee !== ''"
+                    type="button"
+                    class="cam-sf-preset reset"
+                    @click="formData.specialShippingFee = ''"
+                    :title="`ใช้ค่าเริ่มต้น (${flashAreaPrefs.labelFeeBaht}฿)`"
+                  >
+                    ↺ ค่าเริ่มต้น ({{ flashAreaPrefs.labelFeeBaht }}฿)
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="9999"
+                  step="5"
+                  v-model="formData.specialShippingFee"
+                  class="cam-input cam-sf-input"
+                  :placeholder="`ค่าเริ่มต้น (${flashAreaPrefs.labelFeeBaht})`"
+                />
+              </div>
+            </div>
+
             <div class="cam-form-group col-span">
               <label class="cam-checkbox-wrap">
                 <input type="checkbox" v-model="formData.setAsActive" />
@@ -202,6 +267,16 @@ import { ref, computed, watch, onMounted } from "vue";
 import { ref as dbRef, update } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { normalizeName, parseSingleAddress } from "../utils/addressParser";
+import {
+  SPECIAL_SHIPPING_FEE_PRESETS,
+  createFlashSpecialAreaIndex,
+  getBestLocalFlashSpecialAreaDataset,
+  getFlashSpecialAreaFeeInfo,
+  getFlashSpecialAreaPreferences,
+  matchFlashSpecialArea,
+  parseSpecialShippingFee,
+  resolveCustomerSpecialShippingFee,
+} from "../utils/flashSpecialAreas";
 import Swal from "sweetalert2";
 
 const props = defineProps({
@@ -231,8 +306,49 @@ const formData = ref({
   postalCode: "",
   paymentType: "",
   contactChannel: "",
+  specialShippingFee: "",
   setAsActive: true,
 });
+
+const flashAreaPrefs = getFlashSpecialAreaPreferences();
+const flashAreaIndex = createFlashSpecialAreaIndex(getBestLocalFlashSpecialAreaDataset());
+
+function getAddrSpecialInfo(addr) {
+  if (!addr) return { isSpecial: false, needsReview: false, reason: "" };
+  const text = String(addr.address || "").trim();
+  const zip = String(addr.postalCode || "").trim();
+  if (!text && !zip) return { isSpecial: false, needsReview: false, reason: "" };
+  return matchFlashSpecialArea(
+    flashAreaIndex,
+    { address: text, postalCode: zip },
+    { includeTourism: flashAreaPrefs.includeTourism }
+  );
+}
+
+function getAddrSpecialFeeDisplay(addr) {
+  const direct = parseSpecialShippingFee(addr?.specialShippingFee);
+  if (direct !== null) return direct;
+  if (isSelected(addr)) {
+    const custFee = resolveCustomerSpecialShippingFee(props.customer, props.addressBook);
+    if (custFee !== null) return custFee;
+  }
+  return flashAreaPrefs.labelFeeBaht;
+}
+
+const formSpecialAreaInfo = computed(() =>
+  getAddrSpecialInfo({
+    address: formData.value.address,
+    postalCode: formData.value.postalCode,
+  })
+);
+
+const formSpecialFeeInfo = computed(() =>
+  formSpecialAreaInfo.value.isSpecial
+    ? getFlashSpecialAreaFeeInfo(formSpecialAreaInfo.value, {
+        labelText: flashAreaPrefs.labelText,
+      })
+    : null
+);
 
 function getContactLabel(channel) {
   if (channel === "lineoa") return "💚 OA";
@@ -308,6 +424,7 @@ const addressList = computed(() => {
     const singleRecipient = props.customer?.recipientName || props.addressBook?.[normKey.value]?.recipientName || props.customer?.name;
     const singlePhone = props.customer?.phone || props.addressBook?.[normKey.value]?.phone || "";
     const singleZip = props.customer?.postalCode || props.addressBook?.[normKey.value]?.postalCode || "";
+    const singleSpecialFee = resolveCustomerSpecialShippingFee(props.customer, props.addressBook);
     list.push({
       id: props.customer?.selectedAddressId || "addr_default",
       label: "ที่อยู่หลัก",
@@ -315,6 +432,7 @@ const addressList = computed(() => {
       phone: singlePhone,
       address: singleAddr,
       postalCode: singleZip,
+      ...(singleSpecialFee !== null ? { specialShippingFee: singleSpecialFee } : {}),
     });
   }
 
@@ -372,6 +490,7 @@ function openAddForm() {
     postalCode: "",
     paymentType: props.customer?.paymentType || props.addressBook?.[normKey.value]?.paymentType || "",
     contactChannel: props.customer?.contactChannel || props.addressBook?.[normKey.value]?.contactChannel || "",
+    specialShippingFee: "",
     setAsActive: true,
   };
   editingIndex.value = null;
@@ -381,6 +500,9 @@ function openAddForm() {
 function openEditForm(addr, index) {
   quickPasteText.value = "";
   pasteNotice.value = "";
+  const existingFee =
+    parseSpecialShippingFee(addr.specialShippingFee) ??
+    (isSelected(addr) ? resolveCustomerSpecialShippingFee(props.customer, props.addressBook) : null);
   formData.value = {
     id: addr.id || "addr_" + Date.now(),
     label: addr.label || `ที่อยู่ ${index + 1}`,
@@ -390,6 +512,7 @@ function openEditForm(addr, index) {
     postalCode: addr.postalCode || "",
     paymentType: addr.paymentType || props.customer?.paymentType || props.addressBook?.[normKey.value]?.paymentType || "",
     contactChannel: addr.contactChannel || props.customer?.contactChannel || props.addressBook?.[normKey.value]?.contactChannel || "",
+    specialShippingFee: existingFee !== null ? String(existingFee) : "",
     setAsActive: isSelected(addr),
   };
   editingIndex.value = index;
@@ -413,12 +536,15 @@ async function selectActiveAddress(addr) {
   const recName = (addr.recipientName || "").trim();
 
   const updates = {};
+  const addrSpecialFee = parseSpecialShippingFee(addr.specialShippingFee);
   if (props.customer?.id) {
     updates[`delivery_customers/${props.customer.id}/selectedAddressId`] = addr.id || "";
     updates[`delivery_customers/${props.customer.id}/recipientName`] = recName;
     updates[`delivery_customers/${props.customer.id}/phone`] = addr.phone || "";
     updates[`delivery_customers/${props.customer.id}/address`] = addr.address || "";
     updates[`delivery_customers/${props.customer.id}/postalCode`] = addr.postalCode || "";
+    updates[`delivery_customers/${props.customer.id}/specialShippingFee`] = addrSpecialFee;
+    props.customer.specialShippingFee = addrSpecialFee;
     if (addr.paymentType) {
       updates[`delivery_customers/${props.customer.id}/paymentType`] = addr.paymentType;
       props.customer.paymentType = addr.paymentType;
@@ -437,6 +563,10 @@ async function selectActiveAddress(addr) {
     updates[`address_book/${normKey.value}/phone`] = addr.phone || "";
     updates[`address_book/${normKey.value}/address`] = addr.address || "";
     updates[`address_book/${normKey.value}/postalCode`] = addr.postalCode || "";
+    updates[`address_book/${normKey.value}/specialShippingFee`] = addrSpecialFee;
+    if (props.addressBook && props.addressBook[normKey.value]) {
+      props.addressBook[normKey.value].specialShippingFee = addrSpecialFee;
+    }
     if (addr.paymentType) {
       updates[`address_book/${normKey.value}/paymentType`] = addr.paymentType;
       if (props.addressBook && props.addressBook[normKey.value]) {
@@ -474,6 +604,7 @@ async function saveForm() {
   if (!formData.value.address.trim()) return;
 
   const currentList = [...addressList.value];
+  const parsedSpecialFee = parseSpecialShippingFee(formData.value.specialShippingFee);
   const newAddrObj = {
     id: formData.value.id || "addr_" + Date.now(),
     label: formData.value.label.trim() || `ที่อยู่ ${currentList.length + 1}`,
@@ -483,6 +614,7 @@ async function saveForm() {
     postalCode: formData.value.postalCode.trim(),
     paymentType: formData.value.paymentType || "",
     contactChannel: formData.value.contactChannel || "",
+    ...(parsedSpecialFee !== null ? { specialShippingFee: parsedSpecialFee } : {}),
   };
 
   // Always re-extract postal code from edited address (prevents stale zip from previous province)
@@ -537,6 +669,8 @@ async function saveForm() {
       updates[`delivery_customers/${props.customer.id}/phone`] = newAddrObj.phone;
       updates[`delivery_customers/${props.customer.id}/address`] = newAddrObj.address;
       updates[`delivery_customers/${props.customer.id}/postalCode`] = newAddrObj.postalCode;
+      updates[`delivery_customers/${props.customer.id}/specialShippingFee`] = parsedSpecialFee;
+      props.customer.specialShippingFee = parsedSpecialFee;
     }
 
     if (normKey.value) {
@@ -545,6 +679,10 @@ async function saveForm() {
       updates[`address_book/${normKey.value}/phone`] = newAddrObj.phone;
       updates[`address_book/${normKey.value}/address`] = newAddrObj.address;
       updates[`address_book/${normKey.value}/postalCode`] = newAddrObj.postalCode;
+      updates[`address_book/${normKey.value}/specialShippingFee`] = parsedSpecialFee;
+      if (props.addressBook && props.addressBook[normKey.value]) {
+        props.addressBook[normKey.value].specialShippingFee = parsedSpecialFee;
+      }
     }
   }
 
@@ -603,6 +741,7 @@ async function deleteAddress(index) {
     if (isSelected(item)) {
       if (currentList.length > 0) {
         const nextActive = currentList[0];
+        const nextFee = parseSpecialShippingFee(nextActive.specialShippingFee);
         currentSelectedAddrId.value = nextActive.id || "";
         currentSelectedAddressText.value = nextActive.address || "";
 
@@ -612,6 +751,7 @@ async function deleteAddress(index) {
           updates[`delivery_customers/${props.customer.id}/phone`] = nextActive.phone || "";
           updates[`delivery_customers/${props.customer.id}/address`] = nextActive.address || "";
           updates[`delivery_customers/${props.customer.id}/postalCode`] = nextActive.postalCode || "";
+          updates[`delivery_customers/${props.customer.id}/specialShippingFee`] = nextFee;
         }
 
         if (normKey.value) {
@@ -620,6 +760,7 @@ async function deleteAddress(index) {
           updates[`address_book/${normKey.value}/phone`] = nextActive.phone || "";
           updates[`address_book/${normKey.value}/address`] = nextActive.address || "";
           updates[`address_book/${normKey.value}/postalCode`] = nextActive.postalCode || "";
+          updates[`address_book/${normKey.value}/specialShippingFee`] = nextFee;
         }
       } else {
         currentSelectedAddrId.value = "";
@@ -631,6 +772,7 @@ async function deleteAddress(index) {
           updates[`delivery_customers/${props.customer.id}/phone`] = "";
           updates[`delivery_customers/${props.customer.id}/address`] = "";
           updates[`delivery_customers/${props.customer.id}/postalCode`] = "";
+          updates[`delivery_customers/${props.customer.id}/specialShippingFee`] = null;
         }
 
         if (normKey.value) {
@@ -639,6 +781,7 @@ async function deleteAddress(index) {
           updates[`address_book/${normKey.value}/phone`] = "";
           updates[`address_book/${normKey.value}/address`] = "";
           updates[`address_book/${normKey.value}/postalCode`] = "";
+          updates[`address_book/${normKey.value}/specialShippingFee`] = null;
         }
       }
     }
@@ -1060,5 +1203,88 @@ onMounted(() => {
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid #27272a;
+}
+
+/* 🏝️ Special Area Fee Display & Editor inside CustomerAddressModal */
+.cam-special-line {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  color: #fecaca;
+  font-size: 0.84em;
+  width: fit-content;
+}
+
+.cam-special-fee-box {
+  background: rgba(127, 29, 29, 0.24);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cam-sf-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #fecaca;
+  font-size: 0.85em;
+}
+
+.cam-sf-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cam-sf-label {
+  font-size: 0.82em;
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.cam-sf-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cam-sf-preset {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  background: rgba(24, 24, 27, 0.78);
+  color: #fecaca;
+  font-family: inherit;
+  font-size: 0.82em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cam-sf-preset.active {
+  background: #dc2626;
+  border-color: #fca5a5;
+  color: #ffffff;
+}
+
+.cam-sf-preset.reset {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.cam-sf-input {
+  width: 120px;
+  padding: 5px 10px;
+  font-size: 0.88em;
+  font-weight: 700;
 }
 </style>

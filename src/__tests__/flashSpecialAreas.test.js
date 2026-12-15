@@ -652,9 +652,10 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
       expect(src).not.toMatch(/animation:[^;]*\binfinite\b/);
     });
 
-    it("wires per-customer special shipping fee across ShippingManager, ShippingPage, CustomerAddressModal, and LiveSummaryModal", () => {
+    it("wires per-customer special shipping fee across ShippingManager, ShippingPage, AddressPage, CustomerAddressModal, and LiveSummaryModal", () => {
       const managerSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/ShippingManager.vue"), "utf8");
       const pageSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/ShippingPage.vue"), "utf8");
+      const addressPageSrc = fs.readFileSync(path.resolve(process.cwd(), "src/pages/AddressPage.vue"), "utf8");
       const addrSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/CustomerAddressModal.vue"), "utf8");
       const summarySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/LiveSummaryModal.vue"), "utf8");
       const promptSrc = fs.readFileSync(path.resolve(process.cwd(), "src/utils/specialShippingFeePrompt.js"), "utf8");
@@ -663,6 +664,16 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
       expect(managerSrc).toContain("resolveCustomerSpecialShippingFee");
       expect(pageSrc).toContain("promptCustomerSpecialShippingFee");
       expect(pageSrc).toContain("resolveCustomerSpecialShippingFee");
+      // AddressPage.vue special-area filter chip, clickable stat card, fee prompt, CSV export, and 60fps guard
+      expect(addressPageSrc).toContain('key: "specialArea"');
+      expect(addressPageSrc).toContain('activeFilter.value === "specialArea"');
+      expect(addressPageSrc).toContain('key: "specialReview"');
+      expect(addressPageSrc).toContain("promptCustomerSpecialShippingFee");
+      expect(addressPageSrc).toContain("syncFlashSpecialAreas");
+      expect(addressPageSrc).toContain('"พื้นที่พิเศษ"');
+      expect(addressPageSrc).not.toMatch(/backdrop-filter\s*:\s*blur/i);
+      expect(addressPageSrc).not.toMatch(/animation:[^;]*\binfinite\b/);
+
       expect(addrSrc).toContain("specialShippingFee");
       expect(addrSrc).toContain("SPECIAL_SHIPPING_FEE_PRESETS");
       expect(summarySrc).toContain("resolveCustomerSpecialShippingFee");

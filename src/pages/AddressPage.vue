@@ -121,6 +121,21 @@
             <span class="stat-val text-warning">{{ vipCount }}</span>
           </div>
         </div>
+
+        <div
+          class="ap-stat-card is-clickable"
+          :class="{ 'is-active-special': activeFilter === 'specialArea' }"
+          @click="activeFilter = activeFilter === 'specialArea' ? 'all' : 'specialArea'"
+          title="คลิกเพื่อกรองเฉพาะลูกค้าพื้นที่พิเศษ Flash Express"
+        >
+          <div class="stat-icon-wrap special-area">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </div>
+          <div class="stat-info">
+            <span class="stat-label">พื้นที่พิเศษ (Flash)</span>
+            <span class="stat-val text-special">{{ specialAreaCount }}</span>
+          </div>
+        </div>
       </section>
 
       <!-- ============ TOOLBAR & FILTERS ============ -->
@@ -145,7 +160,10 @@
             v-for="chip in filterChips"
             :key="chip.key"
             class="ap-filter-chip"
-            :class="{ active: activeFilter === chip.key }"
+            :class="[
+              { active: activeFilter === chip.key },
+              chip.accent ? `chip-accent-${chip.accent}` : ''
+            ]"
             @click="activeFilter = chip.key"
           >
             {{ chip.label }}
@@ -252,15 +270,47 @@
 
               <!-- 4. Address -->
               <td class="td-address">
-                <div v-if="cust.hasAddress" class="address-cell">
-                  <span class="address-text" :title="cust.address">{{ cust.address }}</span>
-                  <button
-                    class="mini-copy-btn addr-copy"
-                    @click.stop="copyDeliverySlip(cust)"
-                    title="คัดลอกข้อมูลจัดส่งทั้งหมด (ชื่อ, เบอร์, ที่อยู่)"
+                <div v-if="cust.hasAddress" class="address-cell-wrap">
+                  <div class="address-cell">
+                    <span class="address-text" :title="cust.address">{{ cust.address }}</span>
+                    <button
+                      class="mini-copy-btn addr-copy"
+                      @click.stop="copyDeliverySlip(cust)"
+                      title="คัดลอกข้อมูลจัดส่งทั้งหมด (ชื่อ, เบอร์, ที่อยู่)"
+                    >
+                      <i class="fa-regular fa-copy"></i> คัดลอก
+                    </button>
+                  </div>
+                  <div
+                    v-if="getCustomerSpecialMeta(cust).info.isSpecial || getCustomerSpecialMeta(cust).info.needsReview"
+                    class="address-special-row"
                   >
-                    <i class="fa-regular fa-copy"></i> คัดลอก
-                  </button>
+                    <button
+                      v-if="getCustomerSpecialMeta(cust).info.isSpecial"
+                      type="button"
+                      class="ap-special-fee-pill"
+                      :class="{ 'is-custom': getCustomerSpecialMeta(cust).customFee !== null }"
+                      @click.stop="promptEditSpecialFee(cust)"
+                      :title="`${getCustomerSpecialMeta(cust).info.reason} • คลิกเพื่อระบุค่าจัดส่งพื้นที่พิเศษของคนนี้`"
+                    >
+                      <span>🏝️ พื้นที่พิเศษ {{ getCustomerSpecialMeta(cust).effectiveFee }}฿</span>
+                      <span
+                        v-if="getCustomerSpecialMeta(cust).feeInfo?.zoneTypeLabel"
+                        class="ap-special-zone-sub"
+                      >
+                        ({{ getCustomerSpecialMeta(cust).feeInfo.zoneTypeLabel }} {{ getCustomerSpecialMeta(cust).feeInfo.surchargeText }})
+                      </span>
+                    </button>
+                    <button
+                      v-else-if="getCustomerSpecialMeta(cust).info.needsReview"
+                      type="button"
+                      class="ap-special-review-pill"
+                      @click.stop="editCustomer(cust)"
+                      :title="`${getCustomerSpecialMeta(cust).info.reason} • คลิกเพื่อแก้ไข/ระบุตำบลให้ชัดเจน`"
+                    >
+                      ⚠️ เช็กตำบลพื้นที่พิเศษ
+                    </button>
+                  </div>
                 </div>
                 <div v-else class="no-address-tag">
                   <i class="fa-solid fa-triangle-exclamation"></i> ยังไม่มีที่อยู่
@@ -387,6 +437,20 @@ import {
   findDuplicateCustomerGroups,
   inspectCustomerDeleteState,
 } from "../utils/addressMergeUtils";
+import {
+  createFlashSpecialAreaIndex,
+  formatSpecialAreaLabel,
+  getFlashSpecialAreaFeeInfo,
+  getFlashSpecialAreaPreferences,
+  matchFlashSpecialArea,
+  parseSpecialShippingFee,
+  resolveCustomerSpecialShippingFee,
+} from "../utils/flashSpecialAreas";
+import {
+  getInitialFlashSpecialAreaDataset,
+  syncFlashSpecialAreas,
+} from "../utils/flashSpecialAreasSync";
+import { promptCustomerSpecialShippingFee } from "../utils/specialShippingFeePrompt";
 import Swal from "sweetalert2";
 
 let refreshTimer = null;
@@ -412,6 +476,23 @@ const mergeFocusName = ref("");
 const searchInputRef = ref(null);
 const quickEditModalRef = ref(null);
 const cleanupFns = [];
+let isPageUnmounted = false;
+
+// 🏝️ Flash Express Special Area Detection & Per-Customer Fee
+const flashAreaDataset = ref(getInitialFlashSpecialAreaDataset());
+const flashAreaPrefs = ref(getFlashSpecialAreaPreferences());
+const flashAreaIndex = computed(() => createFlashSpecialAreaIndex(flashAreaDataset.value));
+
+async function runSilentFlashAreasSync() {
+  try {
+    const res = await syncFlashSpecialAreas({ force: false });
+    if (!isPageUnmounted && res?.dataset) {
+      flashAreaDataset.value = res.dataset;
+    }
+  } catch {
+    /* keep cached/bundled snapshot */
+  }
+}
 
 function cleanupListeners() {
   cleanupFns.forEach((fn) => {
@@ -426,6 +507,7 @@ function initListeners() {
   cleanupFns.push(customerStore.initCustomerListeners());
   cleanupFns.push(blacklistStore.initBlacklistListener());
   cleanupFns.push(nicknameStore.initNicknameListener());
+  runSilentFlashAreasSync();
 }
 
 // Aggregated Unified Customer List
@@ -450,6 +532,9 @@ const allCustomers = computed(() => {
     const postal = activeAddr?.postalCode || book.postalCode || "";
     const contact = activeAddr?.contactChannel || book.contactChannel || "";
     const payment = activeAddr?.paymentType || book.paymentType || "";
+    const specialFee =
+      parseSpecialShippingFee(activeAddr?.specialShippingFee) ??
+      parseSpecialShippingFee(book.specialShippingFee);
     const addrCount = Math.max(addresses.length, fullAddr ? 1 : 0);
 
     if (map.has(norm)) {
@@ -463,6 +548,11 @@ const allCustomers = computed(() => {
         existing.recipientName = recName || existing.recipientName;
         existing.phone = phone || existing.phone;
         existing.postalCode = postal || existing.postalCode;
+        existing.addresses = addresses;
+        existing.selectedAddressId = book.selectedAddressId || activeAddr?.id || "";
+      }
+      if (existing.specialShippingFee === null && specialFee !== null) {
+        existing.specialShippingFee = specialFee;
       }
       existing.addressCount = Math.max(existing.addressCount, addrCount);
       if (!existing.contactChannel && contact) existing.contactChannel = contact;
@@ -474,6 +564,7 @@ const allCustomers = computed(() => {
     }
 
     map.set(norm, {
+      normName: norm,
       normKey,
       addressBookKeys: [normKey],
       deliveryIds: [],
@@ -482,10 +573,13 @@ const allCustomers = computed(() => {
       phone,
       address: fullAddr,
       postalCode: postal,
+      addresses,
+      selectedAddressId: book.selectedAddressId || activeAddr?.id || "",
       hasAddress: Boolean(fullAddr && fullAddr.trim()),
       addressCount: addrCount,
       contactChannel: contact,
       paymentType: payment,
+      specialShippingFee: specialFee,
       totalBookings: 0,
       updatedAt: book.updatedAt || 0,
       rawBook: book,
@@ -496,6 +590,7 @@ const allCustomers = computed(() => {
   Object.entries(deliveryCustomers.value || {}).forEach(([id, cust]) => {
     if (!cust || !cust.name) return;
     const norm = normalizeName(cust.name);
+    const custSpecialFee = resolveCustomerSpecialShippingFee(cust, null);
 
     if (map.has(norm)) {
       const existing = map.get(norm);
@@ -512,6 +607,13 @@ const allCustomers = computed(() => {
         existing.phone = cust.phone || existing.phone;
         existing.postalCode = cust.postalCode || existing.postalCode;
         existing.addressCount = Math.max(existing.addressCount, 1);
+        if (!existing.addresses || existing.addresses.length === 0) {
+          existing.addresses = Array.isArray(cust.addresses) ? cust.addresses.filter(Boolean) : [];
+          existing.selectedAddressId = cust.selectedAddressId || "";
+        }
+      }
+      if (existing.specialShippingFee === null && custSpecialFee !== null) {
+        existing.specialShippingFee = custSpecialFee;
       }
       if (!existing.contactChannel && cust.contactChannel) {
         existing.contactChannel = cust.contactChannel;
@@ -523,6 +625,7 @@ const allCustomers = computed(() => {
       const addresses = Array.isArray(cust.addresses) ? cust.addresses.filter(Boolean) : [];
       const fullAddr = cust.address || "";
       map.set(norm, {
+        normName: norm,
         normKey: norm.replace(/[.#$[\]/]/g, "_"),
         addressBookKeys: [],
         deliveryIds: [id],
@@ -531,10 +634,13 @@ const allCustomers = computed(() => {
         phone: cust.phone || "",
         address: fullAddr,
         postalCode: cust.postalCode || "",
+        addresses,
+        selectedAddressId: cust.selectedAddressId || "",
         hasAddress: Boolean(fullAddr && fullAddr.trim()),
         addressCount: Math.max(addresses.length, fullAddr ? 1 : 0),
         contactChannel: cust.contactChannel || "",
         paymentType: cust.paymentType || "",
+        specialShippingFee: custSpecialFee,
         totalBookings: cust.totalBookings || 0,
         updatedAt: cust.updatedAt || 0,
         rawDeliv: cust,
@@ -576,6 +682,92 @@ function openMergeModal(focusName = "") {
   showMergeModal.value = true;
 }
 
+// Special Area Lookup Map (O(1) per customer row)
+const EMPTY_SPECIAL_META = Object.freeze({
+  info: Object.freeze({ isSpecial: false, needsReview: false, reason: "" }),
+  customFee: null,
+  effectiveFee: 90,
+  feeInfo: null,
+});
+
+const specialAreaByNorm = computed(() => {
+  const map = Object.create(null);
+  const idx = flashAreaIndex.value;
+  const includeTourism = flashAreaPrefs.value.includeTourism;
+  const labelText = flashAreaPrefs.value.labelText;
+  const defaultFee = flashAreaPrefs.value.labelFeeBaht;
+  const book = addressBook.value;
+
+  for (const c of allCustomers.value) {
+    if (!c.hasAddress) continue;
+    const info = matchFlashSpecialArea(
+      idx,
+      { address: c.address || "", postalCode: c.postalCode || "" },
+      { includeTourism }
+    );
+    const customFee =
+      c.specialShippingFee ?? resolveCustomerSpecialShippingFee(c, book);
+    map[c.normName] = {
+      info,
+      customFee,
+      effectiveFee: customFee ?? defaultFee,
+      feeInfo: info.isSpecial
+        ? getFlashSpecialAreaFeeInfo(info, {
+            labelText,
+            labelFeeBaht: customFee ?? undefined,
+          })
+        : null,
+    };
+  }
+  return map;
+});
+
+function getCustomerSpecialMeta(cust) {
+  if (!cust?.normName) return EMPTY_SPECIAL_META;
+  return specialAreaByNorm.value[cust.normName] || EMPTY_SPECIAL_META;
+}
+
+async function promptEditSpecialFee(cust) {
+  if (!cust) return;
+  const meta = getCustomerSpecialMeta(cust);
+  const primaryId =
+    Array.isArray(cust.deliveryIds) && cust.deliveryIds.length > 0 ? cust.deliveryIds[0] : "";
+  const targetCustomer = {
+    id: primaryId,
+    name: cust.name,
+    address: cust.address || "",
+    selectedAddressId: cust.selectedAddressId || "",
+    addresses: cust.addresses || [],
+    specialShippingFee: meta.customFee,
+  };
+  const res = await promptCustomerSpecialShippingFee({
+    customer: targetCustomer,
+    addressBook: addressBook.value,
+    specialInfo: meta.info,
+    templateLabel: flashAreaPrefs.value.labelText,
+  });
+
+  // Sync extra delivery_customers IDs if this unmerged customer has > 1 record
+  if (res?.saved && Array.isArray(cust.deliveryIds) && cust.deliveryIds.length > 1) {
+    const extraUpdates = {};
+    const now = Date.now();
+    for (let i = 1; i < cust.deliveryIds.length; i++) {
+      const extraId = cust.deliveryIds[i];
+      if (extraId && !/[.#$[\]/\u0000-\u001F\u007F]/.test(extraId)) {
+        extraUpdates[`delivery_customers/${extraId}/specialShippingFee`] = res.fee ?? null;
+        extraUpdates[`delivery_customers/${extraId}/updatedAt`] = now;
+      }
+    }
+    if (Object.keys(extraUpdates).length > 0) {
+      try {
+        await update(dbRef(db), extraUpdates);
+      } catch (err) {
+        console.warn("[AddressPage] Failed syncing specialShippingFee to extra deliveryIds:", err);
+      }
+    }
+  }
+}
+
 // Metrics
 const totalCustomersCount = computed(() => allCustomers.value.length);
 const withAddressCount = computed(() => allCustomers.value.filter((c) => c.hasAddress).length);
@@ -583,25 +775,49 @@ const missingAddressCount = computed(() => allCustomers.value.filter((c) => !c.h
 const multiAddressCount = computed(() => allCustomers.value.filter((c) => c.addressCount > 1).length);
 const vipCount = computed(() => allCustomers.value.filter((c) => c.totalBookings > 0).length);
 const duplicateCustomersCount = computed(() => allCustomers.value.filter((c) => isCustomerDuplicate(c)).length);
+const specialAreaCount = computed(
+  () => allCustomers.value.filter((c) => getCustomerSpecialMeta(c).info.isSpecial).length
+);
+const specialReviewCount = computed(
+  () => allCustomers.value.filter((c) => getCustomerSpecialMeta(c).info.needsReview).length
+);
 
 // Filter chips
-const filterChips = computed(() => [
-  { key: "all", label: "ทั้งหมด", count: totalCustomersCount.value },
-  { key: "duplicates", label: "🔀 พบซ้ำ", count: duplicateCustomersCount.value },
-  { key: "hasAddr", label: "📍 มีที่อยู่แล้ว", count: withAddressCount.value },
-  { key: "missingAddr", label: "⚠️ ยังไม่มีที่อยู่", count: missingAddressCount.value },
-  { key: "multiAddr", label: "🏠 มีหลายที่อยู่", count: multiAddressCount.value },
-  { key: "transfer", label: "💳 โอนเงิน", count: allCustomers.value.filter((c) => c.paymentType === "transfer").length },
-  { key: "cod", label: "💵 COD", count: allCustomers.value.filter((c) => c.paymentType === "cod").length },
-  { key: "vip", label: "👑 ลูกค้า VIP", count: vipCount.value },
-]);
+const filterChips = computed(() => {
+  const chips = [
+    { key: "all", label: "ทั้งหมด", count: totalCustomersCount.value },
+    { key: "specialArea", label: "🏝️ พื้นที่พิเศษ", count: specialAreaCount.value, accent: "special" },
+  ];
+  if (specialReviewCount.value > 0) {
+    chips.push({
+      key: "specialReview",
+      label: "⚠️ เช็กตำบลพื้นที่พิเศษ",
+      count: specialReviewCount.value,
+      accent: "review",
+    });
+  }
+  chips.push(
+    { key: "duplicates", label: "🔀 พบซ้ำ", count: duplicateCustomersCount.value },
+    { key: "hasAddr", label: "📍 มีที่อยู่แล้ว", count: withAddressCount.value },
+    { key: "missingAddr", label: "⚠️ ยังไม่มีที่อยู่", count: missingAddressCount.value },
+    { key: "multiAddr", label: "🏠 มีหลายที่อยู่", count: multiAddressCount.value },
+    { key: "transfer", label: "💳 โอนเงิน", count: allCustomers.value.filter((c) => c.paymentType === "transfer").length },
+    { key: "cod", label: "💵 COD", count: allCustomers.value.filter((c) => c.paymentType === "cod").length },
+    { key: "vip", label: "👑 ลูกค้า VIP", count: vipCount.value }
+  );
+  return chips;
+});
 
 // Filtered & Sorted Customers
 const filteredCustomers = computed(() => {
   let list = allCustomers.value;
 
   // Filter Tab
-  if (activeFilter.value === "duplicates") {
+  if (activeFilter.value === "specialArea") {
+    list = list.filter((c) => getCustomerSpecialMeta(c).info.isSpecial);
+  } else if (activeFilter.value === "specialReview") {
+    list = list.filter((c) => getCustomerSpecialMeta(c).info.needsReview);
+  } else if (activeFilter.value === "duplicates") {
     list = list.filter((c) => isCustomerDuplicate(c));
   } else if (activeFilter.value === "hasAddr") {
     list = list.filter((c) => c.hasAddress);
@@ -620,14 +836,18 @@ const filteredCustomers = computed(() => {
   // Search
   const q = searchQuery.value.trim().toLowerCase();
   if (q) {
-    list = list.filter(
-      (c) =>
+    list = list.filter((c) => {
+      const specialMeta = getCustomerSpecialMeta(c);
+      return (
         c.name.toLowerCase().includes(q) ||
         (c.recipientName && c.recipientName.toLowerCase().includes(q)) ||
         (c.phone && c.phone.includes(q)) ||
         (c.address && c.address.toLowerCase().includes(q)) ||
-        (c.postalCode && c.postalCode.includes(q))
-    );
+        (c.postalCode && c.postalCode.includes(q)) ||
+        (specialMeta.info?.reason && specialMeta.info.reason.toLowerCase().includes(q)) ||
+        (specialMeta.feeInfo?.zoneTypeLabel && specialMeta.feeInfo.zoneTypeLabel.toLowerCase().includes(q))
+      );
+    });
   }
 
   // Sort
@@ -882,19 +1102,29 @@ function exportCSV() {
     return;
   }
 
-  const headers = ["ลำดับ", "ชื่อลูกค้า", "ชื่อผู้รับ", "เบอร์โทร", "ที่อยู่", "รหัสไปรษณีย์", "รูปแบบจัดส่ง", "ช่องทางติดต่อ", "ยอดซื้อสะสม", "จำนวนที่อยู่"];
-  const rows = list.map((c, i) => [
-    i + 1,
-    `"${(c.name || '').replace(/"/g, '""')}"`,
-    `"${(c.recipientName || '').replace(/"/g, '""')}"`,
-    `"${c.phone || ''}"`,
-    `"${(c.address || '').replace(/"/g, '""')}"`,
-    `"${c.postalCode || ''}"`,
-    `"${c.paymentType === 'cod' ? 'COD' : c.paymentType === 'transfer' ? 'โอนเงิน' : ''}"`,
-    `"${c.contactChannel || ''}"`,
-    c.totalBookings || 0,
-    c.addressCount ?? 0,
-  ]);
+  const headers = ["ลำดับ", "ชื่อลูกค้า", "ชื่อผู้รับ", "เบอร์โทร", "ที่อยู่", "รหัสไปรษณีย์", "รูปแบบจัดส่ง", "ช่องทางติดต่อ", "ยอดซื้อสะสม", "จำนวนที่อยู่", "พื้นที่พิเศษ"];
+  const rows = list.map((c, i) => {
+    const specialMeta = getCustomerSpecialMeta(c);
+    const specialNote = specialMeta.info.isSpecial
+      ? formatSpecialAreaLabel({
+          template: flashAreaPrefs.value.labelText,
+          feeBaht: specialMeta.customFee,
+        })
+      : "";
+    return [
+      i + 1,
+      `"${(c.name || '').replace(/"/g, '""')}"`,
+      `"${(c.recipientName || '').replace(/"/g, '""')}"`,
+      `"${c.phone || ''}"`,
+      `"${(c.address || '').replace(/"/g, '""')}"`,
+      `"${c.postalCode || ''}"`,
+      `"${c.paymentType === 'cod' ? 'COD' : c.paymentType === 'transfer' ? 'โอนเงิน' : ''}"`,
+      `"${c.contactChannel || ''}"`,
+      c.totalBookings || 0,
+      c.addressCount ?? 0,
+      `"${specialNote.replace(/"/g, '""')}"`,
+    ];
+  });
 
   const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -918,6 +1148,8 @@ function exportCSV() {
 
 function refreshData() {
   isRefreshing.value = true;
+  flashAreaPrefs.value = getFlashSpecialAreaPreferences();
+  runSilentFlashAreasSync();
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     isRefreshing.value = false;
@@ -999,6 +1231,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  isPageUnmounted = true;
   if (refreshTimer) {
     clearTimeout(refreshTimer);
     refreshTimer = null;
@@ -1233,12 +1466,24 @@ html, body, #address-app {
 /* ============ STATS METRICS STRIP ============ */
 .ap-stats-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   padding: 12px 20px;
   background: #0f172a;
   border-bottom: 1px solid #1e293b;
   flex-shrink: 0;
+}
+
+@media (max-width: 1180px) {
+  .ap-stats-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ap-stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .ap-stat-card {
@@ -1249,6 +1494,21 @@ html, body, #address-app {
   background: rgba(30, 41, 59, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 10px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.ap-stat-card.is-clickable {
+  cursor: pointer;
+}
+
+.ap-stat-card.is-clickable:hover {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(248, 113, 113, 0.4);
+}
+
+.ap-stat-card.is-active-special {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: rgba(248, 113, 113, 0.65);
 }
 
 .stat-icon-wrap {
@@ -1266,6 +1526,8 @@ html, body, #address-app {
 .stat-icon-wrap.no-addr { background: rgba(239, 68, 68, 0.15); color: #f87171; }
 .stat-icon-wrap.multi-addr { background: rgba(168, 85, 247, 0.15); color: #c084fc; }
 .stat-icon-wrap.vip { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+.stat-icon-wrap.special-area { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+.text-special { color: #fca5a5; }
 
 .stat-info {
   display: flex;
@@ -1373,6 +1635,32 @@ html, body, #address-app {
   background: rgba(59, 130, 246, 0.2);
   border-color: rgba(59, 130, 246, 0.5);
   color: #60a5fa;
+  font-weight: 600;
+}
+
+.ap-filter-chip.chip-accent-special {
+  border-color: rgba(248, 113, 113, 0.32);
+  color: #fca5a5;
+}
+
+.ap-filter-chip.chip-accent-special:hover,
+.ap-filter-chip.chip-accent-special.active {
+  background: rgba(220, 38, 38, 0.24);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+  font-weight: 600;
+}
+
+.ap-filter-chip.chip-accent-review {
+  border-color: rgba(250, 204, 21, 0.35);
+  color: #fde047;
+}
+
+.ap-filter-chip.chip-accent-review:hover,
+.ap-filter-chip.chip-accent-review.active {
+  background: rgba(234, 179, 8, 0.22);
+  border-color: rgba(250, 204, 21, 0.65);
+  color: #fef08a;
   font-weight: 600;
 }
 
@@ -1586,11 +1874,79 @@ html, body, #address-app {
 }
 
 /* Address Cell */
+.address-cell-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .address-cell {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+}
+
+.address-special-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ap-special-fee-pill,
+.ap-special-review-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.78em;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ap-special-fee-pill {
+  background: rgba(220, 38, 38, 0.18);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.ap-special-fee-pill:hover {
+  background: rgba(220, 38, 38, 0.32);
+  border-color: #f87171;
+  color: #ffffff;
+}
+
+.ap-special-fee-pill.is-custom {
+  background: rgba(234, 88, 12, 0.22);
+  border-color: rgba(251, 146, 60, 0.58);
+  color: #fed7aa;
+}
+
+.ap-special-fee-pill.is-custom:hover {
+  background: rgba(234, 88, 12, 0.36);
+  border-color: #fb923c;
+  color: #ffffff;
+}
+
+.ap-special-zone-sub {
+  font-weight: 500;
+  font-size: 0.92em;
+  opacity: 0.88;
+}
+
+.ap-special-review-pill {
+  background: rgba(234, 179, 8, 0.14);
+  border: 1px dashed rgba(250, 204, 21, 0.45);
+  color: #fde047;
+}
+
+.ap-special-review-pill:hover {
+  background: rgba(234, 179, 8, 0.25);
+  border-color: #facc15;
 }
 
 .address-text {

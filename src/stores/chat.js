@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, reactive } from "vue";
-import { ref as dbRef, onChildAdded, push, query, limitToLast } from "firebase/database";
+import { ref as dbRef, onChildAdded, push, query, limitToLast, get, set, orderByKey, endBefore } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { useAudio } from "../composables/useAudio";
 import { logger } from "../utils/logger";
@@ -40,6 +40,7 @@ export const useChatStore = defineStore("chat", () => {
   const seenKeyQueue = []; // ✅ FIFO Queue สำหรับ tracking key โดยไม่ต้องเรียก Object.keys() ซ้ำๆ
   const fullChatLog = ref([]);
   const streamStartTime = ref(null);
+  const streamVideoId = ref(null);
   const unreadCollapsedCount = ref(0); // ✅ จำนวนข้อความใหม่ขณะซ่อนช่องแชท
 
   function resetUnreadCollapsed() {
@@ -147,9 +148,9 @@ export const useChatStore = defineStore("chat", () => {
     }
   }
 
-  function calculateVideoTime(timestamp) {
-    if (!streamStartTime.value) return "0:00";
-    const diffMs = timestamp - streamStartTime.value;
+  function calculateVideoTime(timestamp, start = streamStartTime.value) {
+    if (!start) return "0:00";
+    const diffMs = timestamp - start;
     if (diffMs < 0) return "0:00";
 
     const totalSeconds = Math.floor(diffMs / 1000);
@@ -186,18 +187,44 @@ export const useChatStore = defineStore("chat", () => {
    * เพื่อให้ได้ข้อมูลครบ 100% แม้ session ยาวจนมีการ trim
    * @param {string} videoId
    */
-  async function downloadChatCSV(videoId) {
+  async function buildChatCSV(videoId) {
     const targetVideoId = videoId || currentVideoId;
 
     // 1. ดึงจาก RAM (เฉพาะเมื่อเป็น session เดียวกัน ป้องกันแชทปนข้ามไลฟ์)
     const inMemory = !videoId || videoId === currentVideoId ? [...fullChatLog.value] : [];
 
     // 2. ดึงจาก IndexedDB archive (ข้อความที่ถูก trim ออกไปแล้ว)
-    const archived = await getAllChatEntries(targetVideoId).catch(() => []);
+    const archived = typeof indexedDB !== "undefined" ? await getAllChatEntries(targetVideoId).catch(() => []) : [];
 
-    // 3. Merge + Deduplicate ด้วย id (archived มาก่อน, inMemory override)
+    const serverRows = [];
+    const start = streamVideoId.value === targetVideoId ? streamStartTime.value : null;
+    try {
+      const chat = dbRef(db, `chats/${targetVideoId}`);
+      const origin = start || (await get(dbRef(db, `history/${targetVideoId}/timestamp`))).val();
+      let before = null;
+      while (true) {
+        const page = await get(query(chat, orderByKey(), ...(before ? [endBefore(before)] : []), limitToLast(500)));
+        let count = 0;
+        page.forEach(child => {
+          if (count++ === 0) before = child.key;
+          const msg = child.val();
+          if (!msg || isPriceAnnouncementMessage(msg)) return;
+          serverRows.push({
+            id: msg.id || child.key, author: msg.authorName || msg.displayName,
+            comment: msg.text, timestamp: msg.timestamp, videoTime: calculateVideoTime(msg.timestamp, origin),
+            messageTime: new Date(msg.timestamp).toLocaleString("en-US"),
+          });
+        });
+        if (count < 500) break;
+      }
+    } catch (error) {
+      logger.warn("Incomplete chat export", error);
+      if (!window.confirm("โหลดแชทย้อนหลังไม่ครบ ต้องการดาวน์โหลดเฉพาะข้อมูลที่มีหรือไม่")) return;
+    }
+
+    // 3. Merge by ID with the persisted session taking precedence.
     const seen = new Set();
-    const merged = [...archived, ...inMemory].filter((row) => {
+    const merged = [...serverRows, ...inMemory, ...archived].filter((row) => {
       if (!row.id || seen.has(row.id)) return false;
       seen.add(row.id);
       return true;
@@ -224,6 +251,13 @@ export const useChatStore = defineStore("chat", () => {
       csvContent += `"${safeId}","${safeAuthor}","${safeComment}","${safeVideoTime}","${safeMessageTime}"\n`;
     });
 
+    return csvContent;
+  }
+
+  async function downloadChatCSV(videoId) {
+    const targetVideoId = videoId || currentVideoId;
+    const csvContent = await buildChatCSV(targetVideoId);
+    if (!csvContent) return;
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -260,7 +294,9 @@ export const useChatStore = defineStore("chat", () => {
       logger.firebase(
         `Switching video from ${currentVideoId} to ${videoId}. Clearing in-memory chat...`,
       );
+      const start = streamVideoId.value === videoId ? streamStartTime.value : null;
       clearChat({ clearIdb: false });
+      streamStartTime.value = start;
     }
 
     currentVideoId = videoId;
@@ -355,12 +391,16 @@ export const useChatStore = defineStore("chat", () => {
       return;
     }
 
-    try {
-      const chatRef = dbRef(db, `chats/${videoId}`);
-      await push(chatRef, messageData);
-    } catch (error) {
-      logger.error("Error sending message to Firebase:", error);
-      throw error;
+    const entry = push(dbRef(db, `chats/${videoId}`));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await set(entry, messageData);
+        return;
+      } catch (error) {
+        if (attempt === 2 || currentVideoId !== videoId) throw error;
+        await new Promise(resolve => setTimeout(resolve, 300 * 2 ** attempt));
+        if (currentVideoId !== videoId) throw error;
+      }
     }
   }
 
@@ -369,8 +409,10 @@ export const useChatStore = defineStore("chat", () => {
     seenMessageIds, // ✅ Export seenMessageIds to check for duplicate processing
     fullChatLog,
     streamStartTime,
+    streamVideoId,
     addMessage,
     clearChat,
+    buildChatCSV,
     downloadChatCSV,
     syncFromFirebase,
     sendMessageToFirebase,

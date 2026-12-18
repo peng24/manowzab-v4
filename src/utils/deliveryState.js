@@ -1,13 +1,20 @@
+import { sameBuyer, channelIndex, isChannel, normalizeBuyer } from './bookingIdentity.js';
+
 // Pure state transitions shared by stock sync and both shipping screens.
 // RTDB records are JSON; this also works on older iPads without structuredClone.
 const cloneRecord = value => JSON.parse(JSON.stringify(value));
 // RTDB may return dense numeric-key maps as arrays (with empty/null slots).
 const normalizeItems = items => Object.fromEntries(Object.entries(items || {}).filter(([, item]) => item && typeof item === 'object'));
 
-export function bookingItems(stock, ownerName) {
-  const norm = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+export function bookingItems(stock, ownerName, ownerUid = null) {
+  const index = channelIndex(stock);
+  const channel = isChannel(ownerUid) ? ownerUid : index.get(normalizeBuyer(ownerName));
   return Object.fromEntries(Object.entries(stock || {})
-    .filter(([, item]) => item?.owner && norm(item.owner) === norm(ownerName))
+    .filter(([, item]) => {
+      if (!item?.owner) return false;
+      if (index.get(normalizeBuyer(item.owner)) === null && (!channel || !isChannel(item.uid))) return false;
+      return sameBuyer(item, channel || ownerUid, ownerName);
+    })
     .map(([id, item]) => [id, {
       bookingKey: `${id}:${item.time || 0}`,
       bookedAt: Number(item.time) || 0,

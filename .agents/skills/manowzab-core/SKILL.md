@@ -281,3 +281,11 @@ When the user states **"อัพเลย"**:
 - `GoogleTtsAudio.js` omits `pitch` and `speakingRate` for `Chirp3-HD` voices and isolates per-voice cooldowns (`voiceRetryAfter`) so `Standard-A` fallback runs immediately.
 - **Natural Thai Spacing & Zero Dot Verbalization (`TextToSpeech.js`, `thaiNumberWords.js`)**: Never use `" ... "` (Chirp 3: HD reads `"..."` as `"จุด"`) or Western commas `", "` (alters Chirp 3: HD Thai cadence). Always join `${cleanAuthor} ${messageBody}` and `ทั้งหมด ... รายการ` with pure Thai space, strip ellipses and all non-decimal dots (`ELLIPSIS_REGEX`, `NON_DECIMAL_DOT_REGEX`) in `sanitize()` and `cleanAuthor`, convert numeric decimals (`38.5` ➔ `สามสิบแปดจุดห้า`) idempotently, and preserve both `price` and `details` on sole-owner cancel in `stock.js` for `live-product-capture-ai` v1.5.0 compatibility.
 - Monthly TTS character quota tracking (`ttsQuota.js`, `system.js`, `TtsQuotaModal.vue`): counts real HTTP synthesis calls only (excluding cache hits), syncs via `settings/ttsUsage/{YYYY-MM}` (`runTransaction`), resets on the 1st at 00:00 US/Pacific Time (`America/Los_Angeles`) with automatic primary-voice restore, shows a live Header quota pill, and auto-switches at 90% (`Chirp3-HD -> Standard-A -> Native`), remaining inert in free builds.
+
+## การป้องกันออเดอร์ข้ามไลฟ์และข้อมูลค้างส่ง (18 ธ.ค. 2569)
+
+- ผูกการรับแชทกับ videoId ต้นทางและรุ่นการเชื่อมต่อ หยุด polling เมื่อเปลี่ยนกระดาน ห้ามใช้ชื่อเป็นสิทธิ์แอดมิน แยกบัญชีช่องจริงต่าง UID แม้ชื่อเดียวกันทั้งการจอง ยกเลิก คิว และสรุปส่งของ
+- ใช้ประวัติ 90 วันร่วมกันสำหรับงานอัตโนมัติและล้างกลุ่ม การลบประวัติทุกทางต้องข้ามไลฟ์ที่เปิดและรายการค้างส่ง ตรวจข้อมูลก่อนบันทึกแบบ multi-path ไม่แจ้งสำเร็จเมื่อเขียนไม่ผ่าน
+- ใช้ transaction เปรียบเทียบข้อมูลตอนเปิดฟอร์มกับค่าล่าสุดก่อนแก้คิว รักษาการเปลี่ยนช่องอื่น ใช้ stockTotals ร่วมกันและยกเลิกยอดค้างเมื่อกลับค่าเดิม ลองซ้ำเฉพาะขั้นตอนที่ล้มเหลว ห้ามยกเลิกซ้ำจนกระทบคิวถัดไป
+- อัปเดตค่าส่งเฉพาะที่อยู่ที่เลือก ตรวจรหัสและตำแหน่งล่าสุดแยกตามแหล่ง ยืนยันได้รับฉลากก่อนทำเครื่องหมายพิมพ์แล้ว ตรวจข้อมูลรอบส่งอีกครั้ง การเลือกที่อยู่ที่ล้มเหลวต้องไม่แจ้งสำเร็จ
+- ส่งออกแชทย้อนหลังแบบแบ่งหน้าตามไลฟ์ รวมข้อมูลในเครื่องตาม ID ตัวถอดเสียงต้องลองใหม่ได้เมื่อเริ่มไม่สำเร็จ จำกัดการล้าง PWA ตาม cache และ scope ของแอป

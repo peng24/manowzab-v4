@@ -301,11 +301,15 @@ export function useAppUpdate() {
     minimizedDuringLive.value = false;
   }
 
+  const appScope = () => new URL(import.meta.env.BASE_URL || "/", window.location.href).href;
+
   async function clearAppCachesSafely() {
     if (typeof caches === "undefined" || typeof caches.keys !== "function") return;
     try {
       const keys = await caches.keys();
-      await Promise.all(keys.map((key) => caches.delete(key)));
+      const ownKeys = keys.filter(key => key.startsWith("manowzab-v4-") ||
+        (key.startsWith("workbox-precache-") && key.endsWith("-" + appScope())));
+      await Promise.all(ownKeys.map(key => caches.delete(key)));
     } catch (err) {
       logger.warn("[PWA Update] Cache clear warning:", err);
     }
@@ -427,7 +431,7 @@ export function useAppUpdate() {
         try {
           const registrations = await navigator.serviceWorker.getRegistrations();
           await Promise.all(
-            registrations.map(async (reg) => {
+            registrations.filter(reg => reg.scope === appScope()).map(async (reg) => {
               if (reg.waiting) {
                 reg.waiting.postMessage({ type: "SKIP_WAITING" });
               }

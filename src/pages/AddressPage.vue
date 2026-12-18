@@ -729,6 +729,10 @@ function getCustomerSpecialMeta(cust) {
 
 async function promptEditSpecialFee(cust) {
   if (!cust) return;
+  if (cust.deliveryIds?.length > 1) {
+    await Swal.fire({ icon: "warning", title: "พบหลายบัญชี กรุณาเลือกแก้ค่าส่งรายคนในหน้าจัดส่ง" });
+    return;
+  }
   const meta = getCustomerSpecialMeta(cust);
   const primaryId =
     Array.isArray(cust.deliveryIds) && cust.deliveryIds.length > 0 ? cust.deliveryIds[0] : "";
@@ -740,32 +744,13 @@ async function promptEditSpecialFee(cust) {
     addresses: cust.addresses || [],
     specialShippingFee: meta.customFee,
   };
-  const res = await promptCustomerSpecialShippingFee({
+  await promptCustomerSpecialShippingFee({
     customer: targetCustomer,
     addressBook: addressBook.value,
     specialInfo: meta.info,
     templateLabel: flashAreaPrefs.value.labelText,
   });
 
-  // Sync extra delivery_customers IDs if this unmerged customer has > 1 record
-  if (res?.saved && Array.isArray(cust.deliveryIds) && cust.deliveryIds.length > 1) {
-    const extraUpdates = {};
-    const now = Date.now();
-    for (let i = 1; i < cust.deliveryIds.length; i++) {
-      const extraId = cust.deliveryIds[i];
-      if (extraId && !/[.#$[\]/\u0000-\u001F\u007F]/.test(extraId)) {
-        extraUpdates[`delivery_customers/${extraId}/specialShippingFee`] = res.fee ?? null;
-        extraUpdates[`delivery_customers/${extraId}/updatedAt`] = now;
-      }
-    }
-    if (Object.keys(extraUpdates).length > 0) {
-      try {
-        await update(dbRef(db), extraUpdates);
-      } catch (err) {
-        console.warn("[AddressPage] Failed syncing specialShippingFee to extra deliveryIds:", err);
-      }
-    }
-  }
 }
 
 // Metrics

@@ -1,3 +1,4 @@
+import { channelIndex, isChannel, normalizeBuyer } from "../utils/bookingIdentity";
 import { defineStore } from "pinia";
 import { shallowRef, computed } from "vue";
 import { ref as dbRef, onValue } from "firebase/database";
@@ -18,12 +19,15 @@ export const useCustomerStore = defineStore("customer", () => {
   let listenerRefCount = 0;
 
   // Array representation for StockGrid & ShippingManager
+  const channels = computed(() => channelIndex({}, deliveryCustomersRaw.value));
+  const ambiguous = name => channels.value.get(normalizeBuyer(name)) === null;
   const deliveryCustomersList = computed(() => {
     const data = deliveryCustomersRaw.value || {};
     return Object.keys(data).map((key) => ({
+      ...data[key],
       id: key,
       uid: key,
-      ...data[key],
+      ambiguousName: ambiguous(data[key]?.name),
       itemCount: data[key]?.itemCount || 0,
       sessions: data[key]?.sessions || null,
     }));
@@ -85,12 +89,12 @@ export const useCustomerStore = defineStore("customer", () => {
     const bookMap = addressBook.value || {};
     const delivMap = deliveryByNormKey.value;
 
-    const book =
+    const unique = !ambiguous(rawName) && !ambiguous(realName);
+    const book = !unique ? null :
       (normName && bookMap[normName]) || (normReal && bookMap[normReal]) || null;
     const deliv =
       (targetUid && delivMap[targetUid]) ||
-      (normName && delivMap[normName]) ||
-      (normReal && delivMap[normReal]) ||
+      (unique && !isChannel(targetUid) && (delivMap[normName] || delivMap[normReal])) ||
       null;
 
     const bookAddrs = Array.isArray(book?.addresses)

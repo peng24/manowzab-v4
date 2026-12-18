@@ -258,13 +258,15 @@ describe("Full-System Bug & Animation Audit Regression Suite (Wave 1-3)", () => 
       vi.useFakeTimers();
       try {
         const fb = await import("firebase/database");
-        const oldTs = Date.now() - 45 * 86400000;
+        const oldTs = Date.now() - 95 * 86400000;
         const recentTs = Date.now() - 2 * 86400000;
         const entries = [
           { key: "OLD_VID", val: () => ({ timestamp: oldTs, title: "Old Live" }) },
           { key: "NEW_VID", val: () => ({ timestamp: recentTs, title: "New Live" }) },
         ];
         fb.get.mockImplementation(async (refObj) => {
+          if (refObj?.path?.endsWith('/timestamp')) return { val: () => oldTs };
+          if (refObj?.path !== 'history') return { val: () => null };
           if (refObj?.isQuery) {
             throw new Error('Index not defined, add ".indexOn": "timestamp", for path "/history", to the rules');
           }
@@ -279,7 +281,7 @@ describe("Full-System Bug & Animation Audit Regression Suite (Wave 1-3)", () => 
         await vi.advanceTimersByTimeAsync(20000);
         if (cancel) cancel();
 
-        const removedPaths = fb.remove.mock.calls.map((c) => c[0]?.path);
+        const removedPaths = Object.keys(fb.update.mock.calls.at(-1)[1]);
         expect(removedPaths).toContain("history/OLD_VID");
         expect(removedPaths).toContain("chats/OLD_VID");
         expect(removedPaths).not.toContain("history/NEW_VID");

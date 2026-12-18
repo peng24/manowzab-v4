@@ -1,10 +1,12 @@
 import { ref } from "vue";
-import { ref as dbRef, get, query, orderByChild, endAt, remove } from "firebase/database";
+import { ref as dbRef, get, query, orderByChild, endAt } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { useSystemStore } from "../stores/system";
 import { useAuthStore } from "../stores/auth";
 import { CONSTANTS } from "../config/constants";
 import { logger } from "../utils/logger";
+
+import { historyCutoff, deleteSessions } from "../utils/historyCleanup";
 
 export function useAutoCleanup() {
     const systemStore = useSystemStore();
@@ -34,11 +36,7 @@ export function useAutoCleanup() {
             logger.system("Auto Cleanup: Checking for old chats...");
 
             // 3. Calculate Cutoff Date
-            const cutoffDate = new Date();
-            cutoffDate.setDate(cutoffDate.getDate() - CONSTANTS.CLEANUP.HISTORY_RETENTION_DAYS);
-            const cutoffTimestamp = cutoffDate.getTime();
-
-            logger.system(`Cutoff Date: ${cutoffDate.toLocaleDateString()} (${cutoffTimestamp})`);
+            const cutoffTimestamp = historyCutoff();
 
             // 4. Query 'history' node for old videos (with graceful fallback if '.indexOn: timestamp' is not deployed yet)
             const historyRef = dbRef(db, "history");
@@ -61,55 +59,14 @@ export function useAutoCleanup() {
                 return;
             }
 
-            const cleanupTasks = [];
-            let count = 0;
-
-            // 5. Iterate and delete corresponding old session nodes safely
-            snapshot.forEach((childSnapshot) => {
-                const videoId = childSnapshot.key;
-                const data = childSnapshot.val();
-
-                // Guard against null/undated records and never wipe the currently active session
-                if (
-                    !videoId ||
-                    videoId === systemStore.currentVideoId ||
-                    !data ||
-                    typeof data.timestamp !== "number" ||
-                    data.timestamp <= 0 ||
-                    data.timestamp > cutoffTimestamp
-                ) {
-                    return;
-                }
-
-                logger.system(`Deleting old session: ${data.title || videoId} (${new Date(data.timestamp).toLocaleDateString()})`);
-
-                // ✅ Delete all related nodes for old sessions including history metadata
-                cleanupTasks.push(
-                    Promise.all([
-                        remove(dbRef(db, `chats/${videoId}`)).catch((e) => logger.warn(`Chat cleanup error (${videoId}):`, e)),
-                        remove(dbRef(db, `stock/${videoId}`)).catch((e) => logger.warn(`Stock cleanup error (${videoId}):`, e)),
-                        remove(dbRef(db, `settings/${videoId}`)).catch((e) => logger.warn(`Settings cleanup error (${videoId}):`, e)),
-                        remove(dbRef(db, `voice_chats/${videoId}`)).catch((e) => logger.warn(`Voice chats cleanup error (${videoId}):`, e)),
-                        remove(dbRef(db, `system/shipping/${videoId}`)).catch((e) => logger.warn(`Shipping cleanup error (${videoId}):`, e)),
-                        remove(dbRef(db, `history/${videoId}`)).catch((e) => logger.warn(`History cleanup error (${videoId}):`, e)),
-                    ])
-                        .then(() => logger.success(`Cleaned up all data for ${videoId}`))
-                        .catch((err) => logger.error(`Failed to cleanup ${videoId}:`, err))
-                );
-
-                count++;
+            const ids = [];
+            snapshot.forEach(child => {
+                const date = child.val()?.timestamp;
+                if (typeof date === "number" && date > 0 && date < cutoffTimestamp) ids.push(child.key);
             });
-
-            if (cleanupTasks.length > 0) {
-                await Promise.all(cleanupTasks);
-            }
-
-            if (count > 0) {
-                logger.system(`Auto Cleanup: Removed data for ${count} old videos.`);
-            } else {
-                logger.system("Auto Cleanup: No old sessions needed deletion.");
-            }
-
+            if (!authStore.isAuthenticated) return;
+            const removed = await deleteSessions(ids, () => systemStore.currentVideoId);
+            logger.system(`Auto Cleanup: Removed ${removed.length} expired sessions.`);
         } catch (error) {
             logger.error("Auto Cleanup Error:", error);
         } finally {

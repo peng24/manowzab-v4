@@ -23,7 +23,7 @@ export async function completeDelivery(customer, reviewedLegacy = null) {
     if (!vid || typeof vid !== 'string' || !vid.trim()) continue;
     if (session && session.status !== 'done' && !Object.keys(session.items || {}).length) {
       const snapshot = await get(dbRef(db, `stock/${vid}`));
-      fallbackItems[vid] = Object.fromEntries(Object.entries(bookingItems(snapshot.val() || {}, customer.name))
+      fallbackItems[vid] = Object.fromEntries(Object.entries(bookingItems(snapshot.val() || {}, customer.name, customer.id))
         .filter(([id, item]) => session.fulfilledItems?.[id]?.bookingKey !== item.bookingKey));
       const found = Object.keys(fallbackItems[vid]).length;
       const count = Number(session.count) || 0;

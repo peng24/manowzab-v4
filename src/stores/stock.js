@@ -1,3 +1,6 @@
+import { commitItemEdit } from "../utils/itemEdit";
+import { stockTotals } from "../utils/stockTotals";
+import { sameBuyer } from "../utils/bookingIdentity";
 import { defineStore } from "pinia";
 import { triggerCelebration } from "../utils/celebration";
 import { ref, computed } from "vue";
@@ -116,18 +119,9 @@ export const useStockStore = defineStore("stock", () => {
   /**
    * Total sales revenue (฿) of all claimed items with valid prices in the active live stock
    */
-  const totalSales = computed(() => {
-    let sum = 0;
-    Object.values(stockData.value || {}).forEach((item) => {
-      if (item && item.owner && item.price) {
-        const p = parseInt(item.price, 10);
-        if (!isNaN(p) && p > 0) {
-          sum += p;
-        }
-      }
-    });
-    return sum;
-  });
+  const totals = computed(() => stockTotals(stockData.value));
+  const soldCount = computed(() => totals.value.soldCount);
+  const totalSales = computed(() => totals.value.totalSales);
 
   /**
    * Connects to the stock node in Firebase for a specific video.
@@ -154,6 +148,9 @@ export const useStockStore = defineStore("stock", () => {
 
     let historyWriteTimeout = null;
     const HISTORY_WRITE_DELAY = 5000; // Throttle history writes to every 5 seconds
+    let writingHistory = false;
+    let historyRevision = 0;
+    let stopped = false;
     let lastHistorySales = -1;
     let lastHistoryItems = -1;
 
@@ -164,20 +161,7 @@ export const useStockStore = defineStore("stock", () => {
       loadedVideoId.value = videoId;
 
       if (videoId && videoId !== "demo") {
-        let calculatedSales = 0;
-        let totalItems = 0;
-
-        Object.values(val).forEach((item) => {
-          if (!item) return;
-          if (item.owner && item.price) {
-            const p = parseInt(item.price, 10);
-            calculatedSales += isNaN(p) ? 0 : p;
-            totalItems++;
-          } else if (item.owner) {
-            // Count items that have an owner even if price is missing
-            totalItems++;
-          }
-        });
+        const { totalSales: calculatedSales, soldCount: totalItems } = totals.value;
 
         // ✅ Check Milestones for Celebration (50%, 80%, 100%) — Skip on initial load
         if (!isInitialLoad) {
@@ -205,30 +189,35 @@ export const useStockStore = defineStore("stock", () => {
           if (percentage >= 100) milestones.value.hundred = true;
         }
 
-        // ✅ Throttle history writes & skip if totals haven't changed
-        if (calculatedSales !== lastHistorySales || totalItems !== lastHistoryItems) {
-          if (historyWriteTimeout) clearTimeout(historyWriteTimeout);
-          historyWriteTimeout = setTimeout(() => {
-            lastHistorySales = calculatedSales;
-            lastHistoryItems = totalItems;
-            const historyRef = dbRef(db, `history/${videoId}`);
-            const historyPayload = {
-              totalSales: calculatedSales,
-              totalItems: totalItems,
-              lastUpdated: Date.now(),
-            };
-            const activeTitle = typeof systemStore.liveTitle === "string"
-              ? systemStore.liveTitle.trim()
-              : "";
-            if (
-              systemStore.currentVideoId === videoId &&
-              activeTitle &&
-              activeTitle !== "รอกระแสข้อมูล..."
-            ) {
-              historyPayload.title = activeTitle;
+        if (historyWriteTimeout) clearTimeout(historyWriteTimeout);
+        const revision = ++historyRevision;
+        const historyDirty = calculatedSales !== lastHistorySales || totalItems !== lastHistoryItems;
+        if (historyDirty || writingHistory) {
+          const save = async (attempt = 0) => {
+            if (stopped) return;
+            if (writingHistory) {
+              historyWriteTimeout = setTimeout(save, 250);
+              return;
             }
-            update(historyRef, historyPayload).catch((err) => console.error("History Sync Error:", err));
-          }, HISTORY_WRITE_DELAY);
+            if (calculatedSales === lastHistorySales && totalItems === lastHistoryItems) return;
+            writingHistory = true;
+            const payload = { totalSales: calculatedSales, totalItems, lastUpdated: Date.now() };
+            const title = typeof systemStore.liveTitle === "string" ? systemStore.liveTitle.trim() : "";
+            if (systemStore.currentVideoId === videoId && title && title !== "รอกระแสข้อมูล...") payload.title = title;
+            try {
+              await update(dbRef(db, `history/${videoId}`), payload);
+              lastHistorySales = calculatedSales;
+              lastHistoryItems = totalItems;
+            } catch (error) {
+              console.warn("History sync failed", error);
+              if (!stopped && attempt < 2 && revision === historyRevision) {
+                historyWriteTimeout = setTimeout(() => save(attempt + 1), 1500);
+              }
+            } finally {
+              writingHistory = false;
+            }
+          };
+          historyWriteTimeout = setTimeout(save, HISTORY_WRITE_DELAY);
         }
       }
 
@@ -254,6 +243,7 @@ export const useStockStore = defineStore("stock", () => {
     });
 
     currentUnsubscribe = () => {
+      stopped = true;
       unsubStock();
       unsubSize();
       if (historyWriteTimeout) clearTimeout(historyWriteTimeout);
@@ -324,12 +314,12 @@ export const useStockStore = defineStore("stock", () => {
           return currentData;
         } else {
           // Add to queue if occupied
-          if (currentData.owner === owner) {
+          if (sameBuyer(currentData, uid, owner)) {
             action = "already_owned";
             return; // Already owns it
           }
           const queue = currentData.queue || [];
-          if (queue.find((q) => q.owner === owner)) {
+          if (queue.find((q) => sameBuyer(q, uid, owner))) {
             action = "already_queued";
             return; // Already in queue
           }
@@ -349,6 +339,9 @@ export const useStockStore = defineStore("stock", () => {
       const isCommitted = txResult?.committed !== false;
 
       // ✅ Auto-sync customer to delivery_customers with post-transaction snapshot (only if committed)
+      if (isCommitted && action === "queued" && systemStore.currentVideoId === videoId) {
+        stockData.value = { ...stockData.value, [num]: txResult.snapshot?.val() || committedItem };
+      }
       if (isCommitted && action === "claimed") {
         let syncSnapshot = null;
         if (systemStore.currentVideoId === videoId) {
@@ -427,11 +420,9 @@ export const useStockStore = defineStore("stock", () => {
 
         if (!currentData || !currentData.owner) return currentData; // Nothing to cancel (preserve existing price if any)
 
-        // Check if the cancellation is for the owner
-        const isOwner =
-          (!uid && !ownerName) ||
-          (uid && currentData.uid === uid) ||
-          (ownerName && isMatchingCancelOwner(currentData.owner, ownerName));
+        if (!uid && ownerName && [currentData, ...(currentData.queue || [])]
+          .filter(entry => isMatchingCancelOwner(entry.owner, ownerName)).length > 1) return;
+        const isOwner = (!uid && !ownerName) || sameBuyer(currentData, uid, ownerName, isMatchingCancelOwner);
 
         if (isOwner) {
           previousOwner = currentData.owner;
@@ -470,9 +461,7 @@ export const useStockStore = defineStore("stock", () => {
           if (currentData.queue && currentData.queue.length > 0) {
             const initialLen = currentData.queue.length;
             currentData.queue = currentData.queue.filter((q) => {
-              const matchesUid = uid && q.uid === uid;
-              const matchesName = ownerName && isMatchingCancelOwner(q.owner, ownerName);
-              return !(matchesUid || matchesName);
+              return !sameBuyer(q, uid, ownerName, isMatchingCancelOwner);
             });
 
             if (currentData.queue.length < initialLen) {
@@ -594,8 +583,7 @@ export const useStockStore = defineStore("stock", () => {
 
       // 1. Check if owner
       const isOwner =
-        (uid && item.uid === uid) ||
-        (displayName && item.owner === displayName);
+        sameBuyer(item, uid, displayName);
       if (isOwner) {
         const itemTime =
           item.time !== undefined && item.time !== null ? item.time : -1;
@@ -616,7 +604,7 @@ export const useStockStore = defineStore("stock", () => {
       if (item.queue && item.queue.length > 0) {
         item.queue.forEach((q) => {
           const isQueued =
-            (uid && q.uid === uid) || (displayName && q.owner === displayName);
+            sameBuyer(q, uid, displayName);
           if (isQueued) {
             const qTime = q.time !== undefined && q.time !== null ? q.time : -1;
             if (isValidTime(qTime)) {
@@ -758,27 +746,26 @@ export const useStockStore = defineStore("stock", () => {
    * @param {Object} newData - Data to update (e.g. { price: 100, size: "XL" })
    * @param {boolean} [isAuto=false] - Whether this update was triggered by the auto voice detector
    */
-  async function updateItemData(num, newData, isAuto = false) {
+  async function updateItemData(num, newData, isAuto = false, base = null) {
     const videoId = systemStore.currentVideoId;
+    if (!videoId && base) throw new Error("ไม่มีไลฟ์ที่กำลังเปิด");
     if (!videoId) return;
 
     const oldOwner = stockData.value[num]?.owner;
     const oldUid = stockData.value[num]?.uid;
 
-    if (newData && newData.price !== undefined && !isAuto) {
-      const voiceLearningStore = useVoiceLearningStore();
-      voiceLearningStore.triggerSelfLearning(num, newData.price);
+    if (base) {
+      newData = await commitItemEdit(videoId, num, base, newData);
+    } else {
+      await update(dbRef(db, `stock/${videoId}/${num}`), newData);
     }
-
-    // 1. Update Stock Item
-    await update(
-      dbRef(db, `stock/${videoId}/${num}`),
-      newData,
-    );
+    if (!isAuto && systemStore.currentVideoId === videoId && newData.price !== undefined && (!base || base.original.price !== newData.price)) {
+      useVoiceLearningStore().triggerSelfLearning(num, newData.price);
+    }
 
     let syncSnapshot = null;
     if (systemStore.currentVideoId === videoId) {
-      const mergedItem = { ...(stockData.value[num] || {}), ...(newData || {}) };
+      const mergedItem = base ? newData : { ...(stockData.value[num] || {}), ...(newData || {}) };
       const nextStockSnapshot = { ...stockData.value, [num]: mergedItem };
       stockData.value = nextStockSnapshot;
       syncSnapshot = nextStockSnapshot;
@@ -814,6 +801,7 @@ export const useStockStore = defineStore("stock", () => {
     defaultStockSize,
     hasRemoteStockSize,
     totalSales,
+    soldCount,
     milestones,
     connectToStock,
     processOrder,

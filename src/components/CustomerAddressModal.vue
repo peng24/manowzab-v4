@@ -396,7 +396,7 @@ function clearQuickPaste() {
 }
 
 const normKey = computed(() => {
-  if (!props.customer?.name) return "";
+  if (!props.customer?.name || props.customer.ambiguousName) return "";
   return normalizeName(props.customer.name).replace(/[.#$[\]/]/g, "_");
 });
 
@@ -445,8 +445,8 @@ const currentSelectedAddressText = ref(props.customer?.address || "");
 watch(
   () => [props.customer?.selectedAddressId, props.customer?.address],
   ([newId, newAddr]) => {
-    if (newId) currentSelectedAddrId.value = newId;
-    if (newAddr) currentSelectedAddressText.value = newAddr;
+    currentSelectedAddrId.value = newId || "";
+    currentSelectedAddressText.value = newAddr || "";
   },
   { immediate: true }
 );
@@ -527,12 +527,8 @@ function cancelForm() {
 }
 
 async function selectActiveAddress(addr) {
-  // ⚡ Optimistic UI: Update green highlight instantly!
-  currentSelectedAddrId.value = addr.id || "";
-  currentSelectedAddressText.value = (addr.address || "").trim();
-
+  const customerId = props.customer?.id;
   const timestamp = Date.now();
-  const cleanName = (props.customer?.name || "").trim();
   const recName = (addr.recipientName || "").trim();
 
   const updates = {};
@@ -544,14 +540,13 @@ async function selectActiveAddress(addr) {
     updates[`delivery_customers/${props.customer.id}/address`] = addr.address || "";
     updates[`delivery_customers/${props.customer.id}/postalCode`] = addr.postalCode || "";
     updates[`delivery_customers/${props.customer.id}/specialShippingFee`] = addrSpecialFee;
-    props.customer.specialShippingFee = addrSpecialFee;
+    updates[`delivery_customers/${customerId}/labelPrinted`] = false;
+    updates[`delivery_customers/${customerId}/labelPrintedAt`] = null;
     if (addr.paymentType) {
       updates[`delivery_customers/${props.customer.id}/paymentType`] = addr.paymentType;
-      props.customer.paymentType = addr.paymentType;
     }
     if (addr.contactChannel) {
       updates[`delivery_customers/${props.customer.id}/contactChannel`] = addr.contactChannel;
-      props.customer.contactChannel = addr.contactChannel;
     }
     updates[`delivery_customers/${props.customer.id}/updatedAt`] = timestamp;
   }
@@ -564,29 +559,20 @@ async function selectActiveAddress(addr) {
     updates[`address_book/${normKey.value}/address`] = addr.address || "";
     updates[`address_book/${normKey.value}/postalCode`] = addr.postalCode || "";
     updates[`address_book/${normKey.value}/specialShippingFee`] = addrSpecialFee;
-    if (props.addressBook && props.addressBook[normKey.value]) {
-      props.addressBook[normKey.value].specialShippingFee = addrSpecialFee;
-    }
-    if (addr.paymentType) {
-      updates[`address_book/${normKey.value}/paymentType`] = addr.paymentType;
-      if (props.addressBook && props.addressBook[normKey.value]) {
-        props.addressBook[normKey.value].paymentType = addr.paymentType;
-      }
-    }
-    if (addr.contactChannel) {
-      updates[`address_book/${normKey.value}/contactChannel`] = addr.contactChannel;
-      if (props.addressBook && props.addressBook[normKey.value]) {
-        props.addressBook[normKey.value].contactChannel = addr.contactChannel;
-      }
-    }
+    if (addr.paymentType) updates[`address_book/${normKey.value}/paymentType`] = addr.paymentType;
+    if (addr.contactChannel) updates[`address_book/${normKey.value}/contactChannel`] = addr.contactChannel;
     updates[`address_book/${normKey.value}/updatedAt`] = timestamp;
   }
 
   try {
     await update(dbRef(db), updates);
   } catch (err) {
-    console.error("Error updating active address:", err);
+    await Swal.fire({ icon: "error", title: "เลือกที่อยู่ไม่สำเร็จ", text: err.message });
+    return;
   }
+  if (props.customer?.id !== customerId) return;
+  currentSelectedAddrId.value = addr.id || "";
+  currentSelectedAddressText.value = (addr.address || "").trim();
 
   emit("updated", addr);
 
@@ -660,8 +646,7 @@ async function saveForm() {
   }
 
   if (shouldBeActive) {
-    currentSelectedAddrId.value = newAddrObj.id;
-    currentSelectedAddressText.value = newAddrObj.address;
+
 
     if (props.customer?.id) {
       updates[`delivery_customers/${props.customer.id}/selectedAddressId`] = newAddrObj.id;
@@ -670,7 +655,8 @@ async function saveForm() {
       updates[`delivery_customers/${props.customer.id}/address`] = newAddrObj.address;
       updates[`delivery_customers/${props.customer.id}/postalCode`] = newAddrObj.postalCode;
       updates[`delivery_customers/${props.customer.id}/specialShippingFee`] = parsedSpecialFee;
-      props.customer.specialShippingFee = parsedSpecialFee;
+      updates[`delivery_customers/${props.customer.id}/labelPrinted`] = false;
+      updates[`delivery_customers/${props.customer.id}/labelPrintedAt`] = null;
     }
 
     if (normKey.value) {
@@ -680,9 +666,7 @@ async function saveForm() {
       updates[`address_book/${normKey.value}/address`] = newAddrObj.address;
       updates[`address_book/${normKey.value}/postalCode`] = newAddrObj.postalCode;
       updates[`address_book/${normKey.value}/specialShippingFee`] = parsedSpecialFee;
-      if (props.addressBook && props.addressBook[normKey.value]) {
-        props.addressBook[normKey.value].specialShippingFee = parsedSpecialFee;
-      }
+
     }
   }
 
@@ -739,6 +723,10 @@ async function deleteAddress(index) {
 
     // If deleted active address, fallback to first available
     if (isSelected(item)) {
+      if (props.customer?.id) {
+        updates[`delivery_customers/${props.customer.id}/labelPrinted`] = false;
+        updates[`delivery_customers/${props.customer.id}/labelPrintedAt`] = null;
+      }
       if (currentList.length > 0) {
         const nextActive = currentList[0];
         const nextFee = parseSpecialShippingFee(nextActive.specialShippingFee);

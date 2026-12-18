@@ -233,6 +233,7 @@ import { useChatStore } from "../stores/chat";
 import { ref as dbRef, onValue, update, push, get } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import Swal from "sweetalert2";
+import { channelIndex, isChannel } from "../utils/bookingIdentity";
 import { syncDeliveryCustomerForOwner, normalizeCustomerName, isProxyUid, resolveDeliveryUid } from "../utils/deliverySync";
 import { sanitizeDbKey } from "../utils/dbUtils";
 import { findDuplicateNicknameOwner, suggestUniqueNickname } from "../utils/customerIdentityGuard";
@@ -261,20 +262,21 @@ const deliveryByName = computed(() => Object.fromEntries(Object.values(deliveryC
 
 const customerOrders = computed(() => {
   const orders = {};
+  const channels = channelIndex(stockStore.stockData, deliveryCustomers.value);
 
   Object.keys(stockStore.stockData).forEach((num) => {
     const item = stockStore.stockData[num];
     if (item && item.owner) {
       const normName = normalizeCustomerName(item.owner);
-      const delivery = deliveryByName.value[normName];
+      const channel = isChannel(item.uid) ? item.uid : channels.get(normName);
+      const delivery = channel ? deliveryCustomers.value[channel] : deliveryByName.value[normName];
       if (!isOutstandingBooking(delivery?.sessions?.[systemStore.currentVideoId], num, item)) return;
-      // Group key: Use sanitized normalized customer name so ALL items of this person merge safely into one valid Firebase key!
-      const groupKey = normName ? `name:${sanitizeDbKey(normName)}` : (item.uid ? sanitizeDbKey(item.uid) : `box-${num}`);
+      const groupKey = channel || (normName ? `name:${sanitizeDbKey(normName)}` : `box-${num}`);
 
       if (!orders[groupKey]) {
         orders[groupKey] = {
           name: item.owner.trim(),
-          uid: (item.uid && !isProxyUid(item.uid)) ? item.uid : groupKey,
+          uid: channel || ((item.uid && !isProxyUid(item.uid)) ? item.uid : groupKey),
           items: [],
           totalPrice: 0,
         };
@@ -303,6 +305,7 @@ function isShippingReady(currentShipping, groupKey, name) {
   const order = customerOrders.value[groupKey];
   const uid = order?.uid;
   if (uid && currentShipping[uid]?.ready) return true;
+  if (isChannel(uid)) return false;
 
   const normName = normalizeCustomerName(name);
 
@@ -321,6 +324,7 @@ function isShippingReady(currentShipping, groupKey, name) {
 function findDeliveryCustomer(uid, name) {
   const direct = deliveryCustomers.value[uid];
   if (direct && direct.status !== "done") return direct;
+  if (isChannel(uid)) return null;
 
   const normName = normalizeCustomerName(name);
   if (normName) {
@@ -465,7 +469,12 @@ async function addToShipping() {
   // ✅ Resolve shipping uid: proxy keys ใช้ชื่อจริงเป็น key
   let shippingUid = order.uid || groupKey;
   if (isProxyGroupKey(shippingUid) || isProxyUid(shippingUid)) {
-    shippingUid = await resolveDeliveryUid(shippingUid, order.name);
+    try {
+      shippingUid = await resolveDeliveryUid(shippingUid, order.name);
+    } catch (error) {
+      await Swal.fire({ icon: "warning", title: "ตรวจสอบรหัสลูกค้า", text: error.message });
+      return;
+    }
   }
 
   const customerName = savedNames.value[shippingUid]?.nick || savedNames.value[groupKey]?.nick || order.name;

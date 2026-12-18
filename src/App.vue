@@ -484,6 +484,10 @@ useDeliveryReconciliation({
   authorized: () => authStore.isAuthenticated,
   stockLoaded: () => stockStore.loadedVideoId === systemStore.currentVideoId,
   sync: syncDeliveryCustomerForOwner,
+  onFailure: name => Swal.fire({
+    icon: "warning", title: "ซิงก์ยอดจัดส่งไม่สำเร็จ",
+    text: `กรุณาตรวจสอบยอดของ ${name} ในหน้าจัดส่ง`,
+  }),
 });
 
 </script>

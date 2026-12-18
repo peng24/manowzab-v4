@@ -170,7 +170,7 @@ describe("useAppUpdate composable behavior", () => {
       },
     });
     vi.stubGlobal("caches", {
-      keys: vi.fn(async () => ["workbox-precache-v2-old", "google-api-cache"]),
+      keys: vi.fn(async () => ["workbox-precache-v2-old", "google-api-cache", "manowzab-v4-google-api-cache"]),
       delete: vi.fn(async (key) => {
         deletedCaches.push(key);
         return true;
@@ -276,7 +276,11 @@ describe("useAppUpdate composable behavior", () => {
   it("forceClearAndReload unregisters SW, clears caches, and reloads after confirmation", async () => {
     const postMessage = vi.fn();
     const unregister = vi.fn().mockResolvedValue(true);
-    mockRegistrations = [{ waiting: { postMessage }, unregister }];
+    const other = vi.fn();
+    mockRegistrations = [
+      { scope: new URL(import.meta.env.BASE_URL, window.location.href).href, waiting: { postMessage }, unregister },
+      { scope: "https://peng24.github.io/other/", unregister: other },
+    ];
     mockSwalFire.mockResolvedValueOnce({ isConfirmed: true });
 
     const appUpdate = useAppUpdate();
@@ -285,7 +289,8 @@ describe("useAppUpdate composable behavior", () => {
     expect(ok).toBe(true);
     expect(postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
     expect(unregister).toHaveBeenCalledTimes(1);
-    expect(deletedCaches).toEqual(["workbox-precache-v2-old", "google-api-cache"]);
+    expect(deletedCaches).toEqual(["manowzab-v4-google-api-cache"]);
+    expect(other).not.toHaveBeenCalled();
     expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 });

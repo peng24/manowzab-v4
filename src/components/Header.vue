@@ -645,6 +645,7 @@ async function toggleConnection() {
 
     // Validate video metadata with YouTube API BEFORE broadcasting system/activeVideo to all devices
     const hasLiveChat = await connectVideo(cleanVid);
+    if (hasLiveChat === null) return;
 
     systemStore.isConnected = true;
     systemStore.currentVideoId = cleanVid;
@@ -704,7 +705,7 @@ async function toggleConnection() {
 
 function downloadCSV() {
   // (Logic เดิม)
-  if (chatStore.fullChatLog.length === 0) {
+  if (!systemStore.currentVideoId) {
     Swal.fire({
       icon: "warning",
       title: "ไม่มีข้อมูล",

@@ -545,9 +545,10 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { ref as dbRef, update } from "firebase/database";
+import { ref as dbRef, update, runTransaction } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { normalizeName, cleanShippingLabelAddress } from "../utils/addressParser";
+import { labelKey, confirmPrinted } from "../utils/labelPrint";
 import { escapeHtml } from "../utils/dbUtils";
 import {
   DEFAULT_SPECIAL_AREA_LABEL,
@@ -1094,7 +1095,7 @@ async function toggleCustomerPrinted(c) {
 // Multi-address helpers
 function getCustomerSavedAddresses(customer) {
   if (!customer) return [];
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   const inCust = customer.addresses;
   const inBook = props.addressBook && props.addressBook[norm]?.addresses;
   const rawList = inCust || inBook;
@@ -1146,7 +1147,7 @@ function getCustomerAddressData(customer) {
   }
 
   // Lookup in Address Book
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   if (props.addressBook && props.addressBook[norm]) {
     return props.addressBook[norm];
   }
@@ -1210,7 +1211,7 @@ function getCustomerPaymentType(customer) {
   }
 
   // 1. Fallback: check central address_book
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   const bookEntry = props.addressBook && norm ? props.addressBook[norm] : null;
   if (bookEntry && bookEntry.paymentType) {
     const pt = String(bookEntry.paymentType).trim().toLowerCase();
@@ -1281,11 +1282,13 @@ async function togglePaymentType(customer) {
   customer.paymentType = nextType;
 
   const timestamp = Date.now();
-  const normKey = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const normKey = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
 
   const multiPathUpdates = {
     [`delivery_customers/${customer.id}/paymentType`]: nextType,
     [`delivery_customers/${customer.id}/updatedAt`]: timestamp,
+    [`delivery_customers/${customer.id}/labelPrinted`]: false,
+    [`delivery_customers/${customer.id}/labelPrintedAt`]: null,
   };
 
   if (normKey) {
@@ -1338,7 +1341,7 @@ function getCustomerContactChannel(customer) {
   }
 
   // 1. Fallback: check central address_book
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   const bookEntry = props.addressBook && norm ? props.addressBook[norm] : null;
   if (bookEntry && bookEntry.contactChannel) {
     const cc = String(bookEntry.contactChannel).trim().toLowerCase();
@@ -1387,11 +1390,13 @@ async function toggleContactChannel(customer) {
   customer.contactChannel = next;
 
   const timestamp = Date.now();
-  const normKey = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const normKey = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
 
   const multiPathUpdates = {
     [`delivery_customers/${customer.id}/contactChannel`]: next,
     [`delivery_customers/${customer.id}/updatedAt`]: timestamp,
+    [`delivery_customers/${customer.id}/labelPrinted`]: false,
+    [`delivery_customers/${customer.id}/labelPrintedAt`]: null,
   };
 
   if (normKey) {
@@ -1480,7 +1485,11 @@ function handlePrint() {
   const fontMultiplier = labelFontScale.value === "compact" ? 0.9 : labelFontScale.value === "large" ? 1.2 : 1.0;
   const fSize = (basePt) => `${(basePt * fontMultiplier).toFixed(1)}pt`;
 
-  const printedSnapshot = [...printableCustomers.value];
+  const printedSnapshot = JSON.parse(JSON.stringify(printableCustomers.value));
+  const renderedKey = c => JSON.stringify([labelKey(c), getCustomerAddressData(c).address,
+    getCustomerPhone(c), getRecipientDisplayName(c), getCustomerZip(c), getPaymentTypeDisplay(c),
+    getContactChannelShort(c), isCustomerSpecialAreaActive(c), getCustomerSpecialAreaLabel(c)]);
+  const printKeys = printedSnapshot.map(renderedKey);
   const cardsHtml = printedSnapshot
     .map((customer) => {
       const rawRecipient = getRecipientDisplayName(customer);
@@ -1848,21 +1857,23 @@ function handlePrint() {
     iframe.contentWindow.focus();
     iframe.contentWindow.print();
 
-    // Auto mark ONLY the exact snapshot of customers printed in Firebase
-    try {
-      const updates = {};
-      const now = Date.now();
-      printedSnapshot.forEach((c) => {
-        if (!c?.id) return;
-        updates[`delivery_customers/${c.id}/labelPrinted`] = true;
-        updates[`delivery_customers/${c.id}/labelPrintedAt`] = now;
+    const answer = await Swal.fire({
+      title: "ได้รับฉลากครบแล้วหรือไม่",
+      text: `ยืนยันเมื่อพิมพ์สำเร็จครบ ${printedSnapshot.length} ใบเท่านั้น`,
+      showCancelButton: true, confirmButtonText: "ครบแล้ว บันทึกว่าพิมพ์แล้ว",
+      cancelButtonText: "ยังไม่บันทึก",
+    });
+    if (!answer.isConfirmed || isLabelModalUnmounted) return;
+    const results = await Promise.allSettled(printedSnapshot.map(async (expected, i) => {
+      const c = props.customers.find(row => row.id === expected.id);
+      if (!c?.id || !getCustomerAddress(c) || printKeys[i] !== renderedKey(c)) return false;
+      const tx = await runTransaction(dbRef(db, `delivery_customers/${c.id}`), current => {
+        return confirmPrinted(current, expected, Date.now());
       });
-      if (Object.keys(updates).length > 0) {
-        await update(dbRef(db), updates);
-      }
-    } catch (err) {
-      console.error("Error auto-updating labelPrinted status:", err);
-    }
+      return tx.committed;
+    }));
+    const skipped = results.filter(r => r.status !== "fulfilled" || !r.value).length;
+    if (skipped) Swal.fire({ icon: "warning", title: `ยังไม่ได้บันทึก ${skipped} ใบ`, text: "กรุณาตรวจสอบที่อยู่และสถานะล่าสุด" });
     printTimeout = null;
   }, 150);
 }

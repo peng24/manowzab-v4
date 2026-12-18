@@ -677,3 +677,32 @@ describe("Wave D (Historical 36-Live Audit + Customer Typing Habit Coverage)", (
     expect(mem.dbData.stock["live-A"][12]).toBeUndefined();
   });
 });
+
+describe("Session and buyer identity", () => {
+  it("drops a late poll before it can borrow the active video", async () => {
+    const pending = processor.processMessage({
+      id: "old", snippet: { displayMessage: "26" },
+      authorDetails: { channelId: "UCcustomerA", displayName: "A" },
+    }, "old-video");
+    await vi.advanceTimersByTimeAsync(100);
+    await pending;
+    expect(mem.writes).toHaveLength(0);
+    expect(mem.chats).toHaveLength(0);
+  });
+
+  it("keeps same-name channels separate for queue and cancellation", async () => {
+    await sendChat("26", { uid: "UCcustomerA" });
+    await sendChat("26", { uid: "UCcustomerB" });
+    expect(mem.dbData.stock["live-A"][26].queue[0].uid).toBe("UCcustomerB");
+    await sendChat("ยกเลิก 26", { uid: "UCcustomerB" });
+    expect(mem.dbData.stock["live-A"][26].uid).toBe("UCcustomerA");
+    expect(mem.dbData.stock["live-A"][26].queue).toEqual([]);
+  });
+
+  it("keeps special commands tied to the verified channel role", async () => {
+    mem.nickValue = "Admin";
+    const row = await sendChat("สวัสดี", { displayName: "Admin" });
+    expect(row.isAdmin).toBe(false);
+    expect((await sendChat("สวัสดี", { admin: true })).isAdmin).toBe(true);
+  });
+});

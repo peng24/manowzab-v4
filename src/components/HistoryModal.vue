@@ -50,7 +50,7 @@
               <button class="btn-icon-sm" @click="fixHistoryData" title="คำนวณยอดขายใหม่ทั้งหมด">
                 <i class="fa-solid fa-wrench"></i>
               </button>
-              <button class="btn-icon-sm-danger" @click="openCleanupModal" title="ล้างประวัติเก่าเกิน 3 เดือน">
+              <button class="btn-icon-sm-danger" @click="openCleanupModal" title="ล้างประวัติเก่าเกิน 90 วัน">
                 <i class="fa-solid fa-broom"></i>
               </button>
             </div>
@@ -531,7 +531,7 @@
                             v-if="!item.isEmpty && getOwnerCount(item.owner, item.uid) >= 1"
                             class="owner-count-badge"
                             :title="`${item.owner} จองทั้งหมด ${getOwnerCount(item.owner, item.uid)} ชิ้น — คลิกเพื่อดูรายการทั้งหมด`"
-                            @click.stop="showOwnerItems(item.owner)"
+                            @click.stop="showOwnerItems(item.owner, item.uid)"
                           >×{{ getOwnerCount(item.owner, item.uid) }}</div>
 
                           <span
@@ -928,7 +928,11 @@ import { useHistory } from "../composables/useHistory";
 import { ref as dbRef, onValue, get, remove, update, runTransaction, set } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { escapeHtml } from "../utils/dbUtils";
-import { normalizeCustomerName, isProxyUid, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
+import { stockTotals } from "../utils/stockTotals";
+import { captureItemEdit, commitItemEdit } from "../utils/itemEdit";
+import { sameBuyer, isChannel, channelIndex } from "../utils/bookingIdentity";
+import { deliverySyncPlan } from "../composables/useDeliveryReconciliation";
+import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
 import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } from "../utils/timeFormatUtils";
 import { formatCompactStockSize, formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
 import { hasProductImage, extractPreservedProductFields } from "../utils/productImageUtils";
@@ -1014,6 +1018,11 @@ const historyChatViewport = ref(null);
 // Scoped Customer Total Purchases State
 const deliveryCustomers = computed(() => customerStore.deliveryCustomersList);
 const activeOwnerName = ref(null);
+const activeOwnerUid = ref(null);
+const buyerChannels = computed(() => channelIndex(selectedItem.value?.orders, customerStore.deliveryCustomersRaw));
+function buyerKey(name, uid) {
+  return isChannel(uid) ? uid : buyerChannels.value.get(normalizeCustomerName(name)) || normalizeCustomerName(name);
+}
 const pastItems = ref([]);
 
 // Queue Modal State
@@ -1643,21 +1652,13 @@ const percentColorClass = computed(() => {
 // 💰 Historical Session Sales Revenue
 const historyTotalSales = computed(() => {
   const orders = selectedItem.value?.orders;
-  let sum = 0;
-  if (orders && typeof orders === "object") {
-    Object.values(orders).forEach((item) => {
-      if (item && item.owner && item.price) {
-        const p = parseInt(item.price, 10);
-        if (!isNaN(p) && p > 0) sum += p;
-      }
-    });
-  }
+  const { totalSales: sum } = stockTotals(orders);
   if (sum > 0) return sum;
   if (
     selectedItem.value &&
     selectedItem.value.totalSales !== undefined &&
     selectedItem.value.totalSales > 0 &&
-    (isDetailsLoading.value || soldCount.value > 0)
+    isDetailsLoading.value
   ) {
     return selectedItem.value.totalSales;
   }
@@ -1727,10 +1728,10 @@ function formatCurrency(val) {
 // Scoped Owner count badge (👗 N ตัว)
 const ownerItemCounts = computed(() => {
   const counts = {};
-  const customersByName = Object.fromEntries(deliveryCustomers.value.map(c => [normalizeCustomerName(c.name), c]));
+  const customersByName = Object.fromEntries(deliveryCustomers.value.map(c => [buyerKey(c.name, c.uid), c]));
   Object.entries(selectedItem.value?.orders || {}).forEach(([id, item]) => {
     if (!item?.owner) return;
-    const norm = normalizeCustomerName(item.owner);
+    const norm = buyerKey(item.owner, item.uid);
     const customer = customersByName[norm];
     if (!isOutstandingBooking(customer?.sessions?.[selectedId.value], id, item)) return;
     if (norm) counts[norm] = (counts[norm] || 0) + 1;
@@ -1739,12 +1740,12 @@ const ownerItemCounts = computed(() => {
 });
 
 function getOwnerCount(ownerName, uid = null) {
-  const norm = normalizeCustomerName(ownerName);
+  const norm = buyerKey(ownerName, uid);
   const currentCount = (norm && ownerItemCounts.value[norm] !== undefined)
     ? ownerItemCounts.value[norm]
-    : (ownerItemCounts.value[ownerName] || 0);
+    : 0;
   const cust = deliveryCustomers.value.find(
-    (c) => c.status !== "done" && ((uid && c.uid === uid) || (norm && normalizeCustomerName(c.name) === norm) || c.name === ownerName)
+    (c) => c.status !== "done" && buyerKey(c.name, c.uid) === norm
   );
   if (cust) {
     let pastCount = 0;
@@ -1885,11 +1886,13 @@ function resolveHistoryCustomerUid(ownerName) {
 }
 
 // Queue modal edits
+let editSnapshot;
 function openQueueModal(num) {
   const item = getStockItem(num);
   editingId.value = num;
   editingPrice.value = item.price || 0;
   editingDetails.value = formatFullStockDetails(item);
+  editSnapshot = captureItemEdit(selectedId.value, num, item, editingDetails.value);
   tempQueue.value = [];
   if (item.owner) {
     tempQueue.value.push({
@@ -2007,44 +2010,10 @@ async function updateDeliveryAndHistoryTotals(videoId) {
     const deliveryData = deliveryCustSnap.val() || {};
     const allStock = stockSnap.val() || {};
 
-    const sessionCounts = {};
-    let totalSales = 0;
-    let totalItems = 0;
-
-    Object.values(allStock).forEach((item) => {
-      if (item && item.owner) {
-        totalItems++;
-        const p = parseInt(item.price, 10);
-        const validPrice = isNaN(p) ? 0 : p;
-        totalSales += validPrice;
-
-        const normName = normalizeCustomerName(item.owner);
-        const key = normName || item.uid || "unknown";
-        if (!sessionCounts[key]) {
-          sessionCounts[key] = {
-            count: 0,
-            totalPrice: 0,
-            uid: item.uid || "",
-            name: item.owner,
-          };
-        }
-        sessionCounts[key].count++;
-        sessionCounts[key].totalPrice += validPrice;
-        if (item.uid && !isProxyUid(item.uid) && (!sessionCounts[key].uid || isProxyUid(sessionCounts[key].uid))) {
-          sessionCounts[key].uid = item.uid;
-        }
-      }
-    });
-
-    // Reuse the same transaction as live bookings; retain shipped-item identities.
-    const owners = new Map(Object.values(sessionCounts).map(stats => [normalizeCustomerName(stats.name), stats]));
-    Object.entries(deliveryData).forEach(([uid, customer]) => {
-      if (customer.sessions?.[videoId] && !owners.has(normalizeCustomerName(customer.name))) {
-        owners.set(normalizeCustomerName(customer.name), { name: customer.name, uid });
-      }
-    });
-    await Promise.all(Array.from(owners.values(), ({ name, uid }) =>
-      syncDeliveryCustomerForOwner(name, uid, videoId, allStock)));
+    const { totalSales, soldCount: totalItems } = stockTotals(allStock);
+    const owners = deliverySyncPlan(allStock, deliveryData, videoId);
+    await Promise.all(Array.from(owners.values(), ({ name, uid, items }) =>
+      syncDeliveryCustomerForOwner(name, uid, videoId, allStock, items)));
     const multiPathUpdates = {};
     multiPathUpdates[`history/${videoId}/totalSales`] = totalSales;
     multiPathUpdates[`history/${videoId}/totalItems`] = totalItems;
@@ -2059,6 +2028,7 @@ async function updateDeliveryAndHistoryTotals(videoId) {
     }
   } catch (err) {
     console.error("Error in updateDeliveryAndHistoryTotals:", err);
+    throw err;
   }
 }
 
@@ -2071,6 +2041,11 @@ async function saveQueueChanges(preventClose = false) {
   const currentDbItem = getStockItem(num);
   const newOwnerName = tempQueue.value.length > 0 ? tempQueue.value[0].owner : null;
 
+  if (tempQueue.value.some(person => person.owner && buyerChannels.value.get(normalizeCustomerName(person.owner)) === null &&
+    (!isChannel(person.uid) || normalizeCustomerName(person.owner) !== normalizeCustomerName(person.originalOwner)))) {
+    await Swal.fire({ icon: "warning", title: "ชื่อตรงกับหลายบัญชี กรุณาแยกชื่อเล่นก่อนแก้คิว" });
+    return false;
+  }
   const validQueue = tempQueue.value
     .map((entry) => {
       const trimmedOwner = typeof entry?.owner === "string" ? entry.owner.trim() : "";
@@ -2113,23 +2088,15 @@ async function saveQueueChanges(preventClose = false) {
     };
   }
 
-  if (newData) {
-    await history.updateHistoryItem(videoId, num, newData);
-  } else {
-    const preserved = extractPreservedProductFields({
-      ...currentDbItem,
-      price: cleanPrice > 0 ? cleanPrice : null,
-      details: cleanDetails || null,
+  try {
+    await commitItemEdit(videoId, num, editSnapshot, newData || {
+      price: cleanPrice > 0 ? cleanPrice : null, details: cleanDetails || null, owner: null, queue: null,
     });
-    if (Object.keys(preserved).length > 0) {
-      // Atomic single write: clears owner/uid/queue/size while preserving price, details & R2 product images
-      await set(dbRef(db, `stock/${videoId}/${num}`), preserved);
-    } else {
-      await history.updateHistoryItem(videoId, num, null);
-    }
+    await updateDeliveryAndHistoryTotals(videoId);
+  } catch (error) {
+    await Swal.fire({ icon: "warning", title: "ตรวจสอบรายการอีกครั้ง", text: error.message });
+    return false;
   }
-
-  await updateDeliveryAndHistoryTotals(videoId);
 
   if (preventClose === true) {
     return;
@@ -2158,8 +2125,7 @@ async function processHistoryCancel(num, uid = null, ownerName = null) {
 
       const isOwner =
         (!uid && !ownerName) ||
-        (uid && currentData.uid === uid) ||
-        (ownerName && currentData.owner === ownerName);
+        sameBuyer(currentData, uid, ownerName);
 
       if (isOwner) {
         if (currentData.queue && currentData.queue.length > 0) {
@@ -2185,9 +2151,7 @@ async function processHistoryCancel(num, uid = null, ownerName = null) {
       } else {
         if (currentData.queue && currentData.queue.length > 0) {
           currentData.queue = currentData.queue.filter((q) => {
-            const matchesUid = uid && q.uid === uid;
-            const matchesName = ownerName && q.owner === ownerName;
-            return !(matchesUid || matchesName);
+            return !sameBuyer(q, uid, ownerName);
           });
         }
         return currentData;
@@ -2298,7 +2262,7 @@ async function saveStockSize({ force = false } = {}) {
 }
 
 async function saveAndNavigate(direction) {
-  await saveQueueChanges(true);
+  if (await saveQueueChanges(true) === false) return;
 
   const size = selectedItem.value?.stockSize || 70;
   let nextId = editingId.value;
@@ -2374,12 +2338,12 @@ function updateOwnerItemsModal() {
   const ownerName = activeOwnerName.value;
   const videoId = selectedId.value;
 
-  const customer = deliveryCustomers.value.find(c => normalizeCustomerName(c.name) === normalizeCustomerName(ownerName));
+  const customer = deliveryCustomers.value.find(c => isChannel(activeOwnerUid.value) ? c.uid === activeOwnerUid.value : normalizeCustomerName(c.name) === normalizeCustomerName(ownerName));
   const currentItems = [];
   if (selectedItem.value && selectedItem.value.orders) {
     Object.keys(selectedItem.value.orders).forEach((num) => {
       const item = selectedItem.value.orders[num];
-      if (item.owner === ownerName && isOutstandingBooking(customer?.sessions?.[videoId], num, item)) {
+      if (sameBuyer(item, activeOwnerUid.value, ownerName) && isOutstandingBooking(customer?.sessions?.[videoId], num, item)) {
         currentItems.push({
           num: parseInt(num),
           price: item.price || 0,
@@ -2450,18 +2414,15 @@ function updateOwnerItemsModal() {
   });
 }
 
-async function showOwnerItems(ownerName) {
-  let uid = null;
-  if (selectedItem.value && selectedItem.value.orders) {
-    Object.values(selectedItem.value.orders).forEach((item) => {
-      if (item.owner === ownerName && item.uid) {
-        uid = item.uid;
-      }
-    });
+async function showOwnerItems(ownerName, requestedUid = null) {
+  const channel = buyerChannels.value.get(normalizeCustomerName(ownerName));
+  if (channel === null && !isChannel(requestedUid)) {
+    await Swal.fire({ icon: "warning", title: "มีลูกค้าชื่อซ้ำ กรุณาเลือกจากรายการของบัญชีที่ต้องการ" });
+    return;
   }
-
+  const uid = isChannel(requestedUid) ? requestedUid : channel || requestedUid;
   const cust = deliveryCustomers.value.find(
-    (c) => (uid && c.uid === uid) || c.name === ownerName
+    c => isChannel(uid) ? c.uid === uid : c.name === ownerName
   );
 
   const videoId = selectedId.value;
@@ -2479,6 +2440,7 @@ async function showOwnerItems(ownerName) {
     cleanupHistoryOwnerModal = null;
   }
 
+  activeOwnerUid.value = uid;
   activeOwnerName.value = ownerName;
   pastItems.value = [];
 
@@ -2531,8 +2493,7 @@ async function showOwnerItems(ownerName) {
 
               const isOwnerMatch =
                 (!uid && !ownerName) ||
-                (uid && currentData.uid === uid) ||
-                (ownerName && normalizeCustomerName(currentData.owner) === normalizeCustomerName(ownerName));
+                sameBuyer(currentData, uid, ownerName);
 
               if (isOwnerMatch) {
                 if (currentData.queue && currentData.queue.length > 0) {
@@ -2548,19 +2509,8 @@ async function showOwnerItems(ownerName) {
                     backdated: next.backdated || null,
                   };
                 } else {
-                  const preservedPrice = Number(currentData.price);
-                  const hasPrice = !isNaN(preservedPrice) && preservedPrice > 0;
-                  const preservedDetails =
-                    typeof currentData.details === "string" && currentData.details.trim()
-                      ? currentData.details.trim()
-                      : "";
-                  if (hasPrice || preservedDetails) {
-                    const kept = {};
-                    if (hasPrice) kept.price = preservedPrice;
-                    if (preservedDetails) kept.details = preservedDetails;
-                    return kept;
-                  }
-                  return null;
+                  const kept = extractPreservedProductFields(currentData);
+                  return Object.keys(kept).length ? kept : null;
                 }
               }
               return currentData;
@@ -2573,10 +2523,10 @@ async function showOwnerItems(ownerName) {
 
           const remainingCurrentCount =
             selectedItem.value && selectedItem.value.orders
-              ? Object.values(selectedItem.value.orders).filter((item) => item && item.owner === ownerName).length
+              ? Object.values(selectedItem.value.orders).filter((item) => sameBuyer(item, uid, ownerName)).length
               : 0;
           if (remainingCurrentCount + pastItems.value.length > 0) {
-            await showOwnerItems(ownerName);
+            await showOwnerItems(ownerName, uid);
           } else {
             Swal.fire({
               icon: 'success',
@@ -2588,7 +2538,7 @@ async function showOwnerItems(ownerName) {
             });
           }
         } else {
-          await showOwnerItems(ownerName);
+          await showOwnerItems(ownerName, uid);
         }
       };
 
@@ -2639,7 +2589,7 @@ async function showOwnerItems(ownerName) {
 
         Object.keys(stockData).forEach((num) => {
           const item = stockData[num];
-          if ((item.owner === ownerName || (item.uid && cust.uid && item.uid === cust.uid)) && isOutstandingBooking(cust.sessions?.[vid], num, item)) {
+          if (sameBuyer(item, cust.uid, ownerName) && isOutstandingBooking(cust.sessions?.[vid], num, item)) {
             fetchedPastItems.push({
               num: parseInt(num),
               price: item.price || 0,
@@ -2664,6 +2614,7 @@ async function showOwnerItems(ownerName) {
 
 // Actions
 async function handleDelete() {
+  const target = selectedId.value;
   const result = await Swal.fire({
     title: "ยืนยันการลบ?",
     text: `ต้องการลบประวัติ "${selectedItem.value.title}" และแชททั้งหมด?`,
@@ -2675,8 +2626,14 @@ async function handleDelete() {
   });
 
   if (result.isConfirmed) {
+     try {
+       await history.deleteHistory(target);
+     } catch (err) {
+       await Swal.fire({ icon: "error", title: "ลบไม่สำเร็จ", text: err.message });
+       return;
+     }
+     if (selectedId.value !== target) return;
      cleanupSessionListeners();
-     await history.deleteHistory(selectedId.value);
      selectedId.value = null;
      selectedItem.value = null;
      Swal.fire("เรียบร้อย", "ลบข้อมูลสำเร็จแล้ว", "success");
@@ -2730,7 +2687,7 @@ async function fixHistoryData() {
 async function openCleanupModal() {
   Swal.fire({
     title: "กำลังประเมินขนาดข้อมูล...",
-    html: "ระบบกำลังคำนวณขนาดข้อมูลย้อนหลังเกิน 3 เดือน กรุณารอสักครู่",
+    html: "ระบบกำลังคำนวณขนาดข้อมูลย้อนหลังเกิน 90 วัน กรุณารอสักครู่",
     allowOutsideClick: false,
     didOpen: () => {
       Swal.showLoading();
@@ -2744,7 +2701,7 @@ async function openCleanupModal() {
     if (preview.olderLivesCount === 0) {
       Swal.fire({
         title: "ไม่มีประวัติเก่า",
-        text: "ไม่พบข้อมูลประวัติย้อนหลังเกิน 3 เดือนให้ลบ",
+        text: "ไม่พบข้อมูลประวัติย้อนหลังเกิน 90 วันให้ลบ",
         icon: "info",
         confirmButtonText: "ตกลง",
         confirmButtonColor: "#3b82f6",
@@ -2771,7 +2728,7 @@ async function openCleanupModal() {
       <div style="font-size: 0.95rem; text-align: left; line-height: 1.5;">
         <div style="background: rgba(248, 113, 113, 0.1); border: 1px solid rgba(248, 113, 113, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 15px; color: #fca5a5;">
           <strong>พบประวัติย้อนหลังทั้งหมด:</strong> ${preview.totalLives} ไลฟ์<br>
-          <strong>เกิน 3 เดือนย้อนหลัง:</strong> ${preview.olderLivesCount} ไลฟ์<br>
+          <strong>เกิน 90 วันย้อนหลัง:</strong> ${preview.olderLivesCount} ไลฟ์<br>
           <strong>พื้นที่ฐานข้อมูลโดยประมาณที่จะได้รับคืน:</strong> <span style="font-weight: bold; color: #ef4444;">${sizeText}</span>
         </div>
         <div style="font-weight: bold; margin-bottom: 8px; color: #e2e8f0;">รายชื่อไลฟ์สดที่จะถูกลบ:</div>
@@ -2809,17 +2766,17 @@ async function openCleanupModal() {
       });
 
       const videoIdsToDelete = preview.olderLives.map(live => live.videoId);
-      await history.deleteMultipleHistory(videoIdsToDelete);
+      const deleted = await history.deleteMultipleHistory(videoIdsToDelete);
       
-      if (selectedId.value && videoIdsToDelete.includes(selectedId.value)) {
+      if (selectedId.value && deleted.includes(selectedId.value)) {
         cleanupSessionListeners();
         selectedId.value = null;
         selectedItem.value = null;
       }
 
       Swal.fire({
-        title: "ลบสำเร็จแล้ว!",
-        text: `ทำการเคลียร์พื้นที่ฐานข้อมูลเรียบร้อย คืนพื้นที่ประมาณ ${sizeText}`,
+        title: "ผลการล้างประวัติ",
+        text: `ลบแล้ว ${deleted.length} ไลฟ์ ข้าม ${videoIdsToDelete.length - deleted.length} ไลฟ์`,
         icon: "success",
         confirmButtonColor: "#10b981",
         background: '#0f172a',

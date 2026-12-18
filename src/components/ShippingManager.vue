@@ -777,7 +777,7 @@ onUnmounted(() => {
 // Address Helpers
 function getCustomerSavedAddresses(customer) {
   if (!customer) return [];
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   const inCust = customer.addresses;
   const inBook = addressBook.value && addressBook.value[norm]?.addresses;
   const rawList = inCust || inBook;
@@ -830,7 +830,7 @@ function getCustomerAddressInfo(customer) {
       postalCode: customer.postalCode || "",
     };
   }
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   if (addressBook.value && addressBook.value[norm]) {
     return addressBook.value[norm];
   }
@@ -1190,7 +1190,7 @@ function getCustomerPaymentType(customer) {
   }
 
   // 1. Fallback: check central address_book
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   const bookEntry = addressBook.value && norm ? addressBook.value[norm] : null;
   if (bookEntry && bookEntry.paymentType) {
     const pt = String(bookEntry.paymentType).trim().toLowerCase();
@@ -1261,11 +1261,13 @@ async function togglePaymentType(customer) {
   customer.paymentType = nextType;
 
   const timestamp = Date.now();
-  const normKey = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const normKey = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
 
   const multiPathUpdates = {
     [`delivery_customers/${customer.id}/paymentType`]: nextType,
     [`delivery_customers/${customer.id}/updatedAt`]: timestamp,
+    [`delivery_customers/${customer.id}/labelPrinted`]: false,
+    [`delivery_customers/${customer.id}/labelPrintedAt`]: null,
   };
 
   if (normKey) {
@@ -1318,7 +1320,7 @@ function getCustomerContactChannel(customer) {
   }
 
   // 1. Fallback: check central address_book
-  const norm = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const norm = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
   const bookEntry = addressBook.value && norm ? addressBook.value[norm] : null;
   if (bookEntry && bookEntry.contactChannel) {
     const cc = String(bookEntry.contactChannel).trim().toLowerCase();
@@ -1359,11 +1361,13 @@ async function toggleContactChannel(customer) {
   customer.contactChannel = next;
 
   const timestamp = Date.now();
-  const normKey = normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
+  const normKey = customer.ambiguousName ? '' : normalizeName(customer.name).replace(/[.#$[\]/]/g, "_");
 
   const multiPathUpdates = {
     [`delivery_customers/${customer.id}/contactChannel`]: next,
     [`delivery_customers/${customer.id}/updatedAt`]: timestamp,
+    [`delivery_customers/${customer.id}/labelPrinted`]: false,
+    [`delivery_customers/${customer.id}/labelPrintedAt`]: null,
   };
 
   if (normKey) {

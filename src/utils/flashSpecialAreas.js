@@ -1090,7 +1090,7 @@ export function resolveCustomerSpecialShippingFee(customer, addressBook = null) 
   );
   if (fromCustAddrs !== null) return fromCustAddrs;
 
-  if (addressBook && typeof addressBook === "object" && customer.name) {
+  if (!customer.ambiguousName && addressBook && typeof addressBook === "object" && customer.name) {
     const normKey = String(customer.name)
       .trim()
       .toLowerCase()
@@ -1301,7 +1301,7 @@ export function resolveCustomerAddressForSpecialCheck(customer, addressBook = nu
   const fromCustomerList = pickFromList(customer.addresses, customer.selectedAddressId);
   if (fromCustomerList) return fromCustomerList;
 
-  if (addressBook && typeof addressBook === "object" && customer.name) {
+  if (!customer.ambiguousName && addressBook && typeof addressBook === "object" && customer.name) {
     const normKey = String(customer.name)
       .trim()
       .toLowerCase()

@@ -252,6 +252,7 @@ import { useChatStore } from "../stores/chat";
 import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useBlacklistStore } from "../stores/blacklist";
+import { isChannel } from "../utils/bookingIdentity";
 import { useCustomerStore } from "../stores/customer";
 import { useNicknameStore } from "../stores/nickname";
 import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
@@ -597,7 +598,8 @@ async function open(chat) {
     if (seq !== openSeq || !isOpen.value) return;
     if (custSnap.exists()) {
       const allCusts = custSnap.val();
-      const matched = Object.entries(allCusts).find(([id, c]) => {
+      const matched = allCusts[chat.uid] ? [chat.uid, allCusts[chat.uid]] : Object.entries(allCusts).find(([id, c]) => {
+        if (isChannel(chat.uid) && isChannel(id)) return false;
         if (!c) return false;
         if (chat.uid && id === chat.uid) return true;
         const cNorm = normalizeName(c.name || "");
@@ -895,6 +897,14 @@ async function save() {
       multiPathUpdates[`delivery_customers/${matchedCustId.value}/selectedAddressId`] = activeId;
     }
     multiPathUpdates[`delivery_customers/${matchedCustId.value}/updatedAt`] = timestamp;
+    const original = customerStore.deliveryCustomersRaw?.[matchedCustId.value];
+    if (original?.labelPrinted && ["address", "recipientName", "phone", "postalCode", "paymentType", "contactChannel"].some(field => {
+      const path = `delivery_customers/${matchedCustId.value}/${field}`;
+      return path in multiPathUpdates && multiPathUpdates[path] !== original[field];
+    })) {
+      multiPathUpdates[`delivery_customers/${matchedCustId.value}/labelPrinted`] = false;
+      multiPathUpdates[`delivery_customers/${matchedCustId.value}/labelPrintedAt`] = null;
+    }
   }
 
   // 5. Update Customer Name in Stock Items (รายการสินค้า)
@@ -938,7 +948,7 @@ async function save() {
       if (chatUid && itemUid && itemUid === chatUid) {
         return true;
       }
-      if (strictProxyUidOnly) {
+      if (strictProxyUidOnly || (isChannel(chatUid) && isChannel(itemUid))) {
         return false;
       }
       // 2. Owner name match
@@ -1021,6 +1031,7 @@ async function save() {
           return;
         }
         const matchesUid = Boolean(originalUid && m.uid && m.uid === originalUid);
+        if (isChannel(originalUid) && isChannel(m.uid) && !matchesUid) return;
         const matchesReal = Boolean(rawReal && (m.realName === rawReal || m.authorName === rawReal));
         const matchesDisplay = Boolean(originalDisplayName && m.displayName === originalDisplayName);
         if (matchesUid || matchesReal || matchesDisplay) {

@@ -1,3 +1,4 @@
+import { sameBuyer } from "../utils/bookingIdentity";
 import { useStockStore } from "../stores/stock";
 import { useChatStore } from "../stores/chat";
 import { useSystemStore } from "../stores/system";
@@ -178,13 +179,14 @@ export function useChatProcessor() {
       const entry = data[uid];
       const nick = typeof entry === "object" ? entry?.nick : entry;
       if (nick) {
-        map[String(nick).trim().toLowerCase()] = uid;
+        const key = String(nick).trim().toLowerCase();
+        map[key] = key in map ? null : uid;
       }
     });
     return map;
   });
 
-  function processMessage(item) {
+  function processMessage(item, videoId = systemStore.currentVideoId, isCurrent = () => true) {
     return new Promise((resolve, reject) => {
       batchSeqCounter++;
       const timestamp = item?.snippet?.publishedAt
@@ -193,7 +195,7 @@ export function useChatProcessor() {
 
       incomingBatchQueue.push({
         item,
-        videoId: systemStore.currentVideoId,
+        videoId, isCurrent,
         resolve,
         reject,
         timestamp,
@@ -218,15 +220,15 @@ export function useChatProcessor() {
       incomingBatchQueue.sort((a, b) => a.timestamp - b.timestamp || a.seq - b.seq);
 
       while (incomingBatchQueue.length > 0) {
-        const { item, videoId, resolve, reject } = incomingBatchQueue.shift();
+        const { item, videoId, isCurrent, resolve, reject } = incomingBatchQueue.shift();
         // Settle stale queued work, but keep every message of the new session.
-        if (videoId !== systemStore.currentVideoId) {
+        if (!isCurrent() || videoId !== systemStore.currentVideoId) {
           resolve();
           continue;
         }
         try {
           // ✅ Step-by-step Synchronous execution: await each message to completely finish stock booking transactions before next
-          const res = await processSingleMessage(item);
+          const res = await processSingleMessage(item, videoId);
           resolve(res);
         } catch (err) {
           reject(err);
@@ -243,9 +245,7 @@ export function useChatProcessor() {
     }
   }
 
-  async function processSingleMessage(item) {
-    // Capture session videoId & finite timestamp at entry to prevent cross-session contamination & NaN writes
-    const sessionVideoId = systemStore.currentVideoId;
+  async function processSingleMessage(item, sessionVideoId) {
     const rawPublishedMs = item?.snippet?.publishedAt
       ? new Date(item.snippet.publishedAt).getTime()
       : NaN;
@@ -351,8 +351,7 @@ export function useChatProcessor() {
     // Check Admin status BEFORE nickname lookup so corrupted/stale nicknames can never hijack an admin account
     const isAccountAdmin =
       isVoiceChat ||
-      Boolean(item.authorDetails?.isChatOwner || item.authorDetails?.isChatModerator) ||
-      isAdminUser(realName, realName);
+      item.authorDetails.isChatOwner === true || item.authorDetails.isChatModerator === true;
 
     // Check Nickname
     let displayName = realName;
@@ -374,7 +373,7 @@ export function useChatProcessor() {
       ? displayName
       : nicknameStore.getPhoneticName(uid, displayName);
 
-    const isAdmin = isAccountAdmin || isAdminUser(displayName, realName);
+    const isAdmin = isAccountAdmin;
 
     // ✅ Prepare TTS Message (แปลงตัวเลขเป็นคำอ่านภาษาไทย เช่น 15 -> สิบห้า ไม่อ่าน หนึ่งห้า)
     let ttsMessage = replaceNumbersWithThaiWords(msg);
@@ -637,7 +636,14 @@ export function useChatProcessor() {
         return { ok: false, switched: true };
       }
       const parsedDate = formatDateToYYYYMMDD(autoShipDate);
-      const resolvedUid = await resolveDeliveryUid(targetUid, targetName);
+      let resolvedUid;
+      try {
+        resolvedUid = await resolveDeliveryUid(targetUid, targetName);
+      } catch (error) {
+        Toast.fire({ icon: "warning", title: "ตรวจสอบลูกค้าในหน้าจัดส่งก่อนกำหนดวันส่ง" });
+        return { ok: false, error };
+      }
+      if (systemStore.currentVideoId !== sessionVideoId) return { ok: false, switched: true };
       if (!resolvedUid) {
         return { ok: false, error: "missing_uid" };
       }
@@ -1169,6 +1175,10 @@ export function useChatProcessor() {
         if (proxyTarget && !isAdminUser(proxyTarget)) {
           autoShipName = proxyTarget;
           let foundUid = nameToUidMap.value[autoShipName.toLowerCase()];
+          if (foundUid === null) {
+            Toast.fire({ icon: "warning", title: "ชื่อซ้ำ กรุณาเลือกลูกค้าจากหน้าจัดส่ง" });
+            return;
+          }
           if (!foundUid) {
             foundUid =
               "manual-" +
@@ -1469,7 +1479,7 @@ export function useChatProcessor() {
       if (forcedOwnerName) {
         // Admin Proxy Mode
         ownerName = forcedOwnerName;
-        ownerUid =
+        ownerUid = !isAdmin && uid ? uid :
           "proxy-" + Date.now() + "-" + Math.random().toString(36).substr(2, 5);
       } else if (isAdmin) {
         // Regular Admin Mode (buying for self or using F syntax)
@@ -1601,18 +1611,9 @@ export function useChatProcessor() {
           break;
         }
         const currentItem = stockStore.stockData[idToCancel];
-        const isUserInQueue =
-          currentItem &&
-          currentItem.queue &&
-          currentItem.queue.some(
-            (q) =>
-              (uid && q.uid === uid) ||
-              (displayName && isMatchingSelfCancelOwner(q.owner, displayName)),
-          );
-        const isUserOwner =
-          currentItem &&
-          ((uid && currentItem.uid === uid) ||
-            (displayName && isMatchingSelfCancelOwner(currentItem.owner, displayName)));
+        const isUserInQueue = currentItem?.queue?.some(q =>
+          sameBuyer(q, uid, displayName, isMatchingSelfCancelOwner));
+        const isUserOwner = sameBuyer(currentItem, uid, displayName, isMatchingSelfCancelOwner);
 
         if (isAdmin || isUserOwner || isUserInQueue) {
           const isAdminProxyCancel = isAdmin && !isUserOwner && !isUserInQueue;
@@ -1797,7 +1798,7 @@ export function useChatProcessor() {
           },
         };
 
-        processMessage(dataItem);
+        processMessage(dataItem, videoId).catch(error => logger.warn('Voice sync failed', error));
       },
       (error) => {
         console.error("Voice Listener Error:", error);

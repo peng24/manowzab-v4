@@ -2,7 +2,7 @@ export const CONSTANTS = {
     // Auto Cleanup Configuration
     CLEANUP: {
         STARTUP_DELAY_MS: 20000, // 20 seconds
-        HISTORY_RETENTION_DAYS: 30,
+        HISTORY_RETENTION_DAYS: 90,
     },
 
     // YouTube & Connection Configuration

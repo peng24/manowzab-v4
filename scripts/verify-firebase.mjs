@@ -105,7 +105,7 @@ try {
     VITE_FIREBASE_DATABASE_URL: `https://${namespace}.firebaseio.com`,
     VITE_USE_FIREBASE_EMULATORS: 'true', VITE_YOUTUBE_API_KEYS: '', VITE_GOOGLE_API_KEYS: '',
   });
-  server = await createServer({ mode: 'review', server: { middlewareMode: true }, appType: 'custom' });
+  server = await createServer({ mode: 'review', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   appFirebase = await server.ssrLoadModule('/src/composables/useFirebase.js');
   assert.equal(appFirebase.auth.app.options.projectId, projectId);
   await signInWithEmailAndPassword(appFirebase.auth, a.user.email, password);
@@ -140,6 +140,97 @@ try {
     assert.equal(item.price, 150);
     await stockStore.processCancel(15, 'buyer-bob', 'Bob');
     assert.deepEqual((await get(ref(appFirebase.db, 'stock/review-live/15'))).val(), { price: 150 });
+  });
+
+  const { captureItemEdit, commitItemEdit } = await server.ssrLoadModule('/src/utils/itemEdit.js');
+  const { deleteSessions } = await server.ssrLoadModule('/src/utils/historyCleanup.js');
+  const { saveCustomerSpecialShippingFee } = await server.ssrLoadModule('/src/utils/flashSpecialAreasSync.js');
+  const read = async path => (await get(ref(admin.db, path))).val();
+  await check('Stale price edit preserves concurrent queue, rejects conflicting edits and wrong videos', async () => {
+    const path = 'stock/review-live/45';
+    const first = { owner: 'Twin', uid: 'UCcustomerA', time: 1, price: 90 };
+    const base = captureItemEdit('review-live', 45, first, '');
+    await adminWrite(path, first);
+    const detach = onValue(ref(appFirebase.db, path), () => {});
+    try {
+      await get(ref(appFirebase.db, path));
+      assert.equal((await stockStore.processOrder(45, 'Twin', 'UCcustomerB')).action, 'queued');
+      await stockStore.updateItemData(45, { ...first, queue: [], price: 120 }, true, base);
+      assert.equal((await read(path)).queue[0].uid, 'UCcustomerB');
+      assert.equal((await read(path)).price, 120);
+      await assert.rejects(commitItemEdit('review-live', 45, base, { owner: null }));
+      await assert.rejects(commitItemEdit('other-live', 45, base, { ...first, price: 150 }));
+      await stockStore.processCancel(45, 'UCcustomerB', 'Twin');
+      assert.equal((await read(path)).uid, 'UCcustomerA');
+    } finally { detach(); }
+  });
+  await check('Cleanup excludes held, active and recent sessions', async () => {
+    const ids = ['held-test', 'active-test', 'recent-test', 'old-test'];
+    for (const id of ids) await adminWrite('history/' + id, { timestamp: Date.now() - (id === 'recent-test' ? 45 : 95) * 86400000 });
+    await adminWrite('system/activeVideo', 'active-test');
+    await adminWrite('delivery_customers/held-test', { name: 'Held', sessions: { 'held-test': { status: 'pending', count: 1 } } });
+    assert.deepEqual(await deleteSessions(ids, () => ''), ['old-test']);
+    assert.equal(await read('history/old-test'), null);
+    for (const id of ids.slice(0,3)) assert.ok(await read('history/' + id));
+    assert.deepEqual(await deleteSessions(['held-test'], () => '', false), []);
+  });
+  await check('Special fee edits target only matching IDs across different address lists', async () => {
+    const a = { id: 'a', address: 'one' }, b = { id: 'b', address: 'two', specialShippingFee: 70 };
+    const record = { name: 'demo', addresses: [a], selectedAddressId: 'a' };
+    await adminWrite('delivery_customers/fee-test', record);
+    await adminWrite('address_book/demo', { ...record, addresses: [b, a] });
+    const result = await saveCustomerSpecialShippingFee({ ...record, id: 'fee-test' }, 120);
+    assert.equal(result.ok, true);
+    assert.deepEqual(await read('address_book/demo/addresses'), [b, { ...a, specialShippingFee: 120 }]);
+    const stale = await saveCustomerSpecialShippingFee({ ...record, id: 'fee-test', selectedAddressId: 'b' }, 90);
+    assert.equal(stale.ok, false);
+    assert.equal((await read('address_book/demo/addresses'))[1].specialShippingFee, 120);
+  });
+  await check('CSV export covers all pages and deduplicates the live window', async () => {
+    const { useChatStore } = await server.ssrLoadModule('/src/stores/chat.js');
+    const chat = useChatStore();
+    const detach = chat.syncFromFirebase("review-csv");
+    detach();
+    const start = Date.now() - 3600000;
+    await adminWrite('history/review-csv/timestamp', start);
+    for (const count of [250, 3100]) {
+      const records = Object.fromEntries(Array.from({ length: count }, (_, n) => [
+        'k' + String(n).padStart(4, '0'),
+        { id: 'msg' + n, text: 'Hello', authorName: 'Demo', timestamp: start + 60000 + n }
+      ]));
+      await adminWrite('chats/review-csv', records);
+      chat.fullChatLog = [{ id: "msg0", comment: "duplicate", timestamp: start + 60000 }];
+      const csv = await chat.buildChatCSV('review-csv');
+      assert.ok(!csv.includes("duplicate"));
+      assert.equal(csv.trimEnd().split('\n').length, count + 1);
+      assert.ok(csv.includes('"msg0","Demo","Hello","1:00"'));
+      assert.ok(csv.includes('"msg' + (count - 1) + '"'));
+    }
+  });
+  await check('Same display names do not share a delivery record or cancel each other', async () => {
+    const { resolveDeliveryUid, setLiveDeliveryCustomersCache } = await server.ssrLoadModule('/src/utils/deliverySync.js');
+    try {
+      setLiveDeliveryCustomersCache({ UCcustomerA: { name: 'Twin', status: 'pending' } });
+      assert.equal(await resolveDeliveryUid('UCcustomerB', 'Twin'), 'UCcustomerB');
+      setLiveDeliveryCustomersCache({ UCcustomerA: { name: 'Twin' }, UCcustomerB: { name: 'Twin' } });
+      await assert.rejects(resolveDeliveryUid('manual-1', 'Twin'));
+      await stockStore.processCancel(45, 'UCcustomerB', 'Twin');
+      assert.equal((await read('stock/review-live/45')).uid, 'UCcustomerA');
+    } finally { setLiveDeliveryCustomersCache(null); }
+  });
+  await check('Quick order then cancel leaves history and stock at zero', async () => {
+    system.currentVideoId = 'quick-test';
+    const stop = stockStore.connectToStock('quick-test');
+    try {
+      await waitFor(() => stockStore.loadedVideoId === 'quick-test');
+      await new Promise(resolve => setTimeout(resolve, 5300));
+      assert.equal((await read('history/quick-test')).totalSales, 0);
+      await stockStore.processOrder(3, 'Fast', 'fast-demo', 'manual', 120);
+      await stockStore.processCancel(3, 'fast-demo', 'Fast');
+      await new Promise(resolve => setTimeout(resolve, 5300));
+      assert.equal(stockStore.soldCount, 0);
+      assert.equal((await read('history/quick-test')).totalSales, 0);
+    } finally { stop(); system.currentVideoId = 'review-live'; }
   });
 
   const ownerName = 'Emulator Buyer';

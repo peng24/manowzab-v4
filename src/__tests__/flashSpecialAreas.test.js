@@ -600,25 +600,17 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
       expect(fee).toBe(120);
       expect(updates["delivery_customers/UC_test_123/specialShippingFee"]).toBe(120);
       expect(updates["address_book/คุณรุ้ง/specialShippingFee"]).toBe(120);
-      expect(updates["delivery_customers/UC_test_123/addresses"][0].specialShippingFee).toBe(70);
-      expect(updates["delivery_customers/UC_test_123/addresses"][1].specialShippingFee).toBe(120);
-      expect(updates["address_book/คุณรุ้ง/addresses"][1].specialShippingFee).toBe(120);
-
-      // Resetting active address to default clears top-level & active entry only
-      const resetRes = buildCustomerSpecialShippingFeeUpdates(
-        {
-          ...cust,
-          addresses: updates["delivery_customers/UC_test_123/addresses"],
-        },
-        null,
-        null,
-        1700000001000
-      );
-      expect(resetRes.fee).toBeNull();
-      expect(resetRes.updates["delivery_customers/UC_test_123/specialShippingFee"]).toBeNull();
-      expect(resetRes.updates["address_book/คุณรุ้ง/specialShippingFee"]).toBeNull();
-      expect(resetRes.updates["delivery_customers/UC_test_123/addresses"][0].specialShippingFee).toBe(70);
-      expect("specialShippingFee" in resetRes.updates["delivery_customers/UC_test_123/addresses"][1]).toBe(false);
+      expect(updates["delivery_customers/UC_test_123/addresses/1/specialShippingFee"]).toBe(120);
+      expect(updates["delivery_customers/UC_test_123/addresses"]).toBeUndefined();
+      const book = { [cust.name]: { addresses: [cust.addresses[1], cust.addresses[0], { id: "extra" }] } };
+      const reset = buildCustomerSpecialShippingFeeUpdates(cust, null, book).updates;
+      expect(reset["delivery_customers/UC_test_123/addresses/1/specialShippingFee"]).toBeNull();
+      expect(reset["address_book/คุณรุ้ง/addresses/0/specialShippingFee"]).toBeNull();
+      expect(reset["address_book/คุณรุ้ง/addresses"]).toBeUndefined();
+      expect(Object.keys(reset).filter(path => path.includes("/addresses/"))).toHaveLength(2);
+      expect(buildCustomerSpecialShippingFeeUpdates(cust, 100, {
+        [cust.name]: { addresses: [{ id: "other" }] },
+      }).updates).toEqual({});
 
       // Unsafe RTDB key segments are rejected cleanly
       const unsafe = buildCustomerSpecialShippingFeeUpdates({ id: "bad/id#1", name: "" }, 100);

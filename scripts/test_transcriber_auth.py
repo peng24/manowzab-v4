@@ -10,7 +10,7 @@ class TranscriberAuthTests(unittest.TestCase):
         source = Path(__file__).resolve().parents[1] / "yt_transcriber.py"
         module = ast.parse(source.read_text(encoding="utf-8"))
         helpers = ast.Module(body=[node for node in module.body if isinstance(node, ast.FunctionDef)
-                                   and node.name in {"refresh_auth_token", "get_auth_token", "push_transcript_to_firebase"}], type_ignores=[])
+                                   and node.name in {"refresh_auth_token", "get_auth_token", "push_transcript_to_firebase", "reconcile_stream"}], type_ignores=[])
         self.request = Mock()
         self.clock = Mock()
         self.clock.time.return_value = 1000
@@ -22,6 +22,27 @@ class TranscriberAuthTests(unittest.TestCase):
             **{name: Mock() for name in ["log_info", "log_success", "log_error", "log_warning", "log_transcript"]},
         }
         exec(compile(helpers, str(source), "exec"), self.scope)
+
+    def test_worker_recovers_from_missing_url_and_exit_and_stops_on_clear(self):
+        thread = Mock()
+        thread.is_alive.side_effect = [True, False, True, False]
+        threading = Mock()
+        threading.Thread.return_value = thread
+        threading.Event.return_value.is_set.return_value = False
+        lookup = Mock(side_effect=[None, "url", "url"])
+        self.scope.update(threading=threading, get_direct_audio_url=lookup,
+                          transcription_thread=None, active_video_id=None, transcribe_live_stream=Mock())
+        reconcile = self.scope["reconcile_stream"]
+        reconcile("vid")
+        self.assertIsNone(self.scope["active_video_id"])
+        reconcile("vid")
+        reconcile("vid")
+        thread.start.assert_called_once()
+        reconcile("vid")
+        self.assertEqual(thread.start.call_count, 2)
+        reconcile(None)
+        thread.join.assert_called_with(timeout=3)
+        self.assertIsNone(self.scope["active_video_id"])
 
     def test_uses_email_password_and_caches_the_token(self):
         self.request.post.return_value = Mock(status_code=200)

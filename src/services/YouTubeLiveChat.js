@@ -31,6 +31,7 @@ export class YouTubeLiveChat {
     this.isPolling = false;
     this.pollGeneration = 0;
     this.seenIds = new Set();
+    this.failedDeliveries = new Map();
     this.timeoutId = null;
     this.onMessage = null; // Callback function
     this.onError = null; // Callback for errors
@@ -141,6 +142,8 @@ export class YouTubeLiveChat {
   }
 
   stopPolling() {
+    this.seenIds.clear();
+    this.failedDeliveries.clear();
     this.pollGeneration++;
     this.isPolling = false;
     this.liveChatId = null;
@@ -260,54 +263,34 @@ export class YouTubeLiveChat {
         this.pollingInterval = data.pollingIntervalMillis;
       }
 
-      // Update Next Page Token
-      if (data.nextPageToken) {
-        this.nextPageToken = data.nextPageToken;
+      // Retry only unacknowledged deliveries. The application handles post-commit
+      // failures separately (retry the failed Firebase write, never a cancel).
+      const pending = new Map(this.failedDeliveries);
+      for (const item of data.items || []) {
+        if (!this.seenIds.has(item.id) && !pending.has(item.id)) pending.set(item.id, { item, attempts: 0 });
       }
-
-      // Process Messages
-      if (data.items && data.items.length > 0) {
-        // ✅ Sort by timestamp to ensure order
-        data.items.sort((a, b) => {
-          return (
-            new Date(a.snippet.publishedAt).getTime() -
-            new Date(b.snippet.publishedAt).getTime()
-          );
+      if (this.onMessage && pending.size) {
+        const batch = [...pending.values()].sort((a, b) =>
+          Date.parse(a.item.snippet.publishedAt) - Date.parse(b.item.snippet.publishedAt));
+        const results = await Promise.allSettled(batch.map(async ({ item }) => this.onMessage(item)));
+        if (!this.isPolling || _gen !== this.pollGeneration) return;
+        this.failedDeliveries.clear();
+        results.forEach((result, index) => {
+          const { item, attempts } = batch[index];
+          if (result.status === "rejected") {
+            logger.error("Message processing error:", result.reason);
+            if (attempts < 2) {
+              this.failedDeliveries.set(item.id, { item, attempts: attempts + 1 });
+              return;
+            }
+            this.onError?.(result.reason);
+            this.onStatusChange?.("warn");
+          }
+          this.seenIds.add(item.id);
         });
-
-        const newItems = [];
-        for (const item of data.items) {
-          // 3. Deduplication: Check Message ID
-          if (!this.seenIds.has(item.id)) {
-            this.seenIds.add(item.id);
-
-            // ✅ Batch cleanup: remove oldest 200 when exceeding 1000
-            if (this.seenIds.size > 1000) {
-              const iterator = this.seenIds.values();
-              for (let i = 0; i < 200; i++) {
-                const oldest = iterator.next().value;
-                this.seenIds.delete(oldest);
-              }
-            }
-
-            newItems.push(item);
-          }
-        }
-
-        // ✅ Enqueue all new messages into useChatProcessor's micro-batch queue in the same tick
-        // useChatProcessor sorts the batch by publishedAt + arrival sequence and processes them strictly sequentially,
-        // eliminating the 80ms * N per-message artificial stall!
-        if (this.onMessage && newItems.length > 0) {
-          const results = await Promise.allSettled(
-            newItems.map((item) => Promise.resolve(this.onMessage(item))),
-          );
-          for (const res of results) {
-            if (res.status === "rejected") {
-              logger.error("Message processing error:", res.reason);
-            }
-          }
-        }
+        while (this.seenIds.size > 1000) this.seenIds.delete(this.seenIds.values().next().value);
       }
+      if (data.nextPageToken) this.nextPageToken = data.nextPageToken;
 
       // ⚡ Detect stream offline signal from liveChatMessages response (after processing final items)
       if (data.offlineAt && !this.chatEndedNotified && _gen === this.pollGeneration) {

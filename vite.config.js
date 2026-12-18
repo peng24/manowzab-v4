@@ -133,6 +133,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cacheId: "manowzab-v4",
         cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // Multi-Page App (MPA): prevent SPA index.html fallback from hijacking sub-pages
@@ -148,7 +149,7 @@ export default defineConfig({
               !url.hostname.includes("texttospeech.googleapis.com"),
             handler: "NetworkFirst",
             options: {
-              cacheName: "google-api-cache",
+              cacheName: "manowzab-v4-google-api-cache",
               expiration: {
                 maxEntries: 50,
                 maxAgeSeconds: 60 * 60 * 24, // 1 day
@@ -163,7 +164,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: "CacheFirst",
             options: {
-              cacheName: "google-fonts-cache",
+              cacheName: "manowzab-v4-google-fonts-cache",
               expiration: {
                 maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -177,7 +178,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
             handler: "CacheFirst",
             options: {
-              cacheName: "gstatic-fonts-cache",
+              cacheName: "manowzab-v4-gstatic-fonts-cache",
               expiration: {
                 maxEntries: 10,
                 maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -191,7 +192,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/cdnjs\.cloudflare\.com\/.*/i,
             handler: "CacheFirst",
             options: {
-              cacheName: "cdnjs-assets-cache",
+              cacheName: "manowzab-v4-cdnjs-assets-cache",
               expiration: {
                 maxEntries: 30,
                 maxAgeSeconds: 60 * 60 * 24 * 365,

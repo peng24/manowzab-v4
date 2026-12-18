@@ -1,3 +1,5 @@
+import { stockTotals } from "./stockTotals";
+import { isChannel, channelIndex } from "./bookingIdentity";
 import { bookingItems, recalculateDelivery, syncDeliverySession } from "./deliveryState";
 import { ref as dbRef, get, update, runTransaction } from "firebase/database";
 import { db } from "../composables/useFirebase";
@@ -63,6 +65,7 @@ export function normalizeCustomerName(name) {
 
 // 🚀 In-Memory Cache for delivery_customers & address_book snapshots
 let _liveDeliveryCustomers = null;
+let _liveChannels = new Map();
 let _liveAddressBook = null;
 let _deliveryCustomersCache = null;
 let _cacheTimestamp = 0;
@@ -73,10 +76,13 @@ const PENDING_PROXY_UID_TTL_MS = 15000;
 
 export function setLiveDeliveryCustomersCache(data) {
   _liveDeliveryCustomers = data || null;
+  _liveChannels = channelIndex({}, data);
   if (data) {
     _deliveryCustomersCache = data;
     _cacheTimestamp = Date.now();
   } else {
+    _deliveryCustomersCache = null;
+    _cacheTimestamp = 0;
     _pendingProxyUids.clear();
   }
 }
@@ -112,36 +118,16 @@ export async function resolveDeliveryUid(uid, name) {
 
   const safeNonProxyUid = !isProxyUid(uid) ? sanitizeDbKey(uid) : null;
 
-  try {
-    const data = await getCachedDeliveryCustomers();
-
-    // If valid non-proxy UID, check if direct active key exists first (sanitized for Firebase key safety)
-    if (safeNonProxyUid && safeNonProxyUid !== "invalid_key") {
-      if (data[safeNonProxyUid]) return safeNonProxyUid;
-      if (!/[.#$[\]/]/.test(uid) && data[uid]) return uid;
-    }
-
-    // Find matching active (non-done) customer by normalized name
-    const activeKey = Object.keys(data).find((key) => {
-      const cust = data[key];
-      return (
-        cust &&
-        cust.status !== "done" &&
-        normalizeCustomerName(cust.name) === normName
-      );
-    });
-
-    if (activeKey) {
-      if (normName) _pendingProxyUids.delete(normName);
-      return activeKey;
-    }
-    const completedKey = Object.keys(data).find(key => data[key] && normalizeCustomerName(data[key].name) === normName);
-    if (completedKey) {
-      if (normName) _pendingProxyUids.delete(normName);
-      return completedKey;
-    }
-  } catch (e) {
-    logger.warn("resolveDeliveryUid name search error:", e);
+  if (isChannel(safeNonProxyUid)) return safeNonProxyUid;
+  const data = await getCachedDeliveryCustomers();
+  if (safeNonProxyUid && safeNonProxyUid !== "invalid_key" && data[safeNonProxyUid]) return safeNonProxyUid;
+  const matches = Object.keys(data).filter(key => data[key] && normalizeCustomerName(data[key].name) === normName);
+  const active = matches.filter(key => data[key].status !== "done");
+  const candidates = active.length ? active : matches;
+  if (candidates.length > 1 || matches.filter(isChannel).length > 1) throw new Error("พบลูกค้าชื่อซ้ำ กรุณาเลือกรหัสลูกค้า");
+  if (candidates.length) {
+    _pendingProxyUids.delete(normName);
+    return candidates[0];
   }
 
   // If non-proxy UID, use sanitized UID as new key
@@ -224,11 +210,15 @@ export async function syncDeliveryCustomerForOwner(
       stockData = stockSnap.val() || {};
     }
 
-    const items = localBookingItems ?? bookingItems(stockData, ownerName);
+    const items = localBookingItems ?? bookingItems(stockData, ownerName, ownerUid);
     const deliveryUid = await resolveDeliveryUid(ownerUid, ownerName);
     let paymentType = "";
     const normKey = normName.replace(/[.#$[\]/]/g, "_");
-    if (_liveAddressBook) {
+    const channel = _liveChannels.get(normName);
+    if (channel === null || (channel && isChannel(ownerUid) && channel !== ownerUid)) {
+      // A name-only address book entry cannot disambiguate these buyers.
+      paymentType = "";
+    } else if (_liveAddressBook) {
       paymentType = _liveAddressBook[normKey]?.paymentType || "";
     } else if (Object.keys(items).length) {
       const snapshot = await get(dbRef(db, `address_book/${normKey}`));
@@ -243,6 +233,7 @@ export async function syncDeliveryCustomerForOwner(
     });
   } catch (e) {
     logger.error("syncDeliveryCustomerForOwner error:", e);
+    throw e;
   }
 }
 
@@ -316,6 +307,7 @@ export async function getShippingRequestedCustomers(targetCycle = null) {
     const delCustSnap = await get(dbRef(db, "delivery_customers"));
     const delCustData = delCustSnap ? delCustSnap.val() || {} : {};
 
+    const channels = channelIndex({}, delCustData);
     const rawMatched = [];
 
     // Strictly read from delivery_customers: active (non-done) with deliveryDate set
@@ -335,7 +327,7 @@ export async function getShippingRequestedCustomers(targetCycle = null) {
         const rawName = cust.name ? cust.name.trim() : "";
         // 🚨 Exclude Admin accounts (Admin is the seller/operator, not a customer)
         if (rawName && !isAdminUser(rawName)) {
-          rawMatched.push({ uid, cust, rawName });
+          rawMatched.push({ uid, cust: { ...cust, ambiguousName: channels.get(normalizeCustomerName(rawName)) === null }, rawName });
         }
       }
     });
@@ -423,25 +415,7 @@ export async function getLiveSalesSummary(videoId = null) {
     const stockVal = stockSnap ? stockSnap.val() : null;
 
     if (stockVal && typeof stockVal === "object") {
-      let totalSales = 0;
-      let soldCount = 0;
-      let pricedSoldCount = 0;
-
-      Object.values(stockVal).forEach((item) => {
-        if (!item || typeof item !== "object") return;
-        const owner = typeof item.owner === "string" ? item.owner.trim() : "";
-        if (!owner) return;
-        soldCount++;
-        const price = parseInt(item.price, 10);
-        if (!isNaN(price) && price > 0) {
-          totalSales += price;
-          pricedSoldCount++;
-        }
-      });
-
-      if (soldCount > 0 || totalSales > 0) {
-        return { totalSales, soldCount, pricedSoldCount };
-      }
+      return stockTotals(stockVal);
     }
 
     if (cleanVid !== "demo") {

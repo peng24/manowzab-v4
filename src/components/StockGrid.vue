@@ -364,33 +364,33 @@
 
                   <!-- 🏷️ Customer Status Micro-Badges (Address, Channel, Payment) -->
                   <div
-                    v-if="getCustomerMeta(person.owner)"
+                    v-if="getCustomerMeta(person.owner, person.uid)"
                     class="queue-cust-meta"
                   >
                     <span
-                      v-if="getCustomerMeta(person.owner).hasAddress"
+                      v-if="getCustomerMeta(person.owner, person.uid).hasAddress"
                       class="cust-mini-badge addr"
                       title="📍 มีที่อยู่จัดส่งแล้ว"
                     >
                       <i class="fa-solid fa-location-dot"></i>
                     </span>
                     <span
-                      v-if="getCustomerMeta(person.owner).contactChannel"
+                      v-if="getCustomerMeta(person.owner, person.uid).contactChannel"
                       class="cust-mini-badge channel"
-                      :class="getCustomerMeta(person.owner).contactChannel"
-                      :title="`ช่องทางติดต่อ: ${getChannelLabel(getCustomerMeta(person.owner).contactChannel)}`"
+                      :class="getCustomerMeta(person.owner, person.uid).contactChannel"
+                      :title="`ช่องทางติดต่อ: ${getChannelLabel(getCustomerMeta(person.owner, person.uid).contactChannel)}`"
                     >
-                      <i :class="getChannelIcon(getCustomerMeta(person.owner).contactChannel)"></i>
-                      <span class="mini-txt">{{ getChannelShortText(getCustomerMeta(person.owner).contactChannel) }}</span>
+                      <i :class="getChannelIcon(getCustomerMeta(person.owner, person.uid).contactChannel)"></i>
+                      <span class="mini-txt">{{ getChannelShortText(getCustomerMeta(person.owner, person.uid).contactChannel) }}</span>
                     </span>
                     <span
-                      v-if="getCustomerMeta(person.owner).paymentType"
+                      v-if="getCustomerMeta(person.owner, person.uid).paymentType"
                       class="cust-mini-badge pay"
-                      :class="getCustomerMeta(person.owner).paymentType"
-                      :title="`การจัดส่ง/ชำระเงิน: ${getCustomerMeta(person.owner).paymentType === 'cod' ? 'COD (เก็บปลายทาง)' : 'โอนเงิน'}`"
+                      :class="getCustomerMeta(person.owner, person.uid).paymentType"
+                      :title="`การจัดส่ง/ชำระเงิน: ${getCustomerMeta(person.owner, person.uid).paymentType === 'cod' ? 'COD (เก็บปลายทาง)' : 'โอนเงิน'}`"
                     >
-                      <i :class="getCustomerMeta(person.owner).paymentType === 'cod' ? 'fa-solid fa-box' : 'fa-solid fa-money-bill-transfer'"></i>
-                      <span class="mini-txt">{{ getCustomerMeta(person.owner).paymentType === 'cod' ? 'COD' : 'โอน' }}</span>
+                      <i :class="getCustomerMeta(person.owner, person.uid).paymentType === 'cod' ? 'fa-solid fa-box' : 'fa-solid fa-money-bill-transfer'"></i>
+                      <span class="mini-txt">{{ getCustomerMeta(person.owner, person.uid).paymentType === 'cod' ? 'COD' : 'โอน' }}</span>
                     </span>
                   </div>
 
@@ -459,11 +459,13 @@ import { useSmoothScroll } from "../composables/useSmoothScroll";
 import { ref as dbRef, onValue, get, remove, update, runTransaction } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { escapeHtml } from "../utils/dbUtils";
+import { captureItemEdit } from "../utils/itemEdit";
+import { sameBuyer, isChannel, channelIndex } from "../utils/bookingIdentity";
 import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
 import { resolveShippingCycleDate, formatDateToYYYYMMDD } from "../utils/chatParserUtils";
 import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } from "../utils/timeFormatUtils";
 import { formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
-import { hasProductImage } from "../utils/productImageUtils";
+import { hasProductImage, extractPreservedProductFields } from "../utils/productImageUtils";
 import Swal from "sweetalert2";
 
 const baseUrl = import.meta.env.BASE_URL || "/";
@@ -725,7 +727,7 @@ const currentNormCountsMap = computed(() => {
   const counts = {};
   Object.entries(stockStore.stockData).forEach(([id, item]) => {
     if (item?.owner) {
-      const norm = normalizeCustomerName(item.owner);
+      const norm = buyerKey(item.owner, item.uid);
       const customerKey = norm.replace(/[.#$[\]/]/g, "_");
       const customer = customerStore.deliveryByNormKey[customerKey];
       if (!isOutstandingBooking(customer?.sessions?.[systemStore.currentVideoId], id, item)) return;
@@ -742,7 +744,7 @@ const pastSessionCountsMap = computed(() => {
   const map = {};
   deliveryCustomers.value.forEach((cust) => {
     if (!cust || cust.status === "done" || !cust.name) return;
-    const norm = normalizeCustomerName(cust.name);
+    const norm = buyerKey(cust.name, cust.uid);
     if (!norm) return;
 
     let pastCount = 0;
@@ -775,7 +777,7 @@ const deliveryCountsMap = computed(() => {
 
     counts[norm] = total;
     if (cust.uid) counts[cust.uid] = total;
-    if (cust.name) counts[cust.name] = total;
+    if (cust.name && !isChannel(cust.uid)) counts[cust.name] = total;
   });
 
   // 2. Owners ที่อยู่ใน stock live แต่ไม่มีใน deliveryCustomers
@@ -801,7 +803,7 @@ function handleExternalJumpToItem(e) {
 function handleExternalShowOwnerItems(e) {
   const ownerName = e?.detail?.ownerName;
   if (ownerName && typeof ownerName === "string") {
-    showOwnerItems(ownerName);
+    showOwnerItems(ownerName, e?.detail?.uid);
   }
 }
 
@@ -857,9 +859,7 @@ function setQueueInputRef(el, index) {
   if (el) queueInputRefs.value[index] = el;
 }
 
-const soldCount = computed(
-  () => Object.values(stockStore.stockData || {}).filter((item) => item?.owner).length,
-);
+const soldCount = computed(() => stockStore.soldCount);
 
 const soldPercentage = computed(() => {
   if (stockStore.stockSize === 0) return 0;
@@ -1055,11 +1055,11 @@ function isUnsavedOwner(name) {
 }
 
 // 🏷️ Customer Metadata (Address, Channel, Payment) O(1) Memoized Lookup
-function getCustomerMeta(ownerName) {
+function getCustomerMeta(ownerName, uid) {
   if (!ownerName || typeof ownerName !== "string") return null;
   const rawName = ownerName.trim();
   if (!rawName) return null;
-  return customerStore.getCustomerMetaByName(rawName);
+  return customerStore.getCustomerMetaByName(rawName, uid);
 }
 
 function getChannelLabel(channel) {
@@ -1097,10 +1097,11 @@ const ownerItemCounts = computed(() => {
 // 👗 ดึงข้อมูลยอดจองสะสมจาก Database (ทุกรอบส่งที่ยังไม่จัดส่ง) + รวมของรอบปัจจุบันด้วย
 function getOwnerCount(ownerName, uid = null) {
   const map = deliveryCountsMap.value || {};
+  if (isChannel(uid)) return map[uid] || 0;
   if (uid && map[uid] !== undefined) {
     return map[uid];
   }
-  const norm = normalizeCustomerName(ownerName);
+  const norm = buyerKey(ownerName, uid);
   if (norm && map[norm] !== undefined) {
     return map[norm];
   }
@@ -1126,6 +1127,11 @@ function extractDateFromTitle(title) {
 
 // 👗 แสดงรายการสินค้าทั้งหมดของลูกค้าคนนี้ (รวมทุกวันสะสม) + ปุ่มลบ
 const activeOwnerName = ref(null);
+const activeOwnerUid = ref(null);
+const buyerChannels = computed(() => channelIndex(stockStore.stockData, customerStore.deliveryCustomersRaw));
+function buyerKey(name, uid) {
+  return isChannel(uid) ? uid : buyerChannels.value.get(normalizeCustomerName(name)) || normalizeCustomerName(name);
+}
 const pastItems = ref([]);
 
 // ฟอร์แมตเวลาจอง
@@ -1169,12 +1175,12 @@ function updateOwnerItemsModal() {
   const ownerName = activeOwnerName.value;
   const currentVideoId = systemStore.currentVideoId;
 
-  const customer = deliveryCustomers.value.find(c => normalizeCustomerName(c.name) === normalizeCustomerName(ownerName));
+  const customer = deliveryCustomers.value.find(c => isChannel(activeOwnerUid.value) ? c.uid === activeOwnerUid.value : normalizeCustomerName(c.name) === normalizeCustomerName(ownerName));
   // 1. ดึงรายการวันนี้
   const todayItems = [];
   Object.keys(stockStore.stockData).forEach((num) => {
     const item = stockStore.stockData[num];
-    if (item.owner === ownerName && isOutstandingBooking(customer?.sessions?.[currentVideoId], num, item)) {
+    if (sameBuyer(item, activeOwnerUid.value, ownerName) && isOutstandingBooking(customer?.sessions?.[currentVideoId], num, item)) {
       todayItems.push({
         num: parseInt(num),
         price: item.price || 0,
@@ -1262,17 +1268,15 @@ watch(
 );
 
 // 👗 แสดงรายการสินค้าทั้งหมดของลูกค้าคนนี้ (รวมทุกวันสะสม) + ปุ่มลบ
-async function showOwnerItems(ownerName) {
-  // หา UID จากรายการวันนี้ที่มีชื่อตรงกัน
-  let uid = null;
-  Object.values(stockStore.stockData).forEach((item) => {
-    if (item.owner === ownerName && item.uid) {
-      uid = item.uid;
-    }
-  });
-
+async function showOwnerItems(ownerName, requestedUid = null) {
+  const channel = buyerChannels.value.get(normalizeCustomerName(ownerName));
+  if (channel === null && !isChannel(requestedUid)) {
+    await Swal.fire({ icon: "warning", title: "มีลูกค้าชื่อซ้ำ กรุณาเลือกจากรายการของบัญชีที่ต้องการ" });
+    return;
+  }
+  const uid = isChannel(requestedUid) ? requestedUid : channel || requestedUid;
   const cust = deliveryCustomers.value.find(
-    (c) => (uid && c.uid === uid) || c.name === ownerName
+    c => isChannel(uid) ? c.uid === uid : c.name === ownerName
   );
 
   const currentVideoId = systemStore.currentVideoId;
@@ -1291,6 +1295,7 @@ async function showOwnerItems(ownerName) {
     cleanupOwnerModal = null;
   }
 
+  activeOwnerUid.value = uid;
   activeOwnerName.value = ownerName;
   pastItems.value = [];
 
@@ -1340,7 +1345,7 @@ async function showOwnerItems(ownerName) {
         if (result.isConfirmed) {
           if (isToday) {
             // ลบรายการของวันนี้ตามปกติ (ระบุ uid และ ownerName เพื่อให้เลื่อนคิวสำรองและเก็บราคาไว้)
-            await stockStore.processCancel(num, uid, ownerName);
+            await stockStore.processCancel(num, uid, ownerName, vid);
           } else {
             // ลบรายการของวันก่อนหน้า (Past Session) อย่างปลอดภัยด้วย Transaction (เลื่อนคิวสำรอง/เก็บราคา)
             const pastItemRef = dbRef(db, `stock/${vid}/${num}`);
@@ -1351,8 +1356,7 @@ async function showOwnerItems(ownerName) {
 
               const isOwnerMatch =
                 (!uid && !ownerName) ||
-                (uid && currentData.uid === uid) ||
-                (ownerName && normalizeCustomerName(currentData.owner) === normalizeCustomerName(ownerName));
+                sameBuyer(currentData, uid, ownerName);
 
               if (isOwnerMatch) {
                 if (currentData.queue && currentData.queue.length > 0) {
@@ -1369,19 +1373,8 @@ async function showOwnerItems(ownerName) {
                     backdated: next.backdated || null,
                   };
                 } else {
-                  const preservedPrice = Number(currentData.price);
-                  const hasPrice = !isNaN(preservedPrice) && preservedPrice > 0;
-                  const preservedDetails =
-                    typeof currentData.details === "string" && currentData.details.trim()
-                      ? currentData.details.trim()
-                      : "";
-                  if (hasPrice || preservedDetails) {
-                    const kept = {};
-                    if (hasPrice) kept.price = preservedPrice;
-                    if (preservedDetails) kept.details = preservedDetails;
-                    return kept;
-                  }
-                  return null;
+                  const kept = extractPreservedProductFields(currentData);
+                  return Object.keys(kept).length ? kept : null;
                 }
               }
               return currentData;
@@ -1417,10 +1410,10 @@ async function showOwnerItems(ownerName) {
           }
 
           const remainingTodayCount = Object.values(stockStore.stockData).filter(
-            (item) => item && item.owner === ownerName
+            (item) => sameBuyer(item, uid, ownerName)
           ).length;
           if (remainingTodayCount + pastItems.value.length > 0) {
-            await showOwnerItems(ownerName);
+            await showOwnerItems(ownerName, uid);
           } else {
             Swal.fire({
               icon: 'success',
@@ -1433,7 +1426,7 @@ async function showOwnerItems(ownerName) {
           }
         } else {
           // หากกดยกเลิกการลบ ให้เปิดป๊อปอัปรายการของลูกค้าคนนี้กลับขึ้นมาเหมือนเดิม
-          await showOwnerItems(ownerName);
+          await showOwnerItems(ownerName, uid);
         }
       };
 
@@ -1485,7 +1478,7 @@ async function showOwnerItems(ownerName) {
 
         Object.keys(stockData).forEach((num) => {
           const item = stockData[num];
-          if ((item.owner === ownerName || (item.uid && cust.uid && item.uid === cust.uid)) && isOutstandingBooking(cust.sessions?.[vid], num, item)) {
+          if (sameBuyer(item, cust.uid, ownerName) && isOutstandingBooking(cust.sessions?.[vid], num, item)) {
             fetchedPastItems.push({
               num: parseInt(num),
               price: item.price || 0,
@@ -1756,11 +1749,13 @@ function resolveUidForCustomerName(ownerName, fallbackPrefix = "manual") {
   return `${fallbackPrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+let editSnapshot;
 function openQueueModal(num) {
   const item = getStockItem(num);
   editingId.value = num;
   editingPrice.value = item.price || 0;
   editingDetails.value = formatFullStockDetails(item);
+  editSnapshot = captureItemEdit(systemStore.currentVideoId, num, item, editingDetails.value);
   tempQueue.value = [];
   if (item.owner) {
     tempQueue.value.push({
@@ -1967,6 +1962,11 @@ async function saveQueueChanges(preventClose = false) {
   const currentDbItem = getStockItem(num);
 
   // กรองรายการที่มีชื่อจริง และรีเซ็ต/หา UID ใหม่เมื่อมีการเปลี่ยนเป็นลูกค้าคนอื่น (กันยอดไขว้กับ UID เจ้าของเดิม)
+  if (tempQueue.value.some(person => person.owner && buyerChannels.value.get(normalizeCustomerName(person.owner)) === null &&
+    (!isChannel(person.uid) || normalizeCustomerName(person.owner) !== normalizeCustomerName(person.originalOwner)))) {
+    await Swal.fire({ icon: "warning", title: "ชื่อตรงกับหลายบัญชี กรุณาแยกชื่อเล่นก่อนแก้คิว" });
+    return false;
+  }
   const validQueue = tempQueue.value
     .filter((item) => item && typeof item.owner === "string" && item.owner.trim().length > 0)
     .map((entry) => {
@@ -1985,7 +1985,7 @@ async function saveQueueChanges(preventClose = false) {
     });
 
   const newOwnerName = validQueue.length > 0 ? validQueue[0].owner.trim() : null;
-  const oldOwnerName = currentDbItem.owner;
+  const oldOwnerName = editSnapshot.original.owner;
 
   let newData = null;
   if (validQueue.length > 0) {
@@ -2026,6 +2026,18 @@ async function saveQueueChanges(preventClose = false) {
     }
   }
 
+  const draft = newData || {
+    price: Number(editingPrice.value) > 0 ? Number(editingPrice.value) : null,
+    details: String(editingDetails.value || "").trim() || null,
+    owner: null, queue: null,
+  };
+  try {
+    await stockStore.updateItemData(num, draft, false, editSnapshot);
+  } catch (error) {
+    await Swal.fire({ icon: "warning", title: "บันทึกไม่ได้", text: error.message });
+    return false;
+  }
+
   // Logic Update: Smart TTS handling
   if (oldOwnerName && !newOwnerName) {
     // Case 1: Cancel (Deleted)
@@ -2040,26 +2052,6 @@ async function saveQueueChanges(preventClose = false) {
     } else {
       logger.log("✏️ Typo fix detected. Silent update.");
     }
-  }
-
-  // แก้ไขบั๊กไม่ยอมลบชื่อคนจองเวลามีราคา
-  if (newData) {
-    await stockStore.updateItemData(num, newData);
-  } else {
-    // เคลียร์ข้อมูลคนจองทั้งหมด แต่ยังเก็บราคาและสเปก/ไซส์ไว้ (ถ้ามี)
-    const cleanPrice = Number(editingPrice.value) || 0;
-    const cleanDetails = typeof editingDetails.value === "string" ? editingDetails.value.trim() : "";
-    await stockStore.updateItemData(num, {
-      price: cleanPrice > 0 ? cleanPrice : null,
-      details: cleanDetails || null,
-      size: null,
-      owner: null,
-      uid: null,
-      queue: null,
-      time: null,
-      source: null,
-      backdated: null,
-    });
   }
 
   if (preventClose === true) {
@@ -2078,7 +2070,7 @@ async function saveQueueChanges(preventClose = false) {
 }
 
 async function saveAndNavigate(direction) {
-  await saveQueueChanges(true); // Save but prevent modal close
+  if (await saveQueueChanges(true) === false) return; // Save but prevent modal close
 
   let nextId = editingId.value;
   if (direction === 'prev') {
@@ -2232,6 +2224,7 @@ watch(
     tempQueue.value = [
       {
         owner: incomingItem.owner,
+        originalOwner: incomingItem.owner,
         uid: incomingItem.uid || "unknown",
         time: incomingItem.time || Date.now(),
         source: incomingItem.source || "chat",
@@ -2244,6 +2237,10 @@ watch(
       tempQueue.value.push(...JSON.parse(JSON.stringify(incomingItem.queue)));
     }
 
+    if (editSnapshot?.videoId === systemStore.currentVideoId) {
+      editSnapshot.original = { ...editSnapshot.original, owner: incomingItem.owner,
+        uid: incomingItem.uid, time: incomingItem.time, queue: incomingItem.queue };
+    }
     // 🔊 Notify admin with SFX
     playSfx();
   },

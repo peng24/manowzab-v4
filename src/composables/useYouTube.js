@@ -1,4 +1,4 @@
-import { ref, onUnmounted } from "vue";
+import { ref, onUnmounted, watch } from "vue";
 import { useSystemStore } from "../stores/system";
 import { useChatStore } from "../stores/chat";
 import { ref as dbRef, set, get, update } from "firebase/database";
@@ -117,23 +117,32 @@ export function useYouTube() {
   }
 
   let connectGeneration = 0;
+  let pollingVideoId = "";
+  watch(() => systemStore.currentVideoId, next => {
+    if (pollingVideoId && pollingVideoId !== next) {
+      disconnect();
+      systemStore.statusChat = "idle";
+      systemStore.statusApi = "idle";
+    }
+  }, { flush: "sync" });
 
   /**
    * Connects to a YouTube Video.
    * Fetches metadata, initializes chat polling, and starts viewer tracking.
    *
    * @param {string} videoId - The YouTube Video ID.
-   * @returns {Promise<boolean>} True if connection successful with active live chat, false otherwise.
+   * @returns {Promise<boolean|null>} True for live chat, false for replay, null for superseded attempts.
    */
   async function connectVideo(videoId) {
     const gen = ++connectGeneration;
+    const originalBoard = systemStore.currentVideoId;
     try {
       logger.youtube("Connecting to video:", videoId);
       logger.youtube("Direct Mode: Fetching YouTube API...");
 
       const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,liveStreamingDetails&id=${encodeURIComponent(videoId)}`;
       const data = await smartFetch(url);
-      if (gen !== connectGeneration) return false;
+      if (gen !== connectGeneration || originalBoard !== systemStore.currentVideoId) return null;
 
       if (!data.items || data.items.length === 0) {
         throw new Error("Invalid Video ID");
@@ -198,6 +207,7 @@ export function useYouTube() {
         chatStore.streamStartTime = Date.now();
       }
 
+      chatStore.streamVideoId = videoId;
       // Check for Live Chat ID
       if (item.liveStreamingDetails?.activeLiveChatId) {
         activeChatId.value = item.liveStreamingDetails.activeLiveChatId;
@@ -234,10 +244,20 @@ export function useYouTube() {
 
         // Start Chat Service
         chatService.liveChatId = activeChatId.value;
+        pollingVideoId = videoId;
+        const isCurrent = () => gen === connectGeneration && videoId === systemStore.currentVideoId;
         chatService.startPolling(videoId, async (msg) => {
-          // ✅ DEBUG: Log complete message structure from YouTube API
-          logger.debug("RAW YouTube API Message:", msg);
-          if (processMessageFunc) await processMessageFunc(msg);
+          if (!isCurrent()) return;
+          try {
+            await processMessageFunc(msg, videoId, isCurrent);
+          } catch (error) {
+            // An order may already have committed. Never replay that business action.
+            logger.error("Chat processing failed", videoId, msg.id, error);
+            if (isCurrent()) {
+              systemStore.statusChat = "warn";
+              Swal.fire({ icon: "warning", title: "แชทบางรายการไม่สำเร็จ", text: "กรุณาตรวจสอบออเดอร์บนกระดานก่อนทำรายการซ้ำ" });
+            }
+          }
         });
 
         // Start Viewer Count Loop
@@ -263,7 +283,7 @@ export function useYouTube() {
         return false;
       }
     } catch (e) {
-      if (gen !== connectGeneration) return false;
+      if (gen !== connectGeneration || originalBoard !== systemStore.currentVideoId) return null;
       logger.error("Connect video error:", e);
       systemStore.statusApi = "err";
       throw e;
@@ -407,6 +427,7 @@ export function useYouTube() {
    * Disconnects from YouTube, stops polling, and resets state.
    */
   function disconnect() {
+    pollingVideoId = "";
     connectGeneration++;
     logger.youtube("Disconnecting...");
     systemStore.isConnected = false;

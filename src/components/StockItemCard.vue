@@ -70,14 +70,14 @@
         v-if="item.owner && ownerCount >= 1"
         class="owner-count-badge"
         :title="`${item.owner} จองทั้งหมด ${ownerCount} ชิ้น — คลิกเพื่อจัดการ`"
-        @click.stop="$emit('show-owner', item.owner)"
+        @click.stop="$emit('show-owner', item.owner, item.uid)"
       >×{{ ownerCount }}</div>
 
       <div
         v-if="item.owner && !hasAddress"
         class="no-addr-indicator"
         :title="`${item.owner} ยังไม่มีที่อยู่จัดส่งในระบบ`"
-        @click.stop="$emit('show-owner', item.owner)"
+        @click.stop="$emit('show-owner', item.owner, item.uid)"
       >
         <span class="no-addr-dot"></span>รอที่อยู่
       </div>

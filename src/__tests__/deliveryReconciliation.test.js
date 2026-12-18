@@ -80,3 +80,70 @@ describe('selective delivery reconciliation', () => {
     expect(deliverySyncPlan(stock, {}, 'live').get('a').items).toEqual(bookingItems(stock, 'A'));
   });
 });
+
+it("separates channel IDs even with identical display names", () => {
+  const stock = {
+    1: { owner: "Same", uid: "UCcustomerA", price: 50 },
+    2: { owner: "Same", uid: "UCcustomerB", price: 80 },
+    3: { owner: "Renamed", uid: "UCcustomerA", price: 100 },
+  };
+  const plan = deliverySyncPlan(stock, {}, "live");
+  expect(plan.size).toBe(2);
+  for (const owner of plan.values()) {
+    expect(owner.items).toEqual(bookingItems(stock, owner.name, owner.uid));
+  }
+  expect(Object.keys(bookingItems(stock, "Same", "UCcustomerA"))).toEqual(["1", "3"]);
+});
+
+it("retries failed owners only and forgets retries on logout", async () => {
+  const { state, sync } = setup(2);
+  sync.mockRejectedValueOnce(new Error("temporary"));
+  await flush();
+  await flush();
+  expect(sync).toHaveBeenCalledTimes(3);
+  expect(sync.mock.calls[2][0]).toBe("Customer 0");
+  sync.mockRejectedValueOnce(new Error("temporary"));
+  state.stock[1].price = 200;
+  await flush();
+  state.allowed = false;
+  await flush();
+  expect(sync).toHaveBeenCalledTimes(4);
+});
+
+it("ignores a local listener echo while the write is still awaiting acknowledgement", async () => {
+  const { state, sync } = setup(1);
+  sync.mockImplementation(async () => {
+    state.customers = { "uid-0": { name: "Customer 0", sessions: { "live-one": { count: 1 } } } };
+    await nextTick();
+  });
+  await flush();
+  await flush();
+  await flush();
+  expect(sync).toHaveBeenCalledTimes(1);
+});
+
+it("keeps one request in flight even for slow acknowledgements", async () => {
+  const { state, sync } = setup(1);
+  let release;
+  sync.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  await flush();
+  state.customers = { other: { name: "X" } };
+  await flush();
+  expect(sync).toHaveBeenCalledTimes(1);
+  release();
+  state.stock[1].price = 110;
+  await flush();
+  expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it("does not issue a clearing write by name when a proxy resolves to a channel", async () => {
+  const { state, sync } = setup(1);
+  state.stock[1].uid = 'proxy-1';
+  await flush();
+  sync.mockClear();
+  state.customers = { UCcustomerA: { name: "Customer 0" } };
+  await flush();
+  expect(sync).toHaveBeenCalledTimes(1);
+  expect(sync.mock.calls[0][1]).toBe("UCcustomerA");
+  expect(sync.mock.calls[0][4]["1"].price).toBe(100);
+});

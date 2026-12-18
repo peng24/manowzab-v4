@@ -159,6 +159,22 @@ describe("YouTubeLiveChat - Fast Stream End Detection (offlineAt / liveChatEnded
     expect(chat.currentKeyIndex).toBe(0);
   });
 
+  it("retries an unacknowledged item without repeating completed neighbors", async () => {
+    const chat = new YouTubeLiveChat(["mock"]);
+    chat.liveChatId = "room";
+    chat.isPolling = true;
+    const items = ["a", "b"].map(id => ({id, snippet: {publishedAt:"2026-12-01T10:00:00Z"}}));
+    globalThis.fetch = vi.fn().mockResolvedValue({json: async () => ({ items })});
+    chat.onMessage = vi.fn().mockRejectedValueOnce(new Error("transient")).mockResolvedValue(undefined);
+    try {
+      await chat.loadChat();
+      clearTimeout(chat.timeoutId);
+      await chat.loadChat();
+      expect(chat.onMessage.mock.calls.map(([msg]) => msg.id)).toEqual(["a", "b", "a"]);
+      expect(chat.failedDeliveries.size).toBe(0);
+    } finally { chat.stopPolling(); }
+  });
+
   it("processes final items first then notifies onChatEnded once when offlineAt is returned", async () => {
     const chat = new YouTubeLiveChat(["key-1"], 0);
     const events = [];

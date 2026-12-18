@@ -3,7 +3,7 @@
     <div class="sidebar-header">
       <span>รายการย้อนหลัง</span>
       <div class="flex gap-1">
-        <button class="btn-icon-sm-danger" @click="$emit('open-cleanup')" title="ล้างประวัติย้อนหลังเกิน 3 เดือน">
+        <button class="btn-icon-sm-danger" @click="$emit('open-cleanup')" title="ล้างประวัติย้อนหลังเกิน 90 วัน">
           <i class="fa-solid fa-broom"></i>
         </button>
         <button class="btn-icon-sm" @click="$emit('fix-data')" title="คำนวณยอดใหม่ (Fix Data)">

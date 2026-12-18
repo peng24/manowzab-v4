@@ -8,6 +8,9 @@ import { useSystemStore } from "../stores/system";
 import { resolveStoredProxyName } from "../utils/chatDisplayUtils";
 import { logger } from "../utils/logger";
 
+import { stockTotals } from '../utils/stockTotals';
+import { protectedSessions, historyCutoff, deleteSessions } from "../utils/historyCleanup";
+
 export function useHistory() {
     const historyList = ref([]);
     const isLoading = ref(false);
@@ -276,24 +279,9 @@ export function useHistory() {
      * Removes all nodes associated with a videoId cleanly (no orphaned data)
      */
     async function deleteHistory(videoId) {
-        if (!videoId) return;
-
-        try {
-            await Promise.all([
-                remove(dbRef(db, `history/${videoId}`)).catch(e => logger.warn(`History cleanup warning:`, e)),
-                remove(dbRef(db, `chats/${videoId}`)).catch(e => logger.warn(`Chats cleanup warning:`, e)),
-                remove(dbRef(db, `stock/${videoId}`)).catch(e => logger.warn(`Stock cleanup warning:`, e)),
-                remove(dbRef(db, `settings/${videoId}`)).catch(e => logger.warn(`Settings cleanup warning:`, e)),
-                remove(dbRef(db, `voice_chats/${videoId}`)).catch(e => logger.warn(`Voice chats cleanup warning:`, e)),
-                remove(dbRef(db, `system/shipping/${videoId}`)).catch(e => logger.warn(`Shipping cleanup warning:`, e))
-            ]);
-
-            // Refresh list
-            await fetchHistoryList();
-        } catch (error) {
-            console.error("❌ Delete History Error:", error);
-            throw error;
-        }
+        const deleted = await deleteSessions([videoId], () => useSystemStore().currentVideoId, false);
+        if (!deleted.length) throw new Error("ไลฟ์นี้กำลังเปิดอยู่หรือยังมีสินค้าค้างส่ง");
+        await fetchHistoryList();
     }
 
     /**
@@ -301,7 +289,8 @@ export function useHistory() {
      * @returns {Promise<Object>} Preview details
      */
     async function getCleanupPreview() {
-        const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
+        const cutoff = historyCutoff();
+        const protectedIds = await protectedSessions();
         
         // Ensure historyList is up to date
         await fetchHistoryList();
@@ -317,7 +306,7 @@ export function useHistory() {
             item =>
                 typeof item.timestamp === "number" &&
                 item.timestamp > 0 &&
-                item.timestamp < ninetyDaysAgo &&
+                item.timestamp < cutoff && !protectedIds.has(item.videoId) &&
                 item.videoId &&
                 item.videoId !== activeVid
         );
@@ -370,28 +359,9 @@ export function useHistory() {
      */
     async function deleteMultipleHistory(videoIds) {
         if (!Array.isArray(videoIds) || !videoIds.length) return;
-        const validIds = videoIds.filter(
-            (id) => typeof id === "string" && id.trim().length > 0 && !/[.#$[\]/]/.test(id)
-        );
-        if (!validIds.length) return;
-        
-        const deletePromises = validIds.map(async (videoId) => {
-            try {
-                await Promise.all([
-                    remove(dbRef(db, `history/${videoId}`)).catch(e => logger.warn(`History cleanup warning:`, e)),
-                    remove(dbRef(db, `chats/${videoId}`)).catch(e => logger.warn(`Chats cleanup warning:`, e)),
-                    remove(dbRef(db, `stock/${videoId}`)).catch(e => logger.warn(`Stock cleanup warning:`, e)),
-                    remove(dbRef(db, `settings/${videoId}`)).catch(e => logger.warn(`Settings cleanup warning:`, e)),
-                    remove(dbRef(db, `voice_chats/${videoId}`)).catch(e => logger.warn(`Voice chats cleanup warning:`, e)),
-                    remove(dbRef(db, `system/shipping/${videoId}`)).catch(e => logger.warn(`Shipping cleanup warning:`, e))
-                ]);
-            } catch (err) {
-                console.error(`❌ Error deleting history for ${videoId}:`, err);
-            }
-        });
-        
-        await Promise.all(deletePromises);
+        const removed = await deleteSessions(videoIds, () => useSystemStore().currentVideoId);
         await fetchHistoryList();
+        return removed;
     }
 
     /**
@@ -408,19 +378,7 @@ export function useHistory() {
                 
                 if (snap.exists()) {
                     const stockData = snap.val();
-                    let totalSales = 0;
-                    let totalItems = 0;
-                    
-                    Object.values(stockData || {}).forEach(order => {
-                        if (!order || !order.owner) return;
-                        totalItems++;
-                        if (order.price) {
-                            const p = parseInt(order.price, 10);
-                            if (!isNaN(p) && p > 0) {
-                                totalSales += p;
-                            }
-                        }
-                    });
+                    const { totalSales, soldCount: totalItems } = stockTotals(stockData);
 
                     // Update History Node
                     await update(dbRef(db, `history/${item.videoId}`), {

@@ -95,7 +95,7 @@ import {
 } from "../utils/chatParserUtils";
 
 // 🚀 Pre-compiled Module-Scoped Regexes (Zero allocation per chat message)
-const SPLIT_NUMS_REGEX = /(?:[\s,_/-]+|\.\s+|\s*(?:และ|เเละ|กับ|กะ)\s*)+/;
+const SPLIT_NUMS_REGEX = /(?:[\s,_/+-]+|\.\s+|\s*(?:และ|เเละ|กับ|กะ)\s*)+/;
 const BACKDATED_ORDER_REGEX = /เมื่อวาน|เมือวาน|ย้อนหลัง|รอบเมื่อวาน/i;
 const STRIP_LEADING_NON_LETTER_REGEX = /^[^\u0E00-\u0E7Fa-zA-Z]+/;
 const STRIP_EDGE_PUNCT_REGEX = /^[^\w\u0E00-\u0E7F]+|[^\w\u0E00-\u0E7F]+$/g;
@@ -120,7 +120,7 @@ function extractRawCancelTarget(raw) {
     .trim();
   return cleaned.length >= 2 ? cleaned : null;
 }
-const SHIP_NOW_REGEX = /(?:จัด)?ส(?:่ง|ง่)(?:ได้)?เ+ลย|ส(?:่ง|ง่)ได้(?:ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ)|ส(?:่ง|ง่)(?:วันนี้|ครับ|ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ|ด้วย)|พร้อมส(?:่ง|ง่)|ขอส(?:่ง|ง่)(?!\s*(?:รูป|ภาพ))|แจ้งส(?:่ง|ง่)|รวมส(?:่ง|ง่)|^ส(?:่ง|ง่)$/;
+const SHIP_NOW_REGEX = /(?:จัด)?ส(?:่ง|ง่)(?:ได้)?เ+ลย|ส(?:่ง|ง่)ได้(?:ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ)|ส(?:่ง|ง่)(?:วันนี้|ครับ|ค่ะ|คะ|นะคะ|นะครับ|จ้า|จ้ะ|นะ|ด้วย)|พร้อมส(?:่ง|ง่)|ขอส(?:่ง|ง่)(?!\s*(?:รูป|ภาพ|หลังปีใหม่|ปีหน้า|เดือนหน้า|อาทิตย์หน้า|สัปดาห์หน้า|หลังสงกรานต์|หลังวันหยุด|หลังหยุดยาว))|แจ้งส(?:่ง|ง่)|รวมส(?:่ง|ง่)|^ส(?:่ง|ง่)$/;
 const TRANSFER_SLIP_REGEX = /โอนแล้ว|แจ้งโอน|ส่งสลิป|สลิป/;
 const STRIP_PREFIX_OF_REGEX = /^(?:ของพี่|ของ|พี่)\s*/;
 const STRIP_BUY_VERB_REGEX = /f|cf|รับ|เอา|=/gi;

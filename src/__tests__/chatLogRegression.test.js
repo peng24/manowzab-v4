@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseIntentDetails, extractAdminCustomerName, extractCustomerSelfName,
-  explicitBuyRegex, isAdminSizeSelectionNote } from '../utils/chatParserUtils';
+  explicitBuyRegex, isAdminSizeSelectionNote, isHoldOnlyRequest, isReadyToShipSignal } from '../utils/chatParserUtils';
 
 // Reviewed October 20/21/23/27/28 log examples. No author IDs, handles or contact details.
 describe('reviewed chat log regressions — 2026-10-31', () => {
@@ -433,5 +433,63 @@ describe('reviewed chat log regressions — 2026-10-31', () => {
     expect(extractAdminCustomerName('มะลิ มีเดรสสายเดี่ยวอีกไหมสักตัว')).toBe('มะลิ');
     expect(extractAdminCustomerName('มะลิ ขอดูที่มะลิเอฟไว้หน่อย 3ตัว')).toBe('มะลิ');
     expect(parseIntentDetails('11 เจ๊แมว')).toMatchObject({ type: 'SINGLE_BUY', itemId: 11, customerName: 'เจ๊แมว' });
+  });
+
+  // Audited Dec 14 (rfaEjZxohHw, 28 rows), Dec 16 (o5oJh22fxYM, 40 rows), Dec 17 (Knkgi0NRFMk, 31 rows) live chat CSVs
+  it('handles Dec 14-17 P0/P1/P2 regressions: negation (52พี่ไม่ได้เอฟนะ), comparison question (เหมือนกันไม่ค่ะ), chest-range fit (44-46 พี่ได้คะนาว), ยืดใหม่คะ, post-holiday hold, plus-sign multi-buy, รับค่ะ///26ดูชัดๆๆ, and self-name guards', () => {
+    // P0.1: Negation "ไม่ได้เอฟ" must never book
+    expect(parseIntentDetails('52พี่ไม่ได้เอฟนะ')).toMatchObject({ type: 'NEGATION', method: 'negation-guard' });
+    expect(parseIntentDetails('พี่ไม่ได้เอฟ 52')).toMatchObject({ type: 'NEGATION', method: 'negation-guard' });
+
+    // P0.2: Comparison question with typo "ไม่ค่ะ" (= "ไหมค่ะ") must not trigger multi-buy or fake proxy name
+    expect(parseIntentDetails('น้องนาว 17 กับ 35 แบบเหมือนกันไม่ค่ะ')).toMatchObject({ type: 'QUESTION' });
+    expect(extractAdminCustomerName('น้องนาว 17 กับ 35 แบบเหมือนกันไม่ค่ะ')).toBeNull();
+
+    // P0.3: Chest size range with fit commentary must not book, while real ranges/explicit buys still work
+    expect(parseIntentDetails('44-46 พี่ได้คะนาว')).toMatchObject({ type: 'QUESTION', method: 'size-range-guard' });
+    expect(parseIntentDetails('11-14')).toMatchObject({ type: 'MULTI_BUY', itemIds: [11, 14] });
+    expect(parseIntentDetails('รับ 44-46')).toMatchObject({ type: 'MULTI_BUY', itemIds: [44, 46] });
+
+    // P0.4: Typo "ยืดใหม่คะ" (= "ยืดไหมคะ") must be QUESTION and never book or auto-learn "ยืดใหม่"
+    expect(parseIntentDetails('19 ยืดใหม่คะ')).toMatchObject({ type: 'QUESTION', method: 'number-with-question-guard' });
+    expect(extractCustomerSelfName('19 ยืดใหม่คะ')).toBeNull();
+    expect(parseIntentDetails('สีส้มหรือคะผ้ายืดใหม่คะ')).toMatchObject({ type: 'QUESTION' });
+
+    // P0.5: Post-holiday / deferred shipping must be HOLD (not ready-to-ship)
+    for (const msg of ['ขอส่งหลังปีใหม่นะค่ะ', 'ของพี่หลังปีใหม่นาว']) {
+      expect(parseIntentDetails(msg)).toMatchObject({ type: 'SHIPPING', method: 'hold-keyword', customerName: null });
+      expect(isHoldOnlyRequest(msg)).toBe(true);
+      expect(isReadyToShipSignal(msg)).toBe(false);
+    }
+
+    // P1.1: Plus-sign multi-buy separator (8 items in one message)
+    expect(parseIntentDetails('38 และ42และ 48_7+15+19+27+32')).toMatchObject({
+      type: 'MULTI_BUY',
+      itemIds: [38, 42, 48, 7, 15, 19, 27, 32],
+    });
+
+    // P1.2: Explicit buy with polite particle + slashes + trailing "ดูชัดๆๆ" must book, not TRY_ITEM
+    expect(parseIntentDetails('รับค่ะ///26ดูชัดๆๆ')).toMatchObject({
+      type: 'SINGLE_BUY',
+      itemId: 26,
+      method: 'explicit-keyword',
+    });
+
+    // P1.3: Block fake self-names & classify "ตัวไหนคะ" as QUESTION
+    expect(extractCustomerSelfName('ไม่เทจ้า')).toBeNull();
+    expect(extractCustomerSelfName('และเสือคลุมด้วย')).toBeNull();
+    expect(extractCustomerSelfName('ตัวไหนคะ')).toBeNull();
+    expect(parseIntentDetails('ไม่เทจ้า').type).toBe('UNKNOWN');
+    expect(parseIntentDetails('และเสือคลุมด้วย').type).toBe('UNKNOWN');
+    expect(parseIntentDetails('ตัวไหนคะ').type).toBe('QUESTION');
+
+    // P2.1–P2.5: Question particle ป่ะ, แอบดู greeting, รอง...ไห้ดู typo, admin try-desc suffix, proxy cleanup
+    expect(parseIntentDetails('ใช่ 13 ป่ะ')).toMatchObject({ type: 'QUESTION' });
+    expect(parseIntentDetails('สบายดีค่ะแม่แอบดูหนูตรอด').type).toBe('UNKNOWN');
+    expect(parseIntentDetails('นาวรอง49ไห้ดูหน่อย')).toMatchObject({ type: 'TRY_ITEM', itemId: 49 });
+    expect(extractAdminCustomerName('ขอดูฟรีไซส์ที่คู่กับสีเขียว ประนอม เปรมปรีดา')).toBe('ประนอม เปรมปรีดา');
+    expect(extractAdminCustomerName('รวมของเก่าด้วยนะคะสองตัว')).toBeNull();
+    expect(extractAdminCustomerName('รับคะส่งเลยสองตัวคะ')).toBeNull();
+    expect(parseIntentDetails('ไปโล้ดดด 70ตัว///').type).toBe('UNKNOWN');
   });
 });

@@ -312,4 +312,53 @@ describe('actual chat processor log safety', () => {
     await process('น่าจะเล็ก');
     expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
   });
+
+  it('enforces Dec 14-17 processor safety: blocks 52พี่ไม่ได้เอฟนะ / 44-46 พี่ได้คะนาว / 19 ยืดใหม่คะ / ขอส่งหลังปีใหม่ auto-ship, books plus-sign multi-buy & รับค่ะ///26ดูชัดๆๆ, and preserves admin try suffix', async () => {
+    state.nick.hasNickname.mockReturnValue(false);
+
+    // Must NOT book on negation, chest-range fit, comparison question, or ยืดใหม่คะ
+    for (const nonBuy of [
+      '52พี่ไม่ได้เอฟนะ',
+      'น้องนาว 17 กับ 35 แบบเหมือนกันไม่ค่ะ',
+      '44-46 พี่ได้คะนาว',
+      '19 ยืดใหม่คะ',
+    ]) {
+      state.stock.processOrder.mockClear();
+      state.update.mockClear();
+      await process(nonBuy);
+      expect(state.stock.processOrder).not.toHaveBeenCalled();
+      expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+    }
+
+    // Must NOT auto-schedule deliveryDate or ready flag for "ขอส่งหลังปีใหม่นะค่ะ"
+    state.update.mockClear();
+    const holdChat = await process('ขอส่งหลังปีใหม่นะค่ะ');
+    expect(holdChat.type).toBe('shipping');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(false);
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('system/shipping/'))).toBe(false);
+
+    // Must book all 8 items in plus-sign multi-buy
+    state.stock.processOrder.mockClear();
+    const multiChat = await process('38 และ42และ 48_7+15+19+27+32');
+    expect(state.stock.processOrder.mock.calls.map(c => c[0])).toEqual([38, 42, 48, 7, 15, 19, 27, 32]);
+    expect(multiChat.type).toBe('buy');
+
+    // Must book #26 on "รับค่ะ///26ดูชัดๆๆ"
+    state.stock.processOrder.mockClear();
+    const slashBuy = await process('รับค่ะ///26ดูชัดๆๆ');
+    expect(state.stock.processOrder).toHaveBeenCalledTimes(1);
+    expect(state.stock.processOrder.mock.calls[0][0]).toBe(26);
+    expect(slashBuy.type).toBe('buy');
+
+    // Must NOT auto-learn fake self-names
+    state.update.mockClear();
+    await process('ไม่เทจ้า');
+    await process('และเสือคลุมด้วย');
+    await process('ตัวไหนคะ');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+
+    // Admin try note with customer suffix must carry proxyCustomerName
+    const adminNote = await process('ขอดูฟรีไซส์ที่คู่กับสีเขียว ประนอม เปรมปรีดา', true);
+    expect(adminNote.proxyCustomerName).toBe('ประนอม เปรมปรีดา');
+  });
 });

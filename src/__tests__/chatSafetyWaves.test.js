@@ -608,3 +608,72 @@ describe("Wave 5 (P2): Admin Notes, สวัสดื Guard, Multi-Item Smart A
     expect(c2.proxyCustomerName).toBe("มะลิ");
   });
 });
+
+describe("Wave D (Historical 36-Live Audit + Customer Typing Habit Coverage)", () => {
+  it.each([
+    "แม่อก 44 จ้าแต่ไว้ใส่นอน",
+    "ปกติใส่อก 46 ค่ะ",
+    "ตัวนี้อก 48 ค่ะ",
+    "17 กับ 35 เหมือนกันไม่ คะ",
+    "19 ใส่ได้ไม่ คะ",
+    "19 มีกระเป๋าเปล่า",
+    "19 คอวีหรือคอกลม",
+    "สีขาวหรือสีครีมคะ",
+    "ผ้ายืดใหม่นะคะ",
+    "ผ้ายืดใหม่ครับ",
+    "น้ำตกที่ไหน",
+  ])("treats historical bust-after-tone, spaced ไม่/ใหม่, เปล่า, and หรือ questions as QUESTION without booking: %s", async (text) => {
+    expect(parseIntentDetails(text).type).toBe("QUESTION");
+    const chat = await sendChat(text);
+    expect(chat.type).toBe("question");
+    expect(mem.dbData.stock?.["live-A"]).toBeUndefined();
+  });
+
+  it("preserves เอาตัวเมื่อกี้ as non-question general chat (no อก false positive)", () => {
+    expect(parseIntentDetails("เอาตัวเมื่อกี้").type).toBe("UNKNOWN");
+  });
+
+  it("treats ไม่ใช่ค่ะ 12 as NEGATION without booking #12", async () => {
+    expect(parseIntentDetails("ไม่ใช่ค่ะ 12")).toMatchObject({ type: "NEGATION", method: "negation-guard" });
+    await sendChat("ไม่ใช่ค่ะ 12");
+    expect(mem.dbData.stock?.["live-A"]?.[12]).toBeUndefined();
+  });
+
+  it.each([
+    "19 ยืดใหม่ คะ",
+    "19 ยืดใหม่คะ",
+    "19 ยืดไม่ คะ",
+    "19 ว่างไม่ คะ",
+    "19 ยืดเปล่า",
+    "19 ผ้าบางไม่ คะ",
+  ])("never books or auto-learns fake nickname from numbered question: %s", async (text) => {
+    mem.nickHas = false;
+    expect(parseIntentDetails(text).type).toBe("QUESTION");
+    expect(extractCustomerSelfName(text)).toBeNull();
+    const chat = await sendChat(text, { uid: "new-user-q", displayName: "@jongkolsrichai51" });
+    expect(chat.type).toBe("question");
+    expect(mem.dbData.stock?.["live-A"]?.[19]).toBeUndefined();
+    expect(mem.writes.some((w) => w.path.startsWith("nicknames/"))).toBe(false);
+  });
+
+  it("cancels #61 on attached pronoun cancel (61พี่ไม่รับนะ) while preserving admin target cancel (12 พี่กวาง ยกเลิก)", async () => {
+    const now = Date.now();
+    seedStock("live-A", {
+      61: { owner: "ลูกค้าทดสอบ", uid: "user-1", time: now - 10000, queue: [] },
+      12: { owner: "พี่กวาง", uid: "proxy-kwang", time: now - 10000, queue: [] },
+    });
+
+    expect(parseIntentDetails("61พี่ไม่รับนะ")).toMatchObject({ type: "CANCEL_ITEM", itemId: 61 });
+    expect(parseIntentDetails("12 พี่กวาง ยกเลิก")).toMatchObject({
+      type: "CANCEL_ITEM",
+      itemId: 12,
+      customerName: "พี่กวาง",
+    });
+
+    await sendChat("61พี่ไม่รับนะ");
+    expect(mem.dbData.stock["live-A"][61]).toBeUndefined();
+
+    await sendChat("12 พี่กวาง ยกเลิก", { admin: true, uid: "admin-1" });
+    expect(mem.dbData.stock["live-A"][12]).toBeUndefined();
+  });
+});

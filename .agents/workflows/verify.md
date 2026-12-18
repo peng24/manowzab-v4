@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.15.2 + AI v1.6.4 — Dec 14–17 Live Chat & AI Price/Size Regex Hardening (Waves A–C) — 2026-12-18 (Web 48 Files / 1,150 Tests + AI 179 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.15.3 + AI v1.6.5 — Full 36-Live Chat Regex Audit (Wave D) & Live Price AI Clean Dashboard — 2026-12-18 (Web 48 Files / 1,170 Tests + AI 180 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -862,3 +862,20 @@ description: Mandatory verification checklist after every code change
 - **Wave C — AI จับราคา/ไซส์ (`product_parser.py`, `price_resolution.py`, `measurement_resolution.py`, `live_stream_detector.py`)**:
   1. แยก ASR หลอม `"รายการที่ 58 580"` ➔ `"รายการที่ 5 80"` (ลบ fake `#58` บนไลฟ์ 14 ธ.ค.), รองรับราคาซ้ำหลอมท้ายประโยค `<d><p> <p>` (`"760 60"` ➔ กู้ `#37 = ฿60` ไลฟ์ 16 ธ.ค.), และเพิ่ม `bust_fit_fallback_regex` (`"อกประมาณ 48 ใส่ได้ค่ะ"` กู้ `#52 = อก 48` ไลฟ์ 16 ธ.ค. โดยห้ามทับ `existing_bust`)
   2. **ผลตรวจ Automated & Replay**: `compileall` 0 errors, `unittest` **✓ 179/179 Tests ผ่าน**, รีเพลย์ 3 ไลฟ์จริง: 14 ธ.ค. **50/50 (`Gaps=0`, `NoPrice=0`, `NoBust=0`, `#58` หาย)**, 16 ธ.ค. **52/52 (`Gaps=0`, `NoPrice=0`, `#37=฿60`, `#52=อก 48`)**, 17 ธ.ค. **50/50 (`Gaps=0`, `NoPrice=0`)**
+
+## 💰 ผลตรวจปรับโฉม Manowzab Live Price AI — ปิดจับรูปสินค้าเป็นค่าเริ่มต้น & UX ใช้งานง่ายขึ้น (2026-12-18)
+
+- **สิ่งที่ปรับปรุง (`live-product-capture-ai`: `run_live_launcher.py`, `run_live_realtime.bat`, `tests/test_live_status_monitor.py`)**:
+  1. ปิดโหมดแคปรูปสินค้าเป็นค่าเริ่มต้น (`capture_images_enabled = False`, `enable_image_capture = False` ทุกเมนู) เพื่อโฟกัสที่การจับราคาและไซส์ให้เบาเครื่องและแม่นยำสูงสุด โดยคงโค้ดแคปรูป v2 เดิมไว้ครบ 100% (เปิดใช้แบบ opt-in ได้ผ่าน `--capture-images` หรือพิมพ์ `c`/`r` ในเมนู)
+  2. ปรับหน้าเมนูหลักเป็น Clean Dashboard พร้อมสี ANSI แสดงสถานะ Firebase, `activeVideo` บนเว็บ และ Chrome Live Caption ตั้งแต่หน้าแรก, ลดการกดยืนยันซ้ำในโหมด `[1]` (1-Enter Quick Start เมื่อใช้ `activeVideo`), รองรับวางลิงก์ YouTube / Video ID / วันที่ตรงหน้าเมนูหลักได้เลย, และเพิ่มตัวเลือกไลฟ์ล่าสุด 1–5 จาก `logs/known_videos.json` ในโหมดย้อนหลัง
+  3. **ผลตรวจ Automated**: `compileall` 0 errors, `unittest` **✓ 180/180 Tests ผ่าน** (รวมเทสต์ใหม่ใน `test_live_status_monitor.py`)
+
+## 🔍 ผลตรวจแชทสดย้อนหลังครบทั้ง 36 ไลฟ์ (1,787 ข้อความ) & ปิดช่องโหว่ Wave D (2026-12-18)
+
+- **แหล่งข้อมูลตรวจทาน**: ตรวจย้อนหลังครบทั้ง **36 ไฟล์ CSV ใน `Logs\Chat\old` (1,787 ข้อความจริง)** ควบคู่กับการจำลองพฤติกรรมการพิมพ์ของลูกค้าทุกกลุ่ม
+- **สิ่งที่แก้ไข (`src/utils/chatParserUtils.js`, `src/__tests__/chatSafetyWaves.test.js`)**:
+  1. กันจองผิดจาก `อก` หลังสระวรรณยุกต์ `่`/`้` (`แม่อก 44 จ้าแต่ไว้ใส่นอน` ใน `29-7-69.csv`, `ปกติใส่อก 46 ค่ะ` ใน `chat_log_hs4P2zB9b08.csv`, `ตัวนี้อก 48 ค่ะ`) โดยยังคงไม่ตี `เอาตัวเมื่อกี้` เป็นคำถาม
+  2. รองรับยกเลิกที่มีสรรพนามติดคำยกเลิกโดยไม่เว้นวรรค (`61พี่ไม่รับนะ` ใน `chat_log_xUFQZXjwIwo.csv`) เป็น `CANCEL_ITEM #61` โดยคง `12 พี่กวาง ยกเลิก` สำหรับแอดมินครบ 100%
+  3. ปิดช่องโหว่คำถามพิมพ์เว้นวรรค/คำสุภาพครบ (`17 กับ 35 เหมือนกันไม่ คะ`, `19 ใส่ได้ไม่ คะ`, `ผ้ายืดใหม่นะคะ`, `ผ้ายืดใหม่ครับ`), คำถามลงท้าย `เปล่า` (`19 มีกระเป๋าเปล่า`), คำถามตัวเลือก `หรือ` (`19 คอวีหรือคอกลม`, `สีขาวหรือสีครีมคะ`), `ที่ไหน` (`น้ำตกที่ไหน`), และปฏิเสธมีคำสุภาพคั่น (`ไม่ใช่ค่ะ 12` ➔ `NEGATION`)
+  4. ปิดช่องโหว่ Auto-Learn ชื่อปลอมใน `extractCustomerSelfName()` เมื่อมีเลขนำหน้าคำถาม (`19 ยืดไม่ คะ`, `19 ว่างไม่ คะ`, `19 ยืดเปล่า`, `19 ผ้าบางไม่ คะ`) โดยเช็ก `questionRegex` + `numberWithQuestionRegex` + `negationGuardRegex` ก่อนดึงชื่อทุกครั้ง
+- **ผลตรวจ Automated**: เพิ่มชุดทดสอบ Wave D ใน `src/__tests__/chatSafetyWaves.test.js` (+20 tests) — `npx vitest run` **✓ 48/48 Test Files / 1,170/1,170 Tests ผ่าน**

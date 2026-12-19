@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.15.3 + AI v1.6.5 — Full 36-Live Chat Regex Audit (Wave D) & Live Price AI Clean Dashboard — 2026-12-18 (Web 48 Files / 1,170 Tests + AI 180 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.15.5 + AI v1.6.6 — Live Price AI Image Capture Default ON on Clean Dashboard — 2026-12-19 (Web 48 Files / 1,170 Tests + AI 162 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -879,6 +879,13 @@ description: Mandatory verification checklist after every code change
   3. ปิดช่องโหว่คำถามพิมพ์เว้นวรรค/คำสุภาพครบ (`17 กับ 35 เหมือนกันไม่ คะ`, `19 ใส่ได้ไม่ คะ`, `ผ้ายืดใหม่นะคะ`, `ผ้ายืดใหม่ครับ`), คำถามลงท้าย `เปล่า` (`19 มีกระเป๋าเปล่า`), คำถามตัวเลือก `หรือ` (`19 คอวีหรือคอกลม`, `สีขาวหรือสีครีมคะ`), `ที่ไหน` (`น้ำตกที่ไหน`), และปฏิเสธมีคำสุภาพคั่น (`ไม่ใช่ค่ะ 12` ➔ `NEGATION`)
   4. ปิดช่องโหว่ Auto-Learn ชื่อปลอมใน `extractCustomerSelfName()` เมื่อมีเลขนำหน้าคำถาม (`19 ยืดไม่ คะ`, `19 ว่างไม่ คะ`, `19 ยืดเปล่า`, `19 ผ้าบางไม่ คะ`) โดยเช็ก `questionRegex` + `numberWithQuestionRegex` + `negationGuardRegex` ก่อนดึงชื่อทุกครั้ง
 - **ผลตรวจ Automated**: เพิ่มชุดทดสอบ Wave D ใน `src/__tests__/chatSafetyWaves.test.js` (+20 tests) — `npx vitest run` **✓ 48/48 Test Files / 1,170/1,170 Tests ผ่าน**
+
+## 📸 ผลตรวจเปิดการจับรูปสินค้า 3:4 เป็นค่าเริ่มต้นบน Live Price AI Clean Dashboard (2026-12-19)
+
+- **สิ่งที่ปรับปรุง (`live-product-capture-ai`: `run_live_launcher.py`, `run_live_realtime.bat`, `tests/test_live_status_monitor.py`)**:
+  1. เปิดโหมดแคปรูปสินค้า 3:4 แบบ Crash-Isolated เป็นค่าเริ่มต้น (`capture_images_enabled = True`, `enable_image_capture = True` ในทุกโหมด — ปิดชั่วคราวได้ทันทีด้วยปุ่ม `c` หรือแฟล็ก `--no-capture-images`)
+  2. คงหน้า Clean Dashboard 1-Enter Quick Start, การวางลิงก์/วันที่ตรงหน้าเมนูหลัก และ Recent Lives 1–5 Picker พร้อมเพิ่มบรรทัดแสดงสถานะ **Cloudflare R2** และทิปปุ่มลัด `c` / `r` บนหน้าแรก
+  3. **ผลตรวจ Automated**: `compileall` 0 errors, `.venv` `unittest` **✓ ผ่านครบทั้งหมด** (`test_live_status_monitor.py` 6/6 ผ่านรวม `test_launcher_defaults_image_capture_on_and_supports_direct_url_and_toggle`)
 
 ## ตรวจการแก้ไขข้อมูลข้ามไลฟ์และของฝาก (18 ธ.ค. 2569)
 

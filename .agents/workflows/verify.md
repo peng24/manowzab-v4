@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.16.2 — Cute Boutique Nano Banana Live Overlay Banner (Full-Size Typography, `/banner/`) — 2026-12-20 (Web 56 Files / 1,225 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.16.3 — แก้ไข ProductPhotoToast นับถอยหลังค้างที่ `1วิ` (`createPhotoToastCountdown` + stale-hover & tab-visibility recovery) — 2026-12-20 (Web 56 Files / 1,227 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -901,3 +901,11 @@ description: Mandatory verification checklist after every code change
   2. อาร์ตบอร์ด `1000×703` ล็อกตำแหน่งเป๊ะพร้อม `fitTextToSlot()` กันล้นทุกเดือน: แถว 1 กรอบปฏิทินชมพูแสดงวันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (`Asia/Bangkok`, อัปเดตทุก 15 วินาทีรองรับข้ามเที่ยงคืน, ไม่มีป้ายคำว่าวันที่, ตัวใหญ่เกือบเต็มช่อง), แถว 2 กรอบเสื้อแขนพอง+ไอคอนโทรแสดง `095-155-5706` ขนาดใหญ่เต็มช่อง, แถว 3 กรอบชุดกระโปรง+ไอคอน LINE แสดง `@ManowZab` สีดำล้วน (รวม `@`) ขนาดใหญ่ + QR Code แอดไลน์จริงขนาดใหญ่สแกนง่าย ปรับสเกลอัตโนมัติตามกรอบ Web Overlay ทุกขนาด และรองรับ `?date=`, `?preview=dark|checker`
   3. ปกป้องเส้นทาง `/banner/` ใน `vite.config.js` (`rollupOptions.input.banner`, `workbox.navigateFallbackDenylist`, `ignoreURLParametersMatching`, และรวม `webp` ใน `globPatterns`)
 - **ผลตรวจ Automated & Browser**: `npm test` **✓ 56/56 Test Files / 1,225/1,225 Tests ผ่าน**, `npm run build:gh` **✓ ผ่าน**, และตรวจสอบภาพจริงในเบราว์เซอร์ (`http://localhost:4181/manowzab-v4/banner/?preview=dark`) ยืนยันกรอบสติกเกอร์ Nano Banana โปร่งใสไร้ขอบฟ้า, วันที่ `20 ธันวาคม 2569` ไร้ป้าย `วันที่`, เบอร์โทร, `@ManowZab` สีดำล้วน และ QR Code จริงครบ 0 console errors
+
+## ⏱️ ผลตรวจแก้ไข Toast แจ้งรูปสินค้าค้างที่ `1วิ` (`ProductPhotoToast.vue`, 2026-12-20)
+
+- **สาเหตุที่พบ**: ใน `startCountdownForToast()` เดิม `setInterval` (250ms) และ `setTimeout` (12,000ms) แข่งกันปิดเมื่อครบเวลา — เมื่อ `setInterval` ทริกเกอร์ก่อนที่ `left <= 0` มันเรียก `clearToastTimers(itemId)` ซึ่งไปยกเลิก `closeTimer` โดยไม่เรียก `dismissToast(itemId)` ทำให้การ์ดค้างหน้าจออยู่ที่ `1วิ` ตลอดไปพร้อมแถบโหลดว่างเปล่า; รวมถึงกรณี `isHovered` ค้างเมื่อเปิด Lightbox หรือสลับหน้าต่าง (`blur`) และแท็บถูก throttle ขณะพับหน้าต่าง
+- **สิ่งที่แก้ไข (`src/utils/productImageUtils.js`, `src/components/ProductPhotoToast.vue`, `src/__tests__/productImageUtils.test.js`)**:
+  1. สร้าง `createPhotoToastCountdown()` ที่การันตีว่าไม่ว่า `setTimeout`, `setInterval` หรือ `syncActive()` ตัวใดถึงกำหนดก่อน จะล้าง timer ทั้งคู่และเรียก `onExpire(itemId)` (`dismissToast`) เพียงครั้งเดียวเป๊ะ
+  2. ล้าง `toast.isHovered = false` เมื่อเปิด Lightbox (`openLightbox`), เมื่อหน้าต่างหลุดโฟกัส (`window blur`), หรือเมาส์ออกนอกหน้า (`document mouseleave`), และซิงค์ปิด Toast ที่หมดอายุทันทีเมื่อกลับมาเปิดแท็บ (`document visibilitychange`), พร้อมกัน orphan `copyResetTimers` หลังปิด Toast
+- **ผลตรวจ Automated**: เพิ่ม Regression Tests จำลองเคส `setInterval` แซง `setTimeout` ที่ `12005ms`, pause/resume, และ `syncActive()` — `npm test` **✓ 56/56 Test Files / 1,227/1,227 Tests ผ่าน**, `npm run build` **✓ ผ่าน (2.47s)**

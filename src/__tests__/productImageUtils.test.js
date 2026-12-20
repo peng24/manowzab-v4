@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -7,6 +7,7 @@ import {
   extractPreservedProductFields,
   buildProductImageMap,
   detectNewProductImages,
+  createPhotoToastCountdown,
   CAPTURE_FEEDBACK_REASONS,
   buildSessionFeedbackPath,
   buildCaptureFeedbackPath,
@@ -372,5 +373,95 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     expect(histSrc).toContain(':video-id="selectedId');
     expect(histSrc).toContain("ProductPhotoGallery");
     expect(histSrc).toContain("viewMode === 'photos'");
+
+    // Race-free countdown + stale hover / tab-visibility recovery in ProductPhotoToast
+    expect(toastSrc).toContain("createPhotoToastCountdown");
+    expect(toastSrc).toContain("clearStaleHoverStates");
+    expect(toastSrc).toContain("handleVisibilityChange");
+    expect(toastSrc).toContain('addEventListener("blur", clearStaleHoverStates)');
+    expect(toastSrc).toContain('addEventListener("visibilitychange", handleVisibilityChange)');
+  });
+
+  it("createPhotoToastCountdown never freezes at 1s when interval tick beats setTimeout, and handles pause/resume & tab catch-up", () => {
+    vi.useFakeTimers();
+    try {
+      // 1) Exact regression test: clock jumps past deadline right on a 250ms tick BEFORE setTimeout fires
+      let fakeNow = 1_000_000;
+      const expired = [];
+      const lastRemaining = new Map();
+      const ctrl = createPhotoToastCountdown({
+        now: () => fakeNow,
+        tickMs: 250,
+        onTick: (id, ms) => lastRemaining.set(id, ms),
+        onExpire: (id) => expired.push(id),
+      });
+
+      ctrl.start(34, 12000);
+      expect(ctrl.hasActive(34)).toBe(true);
+      expect(lastRemaining.get(34)).toBe(12000);
+
+      // Simulate main-thread/tab lag: Date.now() is already +12005ms when the 250ms interval fires
+      fakeNow += 12005;
+      vi.advanceTimersByTime(250);
+
+      // Must expire immediately instead of cancelling setTimeout and freezing at "1วิ"
+      expect(expired).toEqual([34]);
+      expect(ctrl.hasActive(34)).toBe(false);
+      expect(lastRemaining.get(34)).toBe(0);
+
+      // Advancing further must NEVER double-fire onExpire
+      fakeNow += 20000;
+      vi.advanceTimersByTime(20000);
+      expect(expired).toEqual([34]);
+
+      // 2) Normal 12s countdown + hover pause/resume
+      let paused = false;
+      const expired2 = [];
+      const ticks2 = [];
+      const ctrl2 = createPhotoToastCountdown({
+        now: () => fakeNow,
+        tickMs: 250,
+        isPaused: () => paused,
+        onTick: (id, ms) => ticks2.push([id, ms]),
+        onExpire: (id) => expired2.push(id),
+      });
+
+      ctrl2.start(15, 1000);
+      fakeNow += 400;
+      vi.advanceTimersByTime(250);
+      paused = true;
+      const leftOnPause = ctrl2.pause(15);
+      expect(leftOnPause).toBe(600);
+      expect(ctrl2.hasActive(15)).toBe(false);
+
+      // Even after waiting 10s while paused, toast stays open
+      fakeNow += 10000;
+      vi.advanceTimersByTime(10000);
+      expect(expired2).toEqual([]);
+
+      // Unpause & resume with remaining 600ms -> expires cleanly
+      paused = false;
+      ctrl2.start(15, leftOnPause);
+      fakeNow += 600;
+      vi.advanceTimersByTime(600);
+      expect(expired2).toEqual([15]);
+      expect(ctrl2.hasActive(15)).toBe(false);
+
+      // 3) Visibility catch-up via syncActive() after background throttling
+      const expired3 = [];
+      const ctrl3 = createPhotoToastCountdown({
+        now: () => fakeNow,
+        tickMs: 250,
+        onExpire: (id) => expired3.push(id),
+      });
+      ctrl3.start(9, 12000);
+      fakeNow += 15000; // clock moved while tab was hidden (no timer callback ran yet)
+      ctrl3.syncActive();
+      expect(expired3).toEqual([9]);
+      expect(ctrl3.hasActive(9)).toBe(false);
+      ctrl3.clearAll();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

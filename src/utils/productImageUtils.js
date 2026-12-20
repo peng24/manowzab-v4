@@ -483,3 +483,135 @@ export function formatCaptureFeedbackReport({ videoId = "", title = "", dateLabe
   }
   return lines.join("\n");
 }
+
+/**
+ * Race-free per-item countdown controller for ProductPhotoToast.
+ *
+ * Guarantees that whichever timer fires first when the deadline elapses
+ * (`setTimeout`, `setInterval` tick, or a visibility/clock catch-up check),
+ * timers are cleared AND `onExpire(itemId)` is invoked exactly once —
+ * preventing toasts from ever freezing at "1วิ".
+ *
+ * @param {{
+ *   onTick?: (itemId: number, remainingMs: number) => void,
+ *   onExpire?: (itemId: number) => void,
+ *   isPaused?: (itemId: number) => boolean,
+ *   tickMs?: number,
+ *   now?: () => number,
+ * }} options
+ */
+export function createPhotoToastCountdown({
+  onTick,
+  onExpire,
+  isPaused = () => false,
+  tickMs = 250,
+  now = () => Date.now(),
+} = {}) {
+  /** @type {Map<number, { baseMs: number, startedAt: number, closeTimer: any, tickTimer: any }>} */
+  const handles = new Map();
+
+  function clear(itemId) {
+    const h = handles.get(itemId);
+    if (!h) return;
+    if (h.closeTimer !== null) {
+      clearTimeout(h.closeTimer);
+      h.closeTimer = null;
+    }
+    if (h.tickTimer !== null) {
+      clearInterval(h.tickTimer);
+      h.tickTimer = null;
+    }
+    handles.delete(itemId);
+  }
+
+  function clearAll() {
+    for (const itemId of Array.from(handles.keys())) {
+      clear(itemId);
+    }
+  }
+
+  function expire(itemId) {
+    clear(itemId);
+    onExpire?.(itemId);
+  }
+
+  function pause(itemId) {
+    const h = handles.get(itemId);
+    if (!h) return null;
+    const elapsed = Math.max(0, now() - h.startedAt);
+    const left = Math.max(0, h.baseMs - elapsed);
+    clear(itemId);
+    onTick?.(itemId, left);
+    return left;
+  }
+
+  function start(itemId, durationMs) {
+    clear(itemId);
+    const safeMs = Math.max(0, Number(durationMs) || 0);
+    onTick?.(itemId, safeMs);
+
+    if (isPaused(itemId)) {
+      return;
+    }
+    if (safeMs <= 0) {
+      expire(itemId);
+      return;
+    }
+
+    const h = {
+      baseMs: safeMs,
+      startedAt: now(),
+      closeTimer: null,
+      tickTimer: null,
+    };
+    handles.set(itemId, h);
+
+    h.closeTimer = setTimeout(() => {
+      if (handles.get(itemId) !== h) return;
+      if (isPaused(itemId)) {
+        pause(itemId);
+        return;
+      }
+      expire(itemId);
+    }, safeMs);
+
+    h.tickTimer = setInterval(() => {
+      if (handles.get(itemId) !== h) return;
+      if (isPaused(itemId)) {
+        pause(itemId);
+        return;
+      }
+      const elapsed = Math.max(0, now() - h.startedAt);
+      const left = Math.max(0, h.baseMs - elapsed);
+      onTick?.(itemId, left);
+      if (left <= 0) {
+        expire(itemId);
+      }
+    }, tickMs);
+  }
+
+  function syncActive() {
+    for (const [itemId, h] of Array.from(handles.entries())) {
+      if (handles.get(itemId) !== h) continue;
+      if (isPaused(itemId)) {
+        pause(itemId);
+        continue;
+      }
+      const elapsed = Math.max(0, now() - h.startedAt);
+      const left = Math.max(0, h.baseMs - elapsed);
+      onTick?.(itemId, left);
+      if (left <= 0) {
+        expire(itemId);
+      }
+    }
+  }
+
+  return {
+    start,
+    pause,
+    clear,
+    clearAll,
+    syncActive,
+    hasActive: (itemId) => handles.has(itemId),
+  };
+}

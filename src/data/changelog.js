@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.16.3',
+    date: '2026-12-20',
+    changes: {
+      fixed: [
+        'แก้บั๊ก **ป๊อปอัปแจ้งเตือนรูปสินค้ามุมล่างซ้าย (`ProductPhotoToast.vue`) ค้างอยู่ที่ `1วิ`** ทั้งที่แถบนับถอยหลังหมดแล้ว — เปลี่ยนมาใช้ตัวคุมเวลาแบบไร้ Race (`createPhotoToastCountdown` ใน `productImageUtils.js`) การันตีปิดอัตโนมัติทันทีไม่ว่า `setTimeout` หรือ `setInterval` จะครบกำหนดก่อน, พร้อมล้างสถานะชี้เมาส์ค้างเมื่อเปิดขยายรูป (`Lightbox`) หรือสลับหน้าต่าง (`blur`/`mouseleave`) และซิงค์ปิดรายการที่หมดเวลาทันทีเมื่อกลับมาเปิดแท็บ (`visibilitychange`) (ผ่านครบ 56 ไฟล์ / 1,227 tests)',
+      ],
+    },
+  },
+  {
     version: '5.16.2',
     date: '2026-12-20',
     changes: {
@@ -241,15 +250,6 @@ export const changelog = [
         'แสดงป้าย **`พื้นที่พิเศษ(ค่าส่ง90บาท)`** ที่ **มุมล่างซ้ายของใบปะหน้า** ใต้บรรทัด `โอน`/`COD` ครบทั้งแนวนอน (`130x76mm`) และแนวตั้ง (`76x130mm`) ทั้งพรีวิว, `@media print`, `iframe` สั่งพิมพ์ความร้อน (ขาว-ดำคมชัด ผ่าน `escapeHtml()` ปราศจาก `TH Sarabun New`), แท็กบนชิปรายชื่อ, ปุ่มสลับ **`รวมท่องเที่ยวพิเศษ`**, สลับเปิด/ปิดป้ายเฉพาะใบผูกตามที่อยู่, ช่องแก้ข้อความป้ายในตั้งค่าผู้ส่ง และคอลัมน์ **`พื้นที่พิเศษ`** ในไฟล์ CSV ส่งออก',
         'เพิ่ม **ระบบอัปเดตพื้นที่พิเศษอัตโนมัติ 3 ชั้น** — snapshot เริ่มต้นออฟไลน์ + แคช `localStorage`/Firebase RTDB (`settings/flash_special_areas`) แชร์ทุกเครื่อง + ดึงตรงจาก API ทางการของ Flash Express ทุก 24 ชม. (พร้อมปุ่มกดอัปเดตทันที, sanity guard กันข้อมูลเสีย, แจ้ง toast `+เพิ่ม/-ลบ`, backoff 30 นาที) พร้อมสคริปต์ `npm run sync:flash-areas` และ GitHub Actions รายสัปดาห์ (`.github/workflows/sync-flash-special-areas.yml`)',
         'เพิ่มการแจ้งเตือน **ลูกค้าพื้นที่พิเศษ + ค่าส่งบวกเพิ่มในเสียงพูดสรุปหลังไลฟ์จบ** (`deliverySync.js` `announceShippingCustomers` / `formatSpecialAreaSummarySpeech`) และกล่องแจ้งเตือน + ข้อความคัดลอกในหน้าต่างสรุปไลฟ์ (`LiveSummaryModal.vue`) — ระบุท้ายชื่อรายคนและพูดสรุปรวมก่อนยอดขาย (`+50` ห่างไกล / `+30` ท่องเที่ยวพิเศษ / `+60` ท่องเที่ยวพิเศษหมู่เกาะ พร้อมค่าส่งตามป้าย `90` บาท และรายชื่อที่ต้องตรวจตำบล) ด้วยคำอ่านเลขไทยและช่องว่างไทยล้วนรองรับ Chirp 3: HD (ผ่านครบ 45 ไฟล์ / 1,028 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.13.2',
-    date: '2026-12-05',
-    changes: {
-      fixed: [
-        'แก้บั๊ก Runtime 2 จุดบนหน้ารวมรูปสินค้า (`/photos/` และแท็บ `🖼️ รูปสินค้า` ในประวัติการขาย): (1) ลบการเรียก `authStore.initAuthListener()` ที่ไม่มีอยู่จริงใน `PhotoGalleryPage.vue` (เพราะ `useAuthStore` เริ่ม `onAuthStateChanged` อัตโนมัติอยู่แล้ว) และ (2) เปลี่ยน `normalizeSessionFeedbackSnapshot()` กับ `buildPhotoGalleryItems()` ใน `productImageUtils.js` ให้ใช้ `Object.entries()` แทน `.map()` เพื่อไม่ให้ Firebase RTDB sparse array ที่มีช่องว่าง (`empty holes`) พัง `TypeError: not iterable` พร้อมเพิ่มชุดทดสอบ SSR mount + sparse array (`photoGalleryPage.test.js`) ผ่านครบ 44 ไฟล์ / 1,004 tests',
       ],
     },
   },

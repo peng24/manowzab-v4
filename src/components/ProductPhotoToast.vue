@@ -280,6 +280,7 @@ import { useNicknameStore } from "../stores/nickname";
 import {
   CAPTURE_FEEDBACK_REASONS,
   buildProductImageMap,
+  createPhotoToastCountdown,
   detectNewProductImages,
   getSafeProductImageUrl,
 } from "../utils/productImageUtils";
@@ -303,8 +304,8 @@ const nicknameStore = useNicknameStore();
 const toasts = ref([]);
 const lightboxToastId = ref(null);
 
-/** @type {Map<number, { closeTimer: any, countdownTick: any, copyResetTimer: any, timerBaseMs: number, timerStartedAt: number }>} */
-const timerHandles = new Map();
+/** @type {Map<number, any>} */
+const copyResetTimers = new Map();
 
 let triggerSeq = 0;
 let lastVideoId = "";
@@ -324,6 +325,17 @@ function isToastPaused(toast) {
   if (!toast) return false;
   return Boolean(toast.isHovered || toast.isFlagOpen || lightboxToastId.value === toast.itemId);
 }
+
+const countdown = createPhotoToastCountdown({
+  isPaused: (itemId) => isToastPaused(findToast(itemId)),
+  onTick: (itemId, remainingMs) => {
+    const active = findToast(itemId);
+    if (active) active.remainingMs = remainingMs;
+  },
+  onExpire: (itemId) => {
+    dismissToast(itemId);
+  },
+});
 
 function getRemainingSeconds(toast) {
   return Math.max(1, Math.ceil((toast?.remainingMs ?? props.durationMs) / 1000));
@@ -348,80 +360,29 @@ function getLiveOwner(itemId) {
   return nicknameStore.getNickname(item.uid, item.owner) || item.owner;
 }
 
-function ensureHandle(itemId) {
-  let h = timerHandles.get(itemId);
-  if (!h) {
-    h = {
-      closeTimer: null,
-      countdownTick: null,
-      copyResetTimer: null,
-      timerBaseMs: 0,
-      timerStartedAt: 0,
-    };
-    timerHandles.set(itemId, h);
+function clearCopyResetTimer(itemId) {
+  const timer = copyResetTimers.get(itemId);
+  if (timer) {
+    clearTimeout(timer);
+    copyResetTimers.delete(itemId);
   }
-  return h;
 }
 
 function clearToastTimers(itemId, includeCopy = false) {
-  const h = timerHandles.get(itemId);
-  if (!h) return;
-  if (h.closeTimer) {
-    clearTimeout(h.closeTimer);
-    h.closeTimer = null;
-  }
-  if (h.countdownTick) {
-    clearInterval(h.countdownTick);
-    h.countdownTick = null;
-  }
-  if (includeCopy && h.copyResetTimer) {
-    clearTimeout(h.copyResetTimer);
-    h.copyResetTimer = null;
+  countdown.clear(itemId);
+  if (includeCopy) {
+    clearCopyResetTimer(itemId);
   }
 }
 
 function startCountdownForToast(itemId, ms) {
   const toast = findToast(itemId);
   if (!toast) return;
-  clearToastTimers(itemId);
-
-  const safeMs = Math.max(0, ms);
-  toast.remainingMs = safeMs;
-  if (safeMs <= 0) {
-    dismissToast(itemId);
-    return;
-  }
-
-  const h = ensureHandle(itemId);
-  h.timerBaseMs = safeMs;
-  h.timerStartedAt = Date.now();
-
-  h.closeTimer = setTimeout(() => {
-    dismissToast(itemId);
-  }, safeMs);
-
-  h.countdownTick = setInterval(() => {
-    const active = findToast(itemId);
-    if (!active) {
-      clearToastTimers(itemId);
-      return;
-    }
-    const elapsed = Date.now() - h.timerStartedAt;
-    const left = Math.max(0, h.timerBaseMs - elapsed);
-    active.remainingMs = left;
-    if (left <= 0) {
-      clearToastTimers(itemId);
-    }
-  }, 250);
+  countdown.start(itemId, ms);
 }
 
 function pauseToastCountdown(itemId) {
-  const toast = findToast(itemId);
-  const h = timerHandles.get(itemId);
-  if (!toast || !h || !h.closeTimer) return;
-  const elapsed = Date.now() - h.timerStartedAt;
-  toast.remainingMs = Math.max(0, h.timerBaseMs - elapsed);
-  clearToastTimers(itemId);
+  countdown.pause(itemId);
 }
 
 function resumeToastCountdown(itemId) {
@@ -502,7 +463,6 @@ function showPhotoToast(event) {
 
 function dismissToast(itemId) {
   clearToastTimers(itemId, true);
-  timerHandles.delete(itemId);
   if (lightboxToastId.value === itemId) {
     lightboxToastId.value = null;
   }
@@ -513,10 +473,10 @@ function dismissToast(itemId) {
 }
 
 function dismissAllToasts() {
-  for (const itemId of Array.from(timerHandles.keys())) {
-    clearToastTimers(itemId, true);
+  countdown.clearAll();
+  for (const itemId of Array.from(copyResetTimers.keys())) {
+    clearCopyResetTimer(itemId);
   }
-  timerHandles.clear();
   lightboxToastId.value = null;
   toasts.value = [];
 }
@@ -535,9 +495,29 @@ function handleMouseLeave(itemId) {
   resumeToastCountdown(itemId);
 }
 
+function clearStaleHoverStates() {
+  for (const toast of [...toasts.value]) {
+    if (toast.isHovered) {
+      toast.isHovered = false;
+      resumeToastCountdown(toast.itemId);
+    }
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState !== "visible") return;
+  countdown.syncActive();
+  for (const toast of [...toasts.value]) {
+    if (!isToastPaused(toast) && !countdown.hasActive(toast.itemId)) {
+      resumeToastCountdown(toast.itemId);
+    }
+  }
+}
+
 function openLightbox(itemId) {
   const toast = findToast(itemId);
   if (!toast || toast.loadError) return;
+  toast.isHovered = false;
   lightboxToastId.value = itemId;
   pauseToastCountdown(itemId);
 }
@@ -641,12 +621,15 @@ async function copyImageToClipboard(itemId) {
     }
   } finally {
     toast.isCopying = false;
-    const h = ensureHandle(itemId);
-    if (h.copyResetTimer) clearTimeout(h.copyResetTimer);
-    h.copyResetTimer = setTimeout(() => {
-      const active = findToast(itemId);
-      if (active) active.copySuccess = false;
-    }, 2000);
+    if (findToast(itemId)) {
+      clearCopyResetTimer(itemId);
+      const timer = setTimeout(() => {
+        copyResetTimers.delete(itemId);
+        const active = findToast(itemId);
+        if (active) active.copySuccess = false;
+      }, 2000);
+      copyResetTimers.set(itemId, timer);
+    }
   }
 }
 
@@ -720,12 +703,18 @@ watch(
 onMounted(() => {
   window.addEventListener("keydown", handleKeydown, true);
   window.addEventListener("manowzab:preview-photo-toast", handlePreviewEvent);
+  window.addEventListener("blur", clearStaleHoverStates);
+  document.addEventListener("mouseleave", clearStaleHoverStates);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
 });
 
 onUnmounted(() => {
   dismissAllToasts();
   window.removeEventListener("keydown", handleKeydown, true);
   window.removeEventListener("manowzab:preview-photo-toast", handlePreviewEvent);
+  window.removeEventListener("blur", clearStaleHoverStates);
+  document.removeEventListener("mouseleave", clearStaleHoverStates);
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
 });
 </script>
 

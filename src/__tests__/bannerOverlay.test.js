@@ -53,6 +53,7 @@ describe("Live Broadcast Overlay Banner (/banner/)", () => {
     expect(bannerHtml).toContain("095-155-5706");
     expect(bannerHtml).toContain("ManowZab");
     expect(bannerHtml).toContain("banner-date");
+    expect(bannerHtml).toContain("banner-frame-img");
     expect(bannerHtml).toContain("banner-qr-img");
 
     expect(bannerCss).toMatch(/background:\s*transparent\s*!important/i);
@@ -61,6 +62,7 @@ describe("Live Broadcast Overlay Banner (/banner/)", () => {
 
     expect(bannerMain).not.toContain("firebase");
     expect(bannerMain).not.toContain("initAuthListener");
+    expect(bannerMain).toContain("banner-frame.webp");
     expect(bannerMain).toContain("line-qr-manowzab.png");
 
     expect(viteConfig).toMatch(/banner:\s*resolve\(__dirname,\s*['"]banner\/index\.html['"]\)/);

@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.16.1',
+    date: '2026-12-20',
+    changes: {
+      improved: [
+        'อัปเกรดดีไซน์ **หน้าแบนเนอร์ไลฟ์สด CameraFi Live (`/banner/`)** ด้วยกราฟิกสติกเกอร์ไดคัทสไตล์บูติกสุดน่ารักจาก **Nano Banana** (`src/assets/banner-frame.webp` ขนาดเบา 72 KB ตัดพื้นหลังโปร่งใส RGBA เนียนไร้ขอบฟ้า) ครบทั้งกรอบปฏิทินสีชมพู, เสื้อแขนพองสีชมพูบนไม้แขวนทอง, ชุดเสื้อ-กระโปรงพลีทพร้อมดอกเดซี่, ป้ายไอคอนโทร/LINE คมชัด, QR Code แอดไลน์จริงสแกนง่าย และวันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (ผ่านครบ 56 ไฟล์ / 1,225 tests)',
+      ],
+    },
+  },
+  {
     version: '5.16.0',
     date: '2026-12-20',
     changes: {
@@ -241,17 +250,6 @@ export const changelog = [
     changes: {
       fixed: [
         'แก้บั๊กกดปุ่ม **`🖼️ รวมรูป`** (`/photos/?v=...`) แล้ว PWA Service Worker ดึงหน้าหลัก `index.html` มาแสดงทับแทนหน้ารวมรูป (`vite.config.js`, `PhotoGalleryPage.vue`) — เพิ่ม `workbox.navigateFallbackDenylist` ปกป้องทุกหน้าย่อย Multi-Page (`/photos/`, `/history/`, `/shipping/`, `/address/`) และ `ignoreURLParametersMatching` สำหรับพารามิเตอร์ `?v=` ให้จับคู่แคช `photos/index.html` ได้ทันที พร้อมรองรับลิงก์ `#v=` สำรองและเพิ่มชุดทดสอบกันบั๊กซ้ำครบ 43 ไฟล์ / 1,002 tests',
-      ],
-    },
-  },
-  {
-    version: '5.13.0',
-    date: '2026-12-05',
-    changes: {
-      added: [
-        'เพิ่ม **หน้ารวมรูปสินค้าเต็มจอ (`/photos/`)** (`PhotoGalleryPage.vue`, `ProductPhotoGallery.vue`, `photos/index.html`) — รองรับทั้ง **ไลฟ์ปัจจุบัน (อัปเดตสดอัตโนมัติ)** และ **ไลฟ์ย้อนหลังทุกวัน** จาก `history/` (รองรับลิงก์ตรง `?v=<videoId>`), ปรับขนาดการ์ด 3 ระดับ (ใหญ่/ปกติ/เล็ก), กรองตามสถานะ (`ทั้งหมด/มีรูป/ยังไม่มีรูป/🚩 แจ้งแล้ว/👯 รูปซ้ำ/✅ ปกติ`), ค้นหา `#เบอร์`/ชื่อ/ไซส์/สาเหตุ, Lightbox กดลูกศร `←`/`→` + `Esc`, และปุ่ม **คัดลอกสรุปรายการแจ้งปัญหา** (`formatCaptureFeedbackReport`)',
-        'เพิ่ม **แท็บที่ 4 `🖼️ รูปสินค้า` ในหน้าประวัติการขาย** (`HistoryModal.vue`) และปุ่มทางลัดเปิดหน้ารวมรูปบนกระดานหลัก (`StockGrid.vue`), เมนูเครื่องมือ (`Header.vue`) และแถบนำทางทุกหน้าย่อย (`HistoryPage`, `ShippingPage`, `AddressPage`)',
-        'เพิ่มเหตุผล **`👯 รูปซ้ำ` (`duplicate` + `duplicateOf`)** และปุ่ม **เชื่อมคู่รูปซ้ำทั้ง 2 เบอร์ใน 1 คลิก** (`saveDuplicatePairFeedback` พร้อมปุ่มด่วน `#N-1`/`#N+1` และปุ่มกระโดดข้ามไปเทียบอีกรูปทันที) โดยโหลดทั้งไลฟ์ในคำขอเดียว (`fetchSessionCaptureFeedback`) และซิงค์รองรับในฝั่ง AI (`capture_telemetry.py`, `analyze_capture_logs.py`) ครบ 43 ไฟล์ / 1,002 tests',
       ],
     },
   },

@@ -1,14 +1,14 @@
 import "./assets/banner.css";
+import bannerFrameUrl from "./assets/banner-frame.webp";
 import qrCodeUrl from "./assets/line-qr-manowzab.png";
 import { resolveBannerDateLabel, computeOverlayScale } from "./utils/bannerDateUtils.js";
 
-const BASE_CANVAS_W = 660;
-const BASE_CANVAS_H = 248;
+const BASE_CANVAS_W = 1000;
+const BASE_CANVAS_H = 703;
 
 function initLiveBanner() {
   const params = new URLSearchParams(window.location.search);
   const queryDate = params.get("date") || "";
-  const theme = (params.get("theme") || "").trim().toLowerCase();
   const preview = (params.get("preview") || "").trim().toLowerCase();
 
   // Optional preview background for browser testing only (default is 100% transparent)
@@ -20,12 +20,12 @@ function initLiveBanner() {
     document.body.classList.add("preview-checker");
   }
 
-  const cardEl = document.getElementById("mz-banner-card");
-  if (cardEl && theme === "dark") {
-    cardEl.classList.add("theme-dark");
+  // Bind Nano Banana transparent sticker frame + real scannable LINE QR image
+  const frameImg = document.getElementById("banner-frame-img");
+  if (frameImg) {
+    frameImg.src = bannerFrameUrl;
   }
 
-  // Bind bundled LINE QR image cleanly across dev & GitHub Pages base path
   const qrImg = document.getElementById("banner-qr-img");
   if (qrImg) {
     qrImg.src = qrCodeUrl;
@@ -52,11 +52,8 @@ function initLiveBanner() {
   // Fit-to-viewport auto scaling for any CameraFi Live / OBS WebView overlay box
   const scalerEl = document.getElementById("banner-scaler");
   const updateScale = () => {
-    if (!scalerEl || !cardEl) return;
-    const rect = cardEl.getBoundingClientRect();
-    const naturalW = cardEl.offsetWidth || BASE_CANVAS_W;
-    const naturalH = cardEl.offsetHeight || rect.height || BASE_CANVAS_H;
-    const scale = computeOverlayScale(window.innerWidth, window.innerHeight, naturalW, naturalH, 18);
+    if (!scalerEl) return;
+    const scale = computeOverlayScale(window.innerWidth, window.innerHeight, BASE_CANVAS_W, BASE_CANVAS_H, 16);
     scalerEl.style.transform = `scale(${scale.toFixed(4)})`;
   };
 

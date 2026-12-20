@@ -135,7 +135,7 @@ export default defineConfig({
       workbox: {
         cacheId: "manowzab-v4",
         cleanupOutdatedCaches: true,
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,webp,svg,woff2}"],
         // Multi-Page App (MPA): prevent SPA index.html fallback from hijacking sub-pages
         // and let ?v=<videoId> or ?date=/theme=/preview= match precached HTML directly.
         navigateFallbackDenylist: [/\/(banner|photos|history|shipping|address)(\/|\?|$)/],

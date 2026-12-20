@@ -51,7 +51,9 @@ describe("Live Broadcast Overlay Banner (/banner/)", () => {
     const viteConfig = fs.readFileSync(path.join(ROOT, "vite.config.js"), "utf8");
 
     expect(bannerHtml).toContain("095-155-5706");
-    expect(bannerHtml).toContain("ManowZab");
+    expect(bannerHtml).toContain("@ManowZab");
+    expect(bannerHtml).not.toContain("mz-date-tag");
+    expect(bannerHtml).not.toContain("mz-line-at");
     expect(bannerHtml).toContain("banner-date");
     expect(bannerHtml).toContain("banner-frame-img");
     expect(bannerHtml).toContain("banner-qr-img");

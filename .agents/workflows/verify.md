@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.16.1 — Cute Boutique Nano Banana Live Overlay Banner (`/banner/`) — 2026-12-20 (Web 56 Files / 1,225 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.16.2 — Cute Boutique Nano Banana Live Overlay Banner (Full-Size Typography, `/banner/`) — 2026-12-20 (Web 56 Files / 1,225 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -898,6 +898,6 @@ description: Mandatory verification checklist after every code change
 
 - **สิ่งที่พัฒนา (`banner/index.html`, `src/banner-main.js`, `src/assets/banner.css`, `src/assets/banner-frame.webp`, `src/utils/bannerDateUtils.js`, `src/assets/line-qr-manowzab.png`, `vite.config.js`, `src/__tests__/bannerOverlay.test.js`)**:
   1. สร้างหน้า Multi-Page Standalone (`/banner/`) ไร้การล็อกอินและไม่โหลด Firebase/Vue (`banner.js` ~2.9 kB, `banner-frame.webp` ~72 kB ตัดพื้นหลังโปร่งใส RGBA จากกราฟิก Nano Banana) เพื่อเปิดใน CameraFi Live Android WebView ได้ทันที พร้อมพื้นหลังโปร่งใส 100% (`background: transparent !important`), ไร้ `backdrop-filter: blur`, และไร้แอนิเมชัน `infinite`
-  2. อาร์ตบอร์ด `1000×703` ล็อกตำแหน่งเป๊ะ: แถว 1 กรอบปฏิทินชมพูแสดงป้าย `วันที่` + วันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (`Asia/Bangkok`, อัปเดตทุก 15 วินาทีรองรับข้ามเที่ยงคืน), แถว 2 กรอบเสื้อแขนพอง+ไอคอนโทรแสดง `095-155-5706`, แถว 3 กรอบชุดกระโปรง+ไอคอน LINE แสดง `@ManowZab` + QR Code แอดไลน์จริงขนาดใหญ่สแกนง่าย ปรับสเกลอัตโนมัติตามกรอบ Web Overlay ทุกขนาด และรองรับ `?date=`, `?preview=dark|checker`
+  2. อาร์ตบอร์ด `1000×703` ล็อกตำแหน่งเป๊ะพร้อม `fitTextToSlot()` กันล้นทุกเดือน: แถว 1 กรอบปฏิทินชมพูแสดงวันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (`Asia/Bangkok`, อัปเดตทุก 15 วินาทีรองรับข้ามเที่ยงคืน, ไม่มีป้ายคำว่าวันที่, ตัวใหญ่เกือบเต็มช่อง), แถว 2 กรอบเสื้อแขนพอง+ไอคอนโทรแสดง `095-155-5706` ขนาดใหญ่เต็มช่อง, แถว 3 กรอบชุดกระโปรง+ไอคอน LINE แสดง `@ManowZab` สีดำล้วน (รวม `@`) ขนาดใหญ่ + QR Code แอดไลน์จริงขนาดใหญ่สแกนง่าย ปรับสเกลอัตโนมัติตามกรอบ Web Overlay ทุกขนาด และรองรับ `?date=`, `?preview=dark|checker`
   3. ปกป้องเส้นทาง `/banner/` ใน `vite.config.js` (`rollupOptions.input.banner`, `workbox.navigateFallbackDenylist`, `ignoreURLParametersMatching`, และรวม `webp` ใน `globPatterns`)
-- **ผลตรวจ Automated & Browser**: `npm test` **✓ 56/56 Test Files / 1,225/1,225 Tests ผ่าน**, `npm run build:gh` **✓ ผ่าน**, และตรวจสอบภาพจริงในเบราว์เซอร์ (`http://localhost:4180/manowzab-v4/banner/?preview=dark`) ยืนยันกรอบสติกเกอร์ Nano Banana โปร่งใสไร้ขอบฟ้า, วันที่ `20 ธันวาคม 2569`, เบอร์โทร, LINE ID และ QR Code จริงครบ 0 console errors
+- **ผลตรวจ Automated & Browser**: `npm test` **✓ 56/56 Test Files / 1,225/1,225 Tests ผ่าน**, `npm run build:gh` **✓ ผ่าน**, และตรวจสอบภาพจริงในเบราว์เซอร์ (`http://localhost:4181/manowzab-v4/banner/?preview=dark`) ยืนยันกรอบสติกเกอร์ Nano Banana โปร่งใสไร้ขอบฟ้า, วันที่ `20 ธันวาคม 2569` ไร้ป้าย `วันที่`, เบอร์โทร, `@ManowZab` สีดำล้วน และ QR Code จริงครบ 0 console errors

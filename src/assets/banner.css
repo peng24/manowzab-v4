@@ -94,49 +94,32 @@ body.preview-checker {
   top: 69px;
   width: 682px;
   height: 125px;
-  gap: 16px;
-  padding: 0 12px;
-}
-
-.mz-date-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #fb7185 0%, #e11d48 100%);
-  color: #ffffff;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1;
-  padding: 11px 22px 12px 22px;
-  border-radius: 999px;
-  letter-spacing: 0.01em;
-  flex-shrink: 0;
-  box-shadow: 0 3px 8px rgba(225, 29, 72, 0.25);
+  padding: 0 10px;
 }
 
 .mz-date-value {
-  color: #261724;
-  font-size: 60px;
+  color: #141414;
+  font-size: 82px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.01em;
+  line-height: 1.05;
+  letter-spacing: 0.005em;
   white-space: nowrap;
 }
 
 /* Row 2: Phone Number (interior measured: x=340..901, y=291..416) */
 .mz-slot-phone {
-  left: 334px;
+  left: 332px;
   top: 291px;
-  width: 562px;
+  width: 568px;
   height: 125px;
 }
 
 .mz-phone-value {
-  color: #1f1623;
-  font-size: 74px;
+  color: #141414;
+  font-size: 88px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: 0.025em;
+  letter-spacing: 0.015em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -149,7 +132,7 @@ body.preview-checker {
   transform: translate(-50%, -50%);
   color: #06c755;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 900;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -158,24 +141,19 @@ body.preview-checker {
 
 /* Row 3: LINE Handle (interior measured: x=340..744, y=515..638) */
 .mz-slot-line {
-  left: 334px;
+  left: 328px;
   top: 515px;
-  width: 410px;
+  width: 422px;
   height: 123px;
 }
 
 .mz-line-value {
-  color: #18231d;
-  font-size: 64px;
+  color: #141414;
+  font-size: 76px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.005em;
   white-space: nowrap;
-}
-
-.mz-line-at {
-  color: #06c755;
-  margin-right: 1px;
 }
 
 /* Row 3: Real Scannable LINE QR Code (interior measured: x=763..906, y=502..644) */

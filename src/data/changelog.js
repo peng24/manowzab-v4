@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.16.2',
+    date: '2026-12-20',
+    changes: {
+      improved: [
+        'ปรับตัวหนังสือบน **แบนเนอร์ไลฟ์สด CameraFi Live (`/banner/`)** ให้อ่านชัดเต็มตายิ่งขึ้น — ถอดป้ายคำว่า `วันที่` ออก, ขยายวันที่ไทย พ.ศ. เบอร์โทร `095-155-5706` และ LINE `@ManowZab` ให้ใหญ่เกือบเต็มช่องพร้อมระบบ `fitTextToSlot()` กันล้นทุกความยาวเดือน, และเปลี่ยน `@` เป็นสีดำเดียวกับตัวหนังสือ (ผ่านครบ 56 ไฟล์ / 1,225 tests)',
+      ],
+    },
+  },
+  {
     version: '5.16.1',
     date: '2026-12-20',
     changes: {
@@ -241,15 +250,6 @@ export const changelog = [
     changes: {
       fixed: [
         'แก้บั๊ก Runtime 2 จุดบนหน้ารวมรูปสินค้า (`/photos/` และแท็บ `🖼️ รูปสินค้า` ในประวัติการขาย): (1) ลบการเรียก `authStore.initAuthListener()` ที่ไม่มีอยู่จริงใน `PhotoGalleryPage.vue` (เพราะ `useAuthStore` เริ่ม `onAuthStateChanged` อัตโนมัติอยู่แล้ว) และ (2) เปลี่ยน `normalizeSessionFeedbackSnapshot()` กับ `buildPhotoGalleryItems()` ใน `productImageUtils.js` ให้ใช้ `Object.entries()` แทน `.map()` เพื่อไม่ให้ Firebase RTDB sparse array ที่มีช่องว่าง (`empty holes`) พัง `TypeError: not iterable` พร้อมเพิ่มชุดทดสอบ SSR mount + sparse array (`photoGalleryPage.test.js`) ผ่านครบ 44 ไฟล์ / 1,004 tests',
-      ],
-    },
-  },
-  {
-    version: '5.13.1',
-    date: '2026-12-05',
-    changes: {
-      fixed: [
-        'แก้บั๊กกดปุ่ม **`🖼️ รวมรูป`** (`/photos/?v=...`) แล้ว PWA Service Worker ดึงหน้าหลัก `index.html` มาแสดงทับแทนหน้ารวมรูป (`vite.config.js`, `PhotoGalleryPage.vue`) — เพิ่ม `workbox.navigateFallbackDenylist` ปกป้องทุกหน้าย่อย Multi-Page (`/photos/`, `/history/`, `/shipping/`, `/address/`) และ `ignoreURLParametersMatching` สำหรับพารามิเตอร์ `?v=` ให้จับคู่แคช `photos/index.html` ได้ทันที พร้อมรองรับลิงก์ `#v=` สำรองและเพิ่มชุดทดสอบกันบั๊กซ้ำครบ 43 ไฟล์ / 1,002 tests',
       ],
     },
   },

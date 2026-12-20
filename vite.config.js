@@ -137,9 +137,9 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // Multi-Page App (MPA): prevent SPA index.html fallback from hijacking sub-pages
-        // and let ?v=<videoId> match precached HTML directly.
-        navigateFallbackDenylist: [/\/(photos|history|shipping|address)(\/|\?|$)/],
-        ignoreURLParametersMatching: [/^v$/, /^utm_/, /^fbclid$/],
+        // and let ?v=<videoId> or ?date=/theme=/preview= match precached HTML directly.
+        navigateFallbackDenylist: [/\/(banner|photos|history|shipping|address)(\/|\?|$)/],
+        ignoreURLParametersMatching: [/^v$/, /^date$/, /^theme$/, /^preview$/, /^utm_/, /^fbclid$/],
         runtimeCaching: [
           {
             // API Calls to Google (YouTube Data API metadata, etc. — exclude real-time liveChat polling & TTS)
@@ -225,6 +225,7 @@ export default defineConfig({
         history: resolve(__dirname, 'history/index.html'),
         address: resolve(__dirname, 'address/index.html'),
         photos: resolve(__dirname, 'photos/index.html'),
+        banner: resolve(__dirname, 'banner/index.html'),
       },
       output: {
         manualChunks(id) {

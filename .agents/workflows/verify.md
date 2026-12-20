@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.15.5 + AI v1.6.6 — Live Price AI Image Capture Default ON on Clean Dashboard — 2026-12-19 (Web 48 Files / 1,170 Tests + AI 162 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.16.0 — Transparent Live Overlay Banner for CameraFi Live (`/banner/`) — 2026-12-20 (Web 56 Files / 1,225 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -893,3 +893,11 @@ description: Mandatory verification checklist after every code change
 2. ใช้ Auth และ Realtime Database Emulator โปรเจกต์ demo-manowzab-review เท่านั้นกับ `npm run test:firebase` ตรวจคิวระหว่างแก้ราคา ลูกค้าชื่อซ้ำ ของฝาก 95 วัน ไลฟ์ 45 วัน การแก้ค่าส่งเมื่อที่อยู่ต่างลำดับ CSV 250 และ 3,100 แถว และยอด 0 → 120 → 0 ภายใน 5 วินาที
 3. จำลองสลับกระดานขณะมีแชทเก่ารอเข้าคิวและตรวจว่ากระดานใหม่ไม่มีข้อความหรือรายการจากไลฟ์เก่า ตรวจการลองซ้ำโดยไม่ทำคำสั่งยกเลิกซ้ำ
 4. แยกผลตรวจจำลองจากการทดสอบจริงบนมือถือและเครื่องพิมพ์ โดยเฉพาะการยกเลิกการพิมพ์ เปลี่ยนที่อยู่ระหว่างพิมพ์ และทดสอบผลอัปเดต PWA บนโดเมนที่ใช้งานร่วมกัน
+
+## 🎀 ผลตรวจเพิ่มหน้าแบนเนอร์รายละเอียดไลฟ์สดพื้นหลังโปร่งใสสำหรับ CameraFi Live (`/banner/`, 2026-12-20)
+
+- **สิ่งที่พัฒนา (`banner/index.html`, `src/banner-main.js`, `src/assets/banner.css`, `src/utils/bannerDateUtils.js`, `src/assets/line-qr-manowzab.png`, `vite.config.js`, `src/__tests__/bannerOverlay.test.js`)**:
+  1. สร้างหน้า Multi-Page Standalone (`/banner/`) ไร้การล็อกอินและไม่โหลด Firebase/Vue (`banner.js` ~3 kB, `banner.css` ~5.3 kB) เพื่อเปิดใน CameraFi Live Android WebView ได้ทันที พร้อมพื้นหลังโปร่งใส 100% (`background: transparent !important`), ไร้ `backdrop-filter: blur`, และไร้แอนิเมชัน `infinite`
+  2. แสดงรายละเอียดครบถ้วนและคมชัดสูง: วันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (`Asia/Bangkok`, อัปเดตทุก 15 วินาทีรองรับข้ามเที่ยงคืน), เบอร์โทร `095-155-5706`, LINE Official `@ManowZab`, และ QR Code แอดไลน์ขนาดใหญ่สแกนง่าย พร้อมปรับสเกลอัตโนมัติให้พอดีกรอบ Web Overlay ทุกขนาด และรองรับพารามิเตอร์ `?date=`, `?theme=dark`, `?preview=dark|checker`
+  3. ปกป้องเส้นทาง `/banner/` ใน `vite.config.js` (`rollupOptions.input.banner`, `workbox.navigateFallbackDenylist`, `ignoreURLParametersMatching`)
+- **ผลตรวจ Automated & Browser**: `npm test` **✓ 56/56 Test Files / 1,225/1,225 Tests ผ่าน**, `npm run build:gh` **✓ ผ่าน**, และตรวจสอบภาพจริงในเบราว์เซอร์ (`http://localhost:4179/manowzab-v4/banner/` และ `?preview=dark`) ยืนยันวันที่ `20 ธันวาคม 2569`, เบอร์โทร, LINE ID, QR Code และพื้นหลังโปร่งใสครบ 0 console errors

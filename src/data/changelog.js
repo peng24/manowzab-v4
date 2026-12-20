@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.16.0',
+    date: '2026-12-20',
+    changes: {
+      added: [
+        'เพิ่ม **หน้าแบนเนอร์รายละเอียดไลฟ์สดพื้นหลังโปร่งใสสำหรับ CameraFi Live (`/banner/`)** (`banner/index.html`, `src/banner-main.js`, `src/assets/banner.css`, `src/utils/bannerDateUtils.js`, `src/assets/line-qr-manowzab.png`) — ดีไซน์การ์ดบูติกโมเดิร์นคมชัดสูง พื้นหลังโปร่งใส 100% ไร้การล็อกอินและปรับสเกลอัตโนมัติตามกรอบ Web Overlay ทุกขนาด ครบทั้ง **วันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (`Asia/Bangkok`)**, เบอร์โทร **`095-155-5706`**, LINE Official **`@ManowZab`** และ **QR Code แอดไลน์ขนาดใหญ่สแกนง่าย** พร้อมรองรับพารามิเตอร์เสริม `?date=`, `?theme=dark`, `?preview=dark|checker` และปกป้องเส้นทางใน `vite.config.js` (`navigateFallbackDenylist`) ครบ **56 ไฟล์ / 1,225 tests**',
+      ],
+    },
+  },
+  {
     version: '5.15.5',
     date: '2026-12-19',
     changes: {
@@ -243,19 +252,6 @@ export const changelog = [
         'เพิ่ม **หน้ารวมรูปสินค้าเต็มจอ (`/photos/`)** (`PhotoGalleryPage.vue`, `ProductPhotoGallery.vue`, `photos/index.html`) — รองรับทั้ง **ไลฟ์ปัจจุบัน (อัปเดตสดอัตโนมัติ)** และ **ไลฟ์ย้อนหลังทุกวัน** จาก `history/` (รองรับลิงก์ตรง `?v=<videoId>`), ปรับขนาดการ์ด 3 ระดับ (ใหญ่/ปกติ/เล็ก), กรองตามสถานะ (`ทั้งหมด/มีรูป/ยังไม่มีรูป/🚩 แจ้งแล้ว/👯 รูปซ้ำ/✅ ปกติ`), ค้นหา `#เบอร์`/ชื่อ/ไซส์/สาเหตุ, Lightbox กดลูกศร `←`/`→` + `Esc`, และปุ่ม **คัดลอกสรุปรายการแจ้งปัญหา** (`formatCaptureFeedbackReport`)',
         'เพิ่ม **แท็บที่ 4 `🖼️ รูปสินค้า` ในหน้าประวัติการขาย** (`HistoryModal.vue`) และปุ่มทางลัดเปิดหน้ารวมรูปบนกระดานหลัก (`StockGrid.vue`), เมนูเครื่องมือ (`Header.vue`) และแถบนำทางทุกหน้าย่อย (`HistoryPage`, `ShippingPage`, `AddressPage`)',
         'เพิ่มเหตุผล **`👯 รูปซ้ำ` (`duplicate` + `duplicateOf`)** และปุ่ม **เชื่อมคู่รูปซ้ำทั้ง 2 เบอร์ใน 1 คลิก** (`saveDuplicatePairFeedback` พร้อมปุ่มด่วน `#N-1`/`#N+1` และปุ่มกระโดดข้ามไปเทียบอีกรูปทันที) โดยโหลดทั้งไลฟ์ในคำขอเดียว (`fetchSessionCaptureFeedback`) และซิงค์รองรับในฝั่ง AI (`capture_telemetry.py`, `analyze_capture_logs.py`) ครบ 43 ไฟล์ / 1,002 tests',
-      ],
-    },
-  },
-  {
-    version: '5.12.0',
-    date: '2026-12-05',
-    changes: {
-      added: [
-        'เพิ่ม **ปุ่มแจ้งรูปเพี้ยน 1 คลิก** ทั้งใน Lightbox ดูรูปสินค้า (`ProductPhotoViewer.vue` หน้าหลัก + ประวัติย้อนหลัง) และบน Toast มุมล่างซ้าย (`ProductPhotoToast.vue`, `captureFeedbackSync.js`) — แอดมินกดเลือกสาเหตุมาตรฐาน 6 แบบ (`คน/แขนบังเสื้อ`, `ภาพเบลอ/กำลังขยับ`, `ติดเสื้อตัวก่อนหน้า`, `ติดเสาเปล่า/ราวหลัง`, `จังหวะแคปคลาดเคลื่อน`, `รูปไม่ตรงรายการ`) พร้อมหยุดนับเวลา Toast ชั่วคราวขณะเปิดถาด และเก็บเฉพาะ metadata เบาๆ ลง `settings/capture_feedback/{videoId}/{itemId}` แยกจาก `stock/` เพื่อให้ฝั่ง AI ดึงไปวิเคราะห์และปรับจูนความแม่นยำต่อได้ทันที (`--pull-firebase`)',
-        'เปิดตัวระบบ **Capture Accuracy Flywheel** ฝั่ง AI (`live-product-capture-ai` v1.6.1) — บันทึก Decision Trace รายเฟรม (`capture_telemetry.jsonl`), สุขภาพสตรีมและดีเลย์เสียง-ภาพ (`stream_health.jsonl`), ภาพฟิล์มสตริป `contact_sheets/`, แช่แข็งเฟรมดิบเฉพาะตัวติดธงลง `hard_cases/`, ตรวจจับคู่รูปซ้ำอัตโนมัติ, หน้า Audit `gallery.html` 1 คลิก และเครื่องมือวิเคราะห์/รีเพลย์จูนออฟไลน์/สลับรูปสำรองขึ้น R2 (`scripts/analyze_capture_logs.py`)',
-      ],
-      improved: [
-        'อัปเกรด **ความแม่นยำและความเร็ว AI แคปรูปสินค้า** จากการวิเคราะห์ไลฟ์จริงวันที่ 2 & 4 ธ.ค. 69 — เรียงลำดับ Replay ตามเวลาออกอากาศจริง + หน้าต่างไม่ทับซ้อน, กัน YOLO หลอนเสื้อบนไม้แขวนเป็นคน (`box_skin >= 0.072`), แยกผิวคนเนียนออกจากผ้าสีเบจ/ลายเสือ (`compute_smooth_skin_ratio`), กันเสื้อสีเทา/ลายจุดโดนตีเป็นราวว่าง, เบลอ Gaussian กันผ้าลายดอกแกว่งลมเบาๆ ติด `st=0.00`, กันช็อตยกตัวถัดไปจ่อกล้องท้ายหน้าต่าง, ลดเวลาคัดเฟรมเร็วขึ้น ~2 เท่า (Stage B shortlist `<= 12` เฟรม), เซฟ checkpoint สรุป/แกลเลอรีอัตโนมัติระหว่างไลฟ์ทุก 5 ตัวกันปิดหน้าต่าง `[X]`, และเพิ่ม `ensure_seekable_mp4()` กันไฟล์ DASH คลิปไลฟ์ใหม่ seek พัง (ผ่านครบ 43 ไฟล์ / 1,001 tests + AI 151 tests)',
       ],
     },
   },

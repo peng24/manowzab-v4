@@ -176,8 +176,9 @@
           <label class="sort-label"><i class="fa-solid fa-arrow-down-short-wide"></i> เรียงตาม:</label>
           <select v-model="sortBy" class="ap-sort-select">
             <option value="updatedAt">🕒 อัปเดตล่าสุด</option>
+            <option value="realSpent">💰 ยอดซื้อจริงสูงสุด (SalesPilot)</option>
             <option value="name">🔤 ชื่อ ก-ฮ</option>
-            <option value="bookings">👑 ยอดซื้อสูงสุด</option>
+            <option value="bookings">👑 ยอดจองไลฟ์สูงสุด</option>
             <option value="addresses">🏠 จำนวนที่อยู่</option>
           </select>
         </div>
@@ -232,7 +233,16 @@
                       {{ cust.name }}
                     </span>
                     <div class="cust-badges-row">
-                      <span v-if="cust.totalBookings > 0" class="badge-vip" title="ยอดซื้อสะสม">
+                      <span
+                        v-if="cust.realTotalSpent > 0"
+                        class="badge-real-spent"
+                        :class="cust.vipTier || 'regular'"
+                        :title="`ยอดซื้อจริง (SalesPilot): ฿${Math.round(cust.realTotalSpent).toLocaleString()} • ปีนี้ ฿${Math.round(cust.realYearSpent || 0).toLocaleString()} • ${cust.realOrderCount || 0} บิล${cust.realSpendRank ? ` • อันดับ #${cust.realSpendRank}` : ''}`"
+                      >
+                        {{ cust.vipTier === 'diamond' ? '💎' : cust.vipTier === 'gold' ? '👑' : '💰' }}
+                        ฿{{ Math.round(cust.realTotalSpent).toLocaleString() }}
+                      </span>
+                      <span v-if="cust.totalBookings > 0" class="badge-vip" title="ยอดจองสะสมในไลฟ์">
                         ⭐ {{ cust.totalBookings }} ออเดอร์
                       </span>
                       <button
@@ -536,9 +546,22 @@ const allCustomers = computed(() => {
       parseSpecialShippingFee(activeAddr?.specialShippingFee) ??
       parseSpecialShippingFee(book.specialShippingFee);
     const addrCount = Math.max(addresses.length, fullAddr ? 1 : 0);
+    const rawStats = book.salesStats && typeof book.salesStats === "object" ? book.salesStats : null;
+    const realTotalSpent = Number(rawStats?.totalSpent) || 0;
+    const realYearSpent = Number(rawStats?.yearSpent) || 0;
+    const realOrderCount = Number(rawStats?.orderCount) || 0;
+    const realSpendRank = Number(rawStats?.spendRank) || 0;
+    const vipTier = String(rawStats?.vipTier || "").trim();
 
     if (map.has(norm)) {
       const existing = map.get(norm);
+      if (realTotalSpent > (existing.realTotalSpent || 0)) {
+        existing.realTotalSpent = realTotalSpent;
+        existing.realYearSpent = realYearSpent;
+        existing.realOrderCount = realOrderCount;
+        existing.realSpendRank = realSpendRank;
+        existing.vipTier = vipTier;
+      }
       if (!existing.addressBookKeys.includes(normKey)) {
         existing.addressBookKeys.push(normKey);
       }
@@ -581,6 +604,11 @@ const allCustomers = computed(() => {
       paymentType: payment,
       specialShippingFee: specialFee,
       totalBookings: 0,
+      realTotalSpent,
+      realYearSpent,
+      realOrderCount,
+      realSpendRank,
+      vipTier,
       updatedAt: book.updatedAt || 0,
       rawBook: book,
     });
@@ -642,6 +670,11 @@ const allCustomers = computed(() => {
         paymentType: cust.paymentType || "",
         specialShippingFee: custSpecialFee,
         totalBookings: cust.totalBookings || 0,
+        realTotalSpent: 0,
+        realYearSpent: 0,
+        realOrderCount: 0,
+        realSpendRank: 0,
+        vipTier: "",
         updatedAt: cust.updatedAt || 0,
         rawDeliv: cust,
       });
@@ -758,7 +791,7 @@ const totalCustomersCount = computed(() => allCustomers.value.length);
 const withAddressCount = computed(() => allCustomers.value.filter((c) => c.hasAddress).length);
 const missingAddressCount = computed(() => allCustomers.value.filter((c) => !c.hasAddress).length);
 const multiAddressCount = computed(() => allCustomers.value.filter((c) => c.addressCount > 1).length);
-const vipCount = computed(() => allCustomers.value.filter((c) => c.totalBookings > 0).length);
+const vipCount = computed(() => allCustomers.value.filter((c) => c.totalBookings > 0 || c.realTotalSpent > 0).length);
 const duplicateCustomersCount = computed(() => allCustomers.value.filter((c) => isCustomerDuplicate(c)).length);
 const specialAreaCount = computed(
   () => allCustomers.value.filter((c) => getCustomerSpecialMeta(c).info.isSpecial).length
@@ -815,7 +848,7 @@ const filteredCustomers = computed(() => {
   } else if (activeFilter.value === "cod") {
     list = list.filter((c) => c.paymentType === "cod");
   } else if (activeFilter.value === "vip") {
-    list = list.filter((c) => c.totalBookings > 0);
+    list = list.filter((c) => c.totalBookings > 0 || c.realTotalSpent > 0);
   }
 
   // Search
@@ -837,6 +870,12 @@ const filteredCustomers = computed(() => {
 
   // Sort
   return [...list].sort((a, b) => {
+    if (sortBy.value === "realSpent") {
+      if ((b.realTotalSpent || 0) !== (a.realTotalSpent || 0)) {
+        return (b.realTotalSpent || 0) - (a.realTotalSpent || 0);
+      }
+      return (b.totalBookings || 0) - (a.totalBookings || 0);
+    }
     if (sortBy.value === "name") {
       return a.name.localeCompare(b.name, "th");
     }
@@ -1796,6 +1835,29 @@ html, body, #address-app {
   padding: 1px 5px;
   border-radius: 4px;
   width: fit-content;
+}
+
+.badge-real-spent {
+  font-size: 0.72em;
+  font-weight: 800;
+  color: #fde047;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  padding: 1px 6px;
+  border-radius: 4px;
+  width: fit-content;
+}
+
+.badge-real-spent.diamond {
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.badge-real-spent.silver {
+  color: #d8b4fe;
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(192, 132, 252, 0.45);
 }
 
 .badge-dup-trigger {

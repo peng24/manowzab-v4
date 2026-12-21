@@ -231,8 +231,15 @@
                   :value="c.name"
                   @change="updateField(c.id, 'name', $event.target.value)"
                 />
-                <div class="lifetime-bookings" v-if="c.totalBookings > 0">
-                  <i class="fa-solid fa-crown"></i> ลูกค้าประจำ • เคยสั่งรวม {{ c.totalBookings }} ชิ้น
+                <div class="lifetime-bookings" v-if="c.totalBookings > 0 || getCustomerRealSpend(c) > 0">
+                  <template v-if="getCustomerRealSpend(c) > 0">
+                    <span class="real-spend-chip" :title="`ยอดซื้อจริงสะสม (SalesPilot): ฿${Math.round(getCustomerRealSpend(c)).toLocaleString()}`">
+                      {{ getCustomerVipTier(c) === 'diamond' ? '💎' : '👑' }} ยอดจริง ฿{{ Math.round(getCustomerRealSpend(c)).toLocaleString() }}
+                    </span>
+                  </template>
+                  <template v-if="c.totalBookings > 0">
+                    <i class="fa-solid fa-crown"></i> ลูกค้าประจำ • เคยสั่งรวม {{ c.totalBookings }} ชิ้น
+                  </template>
                 </div>
                 <div class="sm-addr-row">
                   <!-- 📚 Multi-address indicator badge when customer has > 1 address -->
@@ -840,6 +847,18 @@ function getCustomerAddressInfo(customer) {
 function hasAddress(customer) {
   const info = getCustomerAddressInfo(customer);
   return !!(info && info.address && info.address.trim());
+}
+
+function getCustomerRealSpend(customer) {
+  if (!customer) return 0;
+  const meta = customerStore.getCustomerMetaByName(customer.name, customer.uid || customer.id);
+  return meta?.realTotalSpent || 0;
+}
+
+function getCustomerVipTier(customer) {
+  if (!customer) return "";
+  const meta = customerStore.getCustomerMetaByName(customer.name, customer.uid || customer.id);
+  return meta?.vipTier || "";
 }
 
 function getCustomerAddressSummary(customer) {
@@ -1952,6 +1971,20 @@ function deleteCustomer(id, name) {
 
 .lifetime-bookings i {
   font-size: 0.85em;
+}
+
+.real-spend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.92em;
+  font-weight: 700;
+  color: #fde047;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-right: 4px;
 }
 
 /* Thai Date Cell */

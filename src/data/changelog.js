@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.17.0',
+    date: '2026-12-21',
+    changes: {
+      added: [
+        'รองรับ **ป้าย VIP ยอดซื้อจริงสะสม (เชื่อมจาก SalesPilot เฟส 3)** (`stores/customer.js`, `ChatPanel.vue`, `AddressPage.vue`, `ShippingManager.vue`) — อ่าน `address_book/{key}/salesStats` แบบ O(1) Memoized ไม่เพิ่ม Firebase Listener พร้อมโชว์ป้าย **💎/👑/⭐ ยอดซื้อจริง (฿)** ข้างชื่อลูกค้าในแชทไลฟ์สด (GPU-safe ไร้ blur/infinite animation), หน้ารายการจัดส่ง, และหน้าสมุดที่อยู่พร้อมตัวเลือกเรียงตาม **💰 ยอดซื้อจริงสูงสุด (SalesPilot)**',
+      ],
+    },
+  },
+  {
     version: '5.16.3',
     date: '2026-12-20',
     changes: {

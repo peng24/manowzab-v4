@@ -343,11 +343,20 @@
                 <span class="chat-name-text">{{ chat.displayName }}</span>
               </span>
 
-              <!-- 🏷️ Customer Status Micro-Badges Cluster (Address, Channel, Payment) -->
+              <!-- 🏷️ Customer Status Micro-Badges Cluster (Address, Channel, Payment, Real VIP Spend) -->
               <div
-                v-if="getCustomerMeta(chat)?.hasAddress || getCustomerMeta(chat)?.contactChannel || getCustomerMeta(chat)?.paymentType"
+                v-if="getCustomerMeta(chat)?.hasAddress || getCustomerMeta(chat)?.contactChannel || getCustomerMeta(chat)?.paymentType || (getCustomerMeta(chat)?.realTotalSpent > 0 && getCustomerMeta(chat)?.vipTier)"
                 class="cust-meta-cluster"
               >
+                <span
+                  v-if="getCustomerMeta(chat)?.realTotalSpent > 0 && getCustomerMeta(chat)?.vipTier"
+                  class="cust-mini-badge vip-real"
+                  :class="getCustomerMeta(chat).vipTier"
+                  :title="formatVipSpendTooltip(getCustomerMeta(chat))"
+                >
+                  <span class="mini-txt">{{ formatVipSpendBadge(getCustomerMeta(chat)) }}</span>
+                </span>
+
                 <span
                   v-if="getCustomerMeta(chat)?.hasAddress"
                   class="cust-mini-badge addr"
@@ -713,7 +722,22 @@ function getCustomerMetaKey(chat) {
   const meta = getCustomerMeta(chat);
   const proxyName = getAdminProxyCustomerName(chat) || "";
   if (!meta) return proxyName;
-  return `${proxyName}_${meta.hasAddress ? 1 : 0}_${meta.contactChannel}_${meta.paymentType}`;
+  return `${proxyName}_${meta.hasAddress ? 1 : 0}_${meta.contactChannel}_${meta.paymentType}_${meta.realTotalSpent || 0}_${meta.vipTier || ""}`;
+}
+
+function formatVipSpendBadge(meta) {
+  if (!meta || !meta.realTotalSpent) return "";
+  const icon = meta.vipTier === "diamond" ? "💎" : meta.vipTier === "gold" ? "👑" : "⭐";
+  return `${icon} ฿${Math.round(meta.realTotalSpent).toLocaleString()}`;
+}
+
+function formatVipSpendTooltip(meta) {
+  if (!meta || !meta.realTotalSpent) return "";
+  const parts = [`ยอดซื้อจริงสะสม (SalesPilot): ฿${Math.round(meta.realTotalSpent).toLocaleString()}`];
+  if (meta.realYearSpent > 0) parts.push(`ปีนี้ ฿${Math.round(meta.realYearSpent).toLocaleString()}`);
+  if (meta.realOrderCount > 0) parts.push(`${meta.realOrderCount} บิล`);
+  if (meta.realSpendRank > 0) parts.push(`อันดับ #${meta.realSpendRank}`);
+  return parts.join(" • ");
 }
 
 // 💡 Smart Seller Answer Assistant (Visual-Only, Zero Extra Firebase Queries)
@@ -2423,6 +2447,28 @@ async function refreshChat() {
   background: rgba(245, 158, 11, 0.2);
   color: #fbbf24;
   border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+/* 👑 Real Paid Spend VIP Micro-Badges (Synced from SalesPilot · GPU-safe static styles) */
+.cust-mini-badge.vip-real.diamond {
+  background: rgba(14, 165, 233, 0.24);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.gold {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde047;
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.silver {
+  background: rgba(168, 85, 247, 0.22);
+  color: #d8b4fe;
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  font-weight: 700;
 }
 
 /* 🌟 Customer Name Highlight in Chat Bubble Text (Deep selector for v-html) */

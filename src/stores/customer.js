@@ -107,14 +107,25 @@ export const useCustomerStore = defineStore("customer", () => {
     );
     const contactChannel = book?.contactChannel || deliv?.contactChannel || "";
     const paymentType = book?.paymentType || deliv?.paymentType || "";
+    const rawStats = book?.salesStats && typeof book.salesStats === "object" ? book.salesStats : null;
+    const realTotalSpent = Number(rawStats?.totalSpent) || 0;
+    const realYearSpent = Number(rawStats?.yearSpent) || 0;
+    const realOrderCount = Number(rawStats?.orderCount) || 0;
+    const realSpendRank = Number(rawStats?.spendRank) || 0;
+    const vipTier = String(rawStats?.vipTier || "").trim();
 
     const result =
-      !hasAddress && !contactChannel && !paymentType
+      !hasAddress && !contactChannel && !paymentType && realTotalSpent <= 0
         ? null
         : {
             hasAddress,
             contactChannel,
             paymentType,
+            realTotalSpent,
+            realYearSpent,
+            realOrderCount,
+            realSpendRank,
+            vipTier,
           };
 
     cache.set(cacheKey, result);

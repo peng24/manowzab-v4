@@ -17,7 +17,7 @@
 ## 3. 🚨 CRITICAL RULES (DO NOT BREAK)
 
 ### 📌 กฎเหล็กประจำระบบ: ห้ามทำอะไร (DO NOT) & ให้ทำอะไร (MUST DO)
-*(อัปเดตล่าสุด: 18 ธ.ค. 69 — ปฏิบัติตามอย่างเคร่งครัดและอัปเดตต่อเนื่องทุกครั้งที่มีการเปลี่ยนแปลง)*
+*(อัปเดตล่าสุด: 21 ธ.ค. 69 — ปฏิบัติตามอย่างเคร่งครัดและอัปเดตต่อเนื่องทุกครั้งที่มีการเปลี่ยนแปลง)*
 
 #### 🚫 สิ่งที่ห้ามทำเด็ดขาด (DO NOT / NEVER)
 1. **ห้ามส่งเสียงราคา และห้ามประกาศราคาลงช่องแชท (Zero Price TTS & Zero Chat Invariant):**
@@ -103,6 +103,9 @@
 17. **ระบบแจ้งเตือนอัปเดต PWA แบบไม่บังเนื้อหาและปลอดภัยขณะไลฟ์สด (`UpdatePrompt.vue`, `useAppUpdate.js`, `pwaUpdateUtils.js`, `Header.vue`, `vite.config.js` — 14 ธ.ค. 69):**
     - ห้ามวางกล่องแจ้งเตือนอัปเดตแบบ `position: fixed; top: 80px` ทับช่องค้นหา/การ์ดสต็อก ให้แสดงเป็น **แถบบางแทรกใน flex flow ใต้ Header** (ทั้งหน้าหลัก `App.vue` และหน้าย่อย `/shipping/`, `/history/`, `/address/`, `/photos/`) พร้อมคงกฎ 60fps (ห้าม `backdrop-filter: blur`, ห้าม `infinite` animation) และใช้คำไทย `เวอร์ชัน`
     - ใช้ singleton composable `useAppUpdate.js` ร่วมกับไฟล์ `version.json` ที่สร้างตอน build (`versionMetaPlugin` ใน `vite.config.js` โดยไม่ precache `.json` และคง `navigateFallbackDenylist`/`ignoreURLParametersMatching`) เพื่อแสดงเลขเวอร์ชัน `vX → vY` + สรุปสิ่งใหม่, ตรวจเช็กอัปเดตอัตโนมัติทุก 15 นาที + ตอนสลับแท็บกลับ (`visibilitychange`) / เน็ตกลับ (`online`), ย่อเก็บเป็นป้าย `.header-update-pill` ข้างเลขเวอร์ชันบน `Header.vue` เมื่อกด `ไว้ทีหลัง`, และเด้งแถบกลับมาอัตโนมัติเมื่อไลฟ์สดตัดการเชื่อมต่อ
+18. **ระบบ Emoji แสดงระดับลูกค้าตามยอดซื้อสะสม (`customerTierUtils.js`, `ChatPanel.vue`, `StockGrid.vue`, `StockItemCard.vue`, `ShippingManager.vue`, `AddressPage.vue`, `HistoryModal.vue`, `Dashboard.vue`, `LiveSummaryModal.vue` — 21 ธ.ค. 69):**
+    - ใช้ Single Source of Truth ใน `src/utils/customerTierUtils.js` คำนวณ 6 ระดับจากยอดซื้อจริงสะสม (`address_book/{key}/salesStats.totalSpent` ผ่าน `useCustomerStore.getCustomerMetaByName` แบบ $O(1)$ Memoized ไม่เพิ่ม Firebase Listener): `🌱` ลูกค้าใหม่ (`฿0`), `🌸` ลูกค้าทั่วไป (`฿1–฿999`), `⭐` ลูกค้าประจำ (`฿1,000–฿2,999`), `💜` Silver VIP (`฿3,000–฿9,999`), `👑` Gold VIP (`฿10,000–฿19,999`), `💎` Diamond VIP (`฿20,000+`)
+    - ติด Emoji ก่อนชื่อลูกค้าแบบ **Display-Only** ทุกจุดที่แสดงชื่อลูกค้า (ห้ามบันทึกลงชื่อ/`owner`/`nicknames`/`<input>` value/ใบปะหน้า/TTS และห้ามติดให้บัญชีแอดมิน `isChatAdminSender`), คง `tierEmoji`/`tierTooltip` ใน `v-memo` ของ `StockGrid.vue`/`StockItemCard.vue` และ `getCustomerMetaKey()` ใน `ChatPanel.vue`, และใช้สไตล์แบบ static GPU-safe (คุมด้วย `customerTierUtils.test.js` และ `gpuCompositingGuards.test.js`)
     - ขณะเชื่อมต่อไลฟ์สด (`systemStore.isConnected === true`) ต้องแสดงป้ายเตือนสีอำพันและถามยืนยันก่อนรีโหลด (ถ้าไม่เชื่อมต่อไลฟ์ให้อัปเดตทันที), มี fallback รีโหลดใน `3.5s` กัน `controllerchange` ค้างเมื่อเปิดหลายแท็บ, เพิ่มเมนู `"ตรวจหาอัปเดต"` และอัปเกรด `"บังคับอัปเดต"` (`forceClearAndReload`) ให้ unregister SW + ล้าง CacheStorage จริงโดยไม่กระทบฐานข้อมูล/localStorage ของลูกค้า (คุมด้วย `pwaUpdate.test.js`)
 
 

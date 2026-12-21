@@ -16,7 +16,9 @@
       isCancelled,
       isNewOrder,
       cancelledName,
-      hasAddress
+      hasAddress,
+      tierEmoji,
+      tierTooltip
     ]"
     :class="[
       'stock-item',
@@ -55,6 +57,11 @@
         <i class="fa-solid fa-xmark cancel-x-icon"></i> {{ cancelledName }}
       </div>
       <div v-else :class="['stock-status', { empty: !item.owner, 'unsaved-owner': isUnsavedOwner(item.owner) }]">
+        <span
+          v-if="item.owner && tierEmoji"
+          class="stock-tier-emoji"
+          :title="tierTooltip"
+        >{{ tierEmoji }}</span>
         <span>{{ nickname || item.owner || "ว่าง" }}</span>
         <i
           v-if="item.owner && item.backdated"
@@ -138,6 +145,8 @@ const props = defineProps({
   cancelledName: { type: String, default: '' },
   isNewOrder: { type: Boolean, default: false },
   hasAddress: { type: Boolean, default: true },
+  tierEmoji: { type: String, default: '' },
+  tierTooltip: { type: String, default: '' },
 });
 
 defineEmits(['select', 'show-owner']);
@@ -323,6 +332,15 @@ function isUnsavedOwner(name) {
 .stock-status.unsaved-owner {
   color: #facc15 !important;
   font-weight: 700;
+}
+
+.stock-tier-emoji {
+  display: inline;
+  margin-right: 3px;
+  font-size: 0.9em;
+  line-height: 1;
+  text-shadow: none;
+  user-select: none;
 }
 
 /* ======================================================

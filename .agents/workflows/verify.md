@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.16.3 — แก้ไข ProductPhotoToast นับถอยหลังค้างที่ `1วิ` (`createPhotoToastCountdown` + stale-hover & tab-visibility recovery) — 2026-12-20 (Web 56 Files / 1,227 Tests ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v5.18.0 — ระบบ Emoji ระดับลูกค้าตามยอดซื้อสะสม (`customerTierUtils.js` 6 ระดับ `🌱/🌸/⭐/💜/👑/💎` ติดก่อนชื่อลูกค้าทุกหน้าแบบ Display-Only) — 2026-12-21 (Web 57 Files / 1,233 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -244,6 +244,7 @@ description: Mandatory verification checklist after every code change
 | 13.11 | Shared Singleton `AudioContext` & Idle Celebration Preload | `src/composables/useAudio.js`, `src/services/TextToSpeech.js`, `src/utils/celebration.js` | แชร์ `AudioContext` ตัวเดียวทั่วทั้งแอป และโหลดไฟล์เสียงพลุฉลองล่วงหน้าในช่วงเบราว์เซอร์ว่าง (`requestIdleCallback`) เพื่อไม่ให้แย่งแบนด์วิดท์ขณะเริ่มไลฟ์ |
 | 13.12 | Service Worker Real-Time API Bypass, Queue Badge Containment & GPU/Touch Hygiene | `vite.config.js`, `src/components/StockItemCard.vue`, `src/components/StockGrid.vue`, `src/composables/usePullToRefresh.js` | ยกเว้น `/liveChat/messages` และ `texttospeech.googleapis.com` จาก Workbox `runtimeCaching`, วาง `.queue-badge` ไว้ภายในขอบการ์ด (`top: 5px; right: 5px;`) เพื่อไม่ให้ถูกตัดขอบจาก `content-visibility: auto`, เปิด `will-change` เฉพาะการ์ดที่กำลังแสดงแอนิเมชัน, และตัดจบ `touchstart` ทันทีเมื่อ `scrollTop > 5` |
 | 13.13 | Module Scope Regex, ReDoS Prevention & Unicode Property Escapes | `src/utils/addressParser.js`, `src/services/TextToSpeech.js`, `src/stores/voiceLearning.js`, `src/components/ChatPanel.vue` | รวม regex ทั้งหมดเป็นค่าคงที่ระดับ Module Scope, ใช้ Non-overlapping Token Partitioning ป้องกัน Catastrophic Backtracking (`adminProxyNameFirstRegex`), ใช้ LRU Cache สำหรับ Dynamic RegExp ใน `ChatPanel.vue` (`proxyHighlightRegexCache`), อัปเกรด `TTS_EMOJI_REGEX` ด้วย `\p{Extended_Pictographic}`, และเรียงความยาวคำค้นหาใน `voiceLearning.js` ก่อน compile |
+| 13.14 | Customer Spend Tier Emoji Prefix (6 Tiers, Display-Only, O(1) Memoized) | `src/utils/customerTierUtils.js`, `src/__tests__/customerTierUtils.test.js`, `src/components/ChatPanel.vue`, `src/components/StockGrid.vue`, `src/components/StockItemCard.vue`, `src/components/ShippingManager.vue`, `src/pages/AddressPage.vue`, `src/components/HistoryModal.vue`, `src/components/Dashboard.vue`, `src/components/LiveSummaryModal.vue` | คำนวณ 6 ระดับจากยอดซื้อจริงสะสม (`salesStats.totalSpent`): `🌱` ลูกค้าใหม่ (`฿0`), `🌸` ลูกค้าทั่วไป (`฿1–฿999`), `⭐` ลูกค้าประจำ (`฿1,000–฿2,999`), `💜` Silver VIP (`฿3,000–฿9,999`), `👑` Gold VIP (`฿10,000–฿19,999`), `💎` Diamond VIP (`฿20,000+`) ติดก่อนชื่อลูกค้าทุกหน้าแบบ Display-Only ไม่ปนใน `<input>`/Firebase/TTS และไม่ติดให้แอดมิน พร้อมรวมใน `v-memo` ครบถ้วน |
 
 ---
 

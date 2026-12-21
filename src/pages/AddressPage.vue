@@ -230,17 +230,20 @@
                   </div>
                   <div class="cust-name-info">
                     <span class="cust-main-name" @click="editCustomer(cust)" title="คลิกเพื่อแก้ไขข้อมูล">
-                      {{ cust.name }}
+                      <span
+                        class="cust-tier-emoji"
+                        :title="formatCustomerTierTooltip(cust)"
+                      >{{ getCustomerTierBySpend(cust.realTotalSpent).emoji }}</span>
+                      <span>{{ cust.name }}</span>
                     </span>
                     <div class="cust-badges-row">
                       <span
                         v-if="cust.realTotalSpent > 0"
                         class="badge-real-spent"
-                        :class="cust.vipTier || 'regular'"
-                        :title="`ยอดซื้อจริง (SalesPilot): ฿${Math.round(cust.realTotalSpent).toLocaleString()} • ปีนี้ ฿${Math.round(cust.realYearSpent || 0).toLocaleString()} • ${cust.realOrderCount || 0} บิล${cust.realSpendRank ? ` • อันดับ #${cust.realSpendRank}` : ''}`"
+                        :class="getCustomerTierBySpend(cust.realTotalSpent).id"
+                        :title="formatCustomerTierTooltip(cust)"
                       >
-                        {{ cust.vipTier === 'diamond' ? '💎' : cust.vipTier === 'gold' ? '👑' : '💰' }}
-                        ฿{{ Math.round(cust.realTotalSpent).toLocaleString() }}
+                        {{ getCustomerTierBySpend(cust.realTotalSpent).shortLabel }} · ฿{{ Math.round(cust.realTotalSpent).toLocaleString() }}
                       </span>
                       <span v-if="cust.totalBookings > 0" class="badge-vip" title="ยอดจองสะสมในไลฟ์">
                         ⭐ {{ cust.totalBookings }} ออเดอร์
@@ -447,6 +450,10 @@ import {
   findDuplicateCustomerGroups,
   inspectCustomerDeleteState,
 } from "../utils/addressMergeUtils";
+import {
+  getCustomerTierBySpend,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 import {
   createFlashSpecialAreaIndex,
   formatSpecialAreaLabel,
@@ -1837,6 +1844,22 @@ html, body, #address-app {
   width: fit-content;
 }
 
+.cust-main-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cust-tier-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.96em;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
+}
+
 .badge-real-spent {
   font-size: 0.72em;
   font-weight: 800;
@@ -1858,6 +1881,18 @@ html, body, #address-app {
   color: #d8b4fe;
   background: rgba(168, 85, 247, 0.2);
   border-color: rgba(192, 132, 252, 0.45);
+}
+
+.badge-real-spent.regular {
+  color: #fef08a;
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.42);
+}
+
+.badge-real-spent.member {
+  color: #fbcfe8;
+  background: rgba(244, 114, 182, 0.16);
+  border-color: rgba(244, 114, 182, 0.4);
 }
 
 .badge-dup-trigger {

@@ -17,6 +17,18 @@
 
 export const changelog = [
   {
+    version: '5.18.0',
+    date: '2026-12-21',
+    changes: {
+      added: [
+        'เพิ่มระบบ **Emoji แสดงระดับลูกค้า 6 ขั้นตามยอดซื้อสะสม** (`src/utils/customerTierUtils.js`) — คำนวณจากยอดซื้อจริงสะสม (`salesStats.totalSpent`) แสดง Emoji สวยคลีนติดไว้ **ด้านหน้าชื่อลูกค้า** แบบ Display-Only (ไม่ปนลงชื่อในฐานข้อมูล/ช่องแก้ไข/ใบปะหน้า/เสียง TTS และไม่ติดให้บัญชีแอดมิน): `🌱` ลูกค้าใหม่ (`฿0`), `🌸` ลูกค้าทั่วไป (`฿1–฿999`), `⭐` ลูกค้าประจำ (`฿1,000–฿2,999`), `💜` Silver VIP (`฿3,000–฿9,999`), `👑` Gold VIP (`฿10,000–฿19,999`), `💎` Diamond VIP (`฿20,000+`) พร้อม Tooltip สรุประดับ/ยอดซื้อ/จำนวนบิล/อันดับ',
+      ],
+      improved: [
+        'ติด Emoji ระดับลูกค้าหน้าชื่อครบทุกหน้าจอหลัก (`ChatPanel.vue`, `StockItemCard.vue`, `StockGrid.vue`, `ShippingManager.vue`, `AddressPage.vue`, `HistoryModal.vue`, `Dashboard.vue`, `LiveSummaryModal.vue`) พร้อมปรับป้ายยอดซื้อหลังชื่อให้กระชับไม่ซ้ำ Emoji และคง `v-memo` + สไตล์ GPU-safe 60fps (ผ่านครบ 57 ไฟล์ / 1,233 tests)',
+      ],
+    },
+  },
+  {
     version: '5.17.0',
     date: '2026-12-21',
     changes: {
@@ -238,27 +250,6 @@ export const changelog = [
         'หยุดแอนิเมชัน `infinite` ที่วิ่งปลุก GPU ตลอดเวลา (`.mini-shimmer` ใน `StockGrid.vue`/`HistoryModal.vue`, `.status-led.ok`/`.status-dot.online`/`.ds-overdue` ใน `style.css`, `.chat-live-pill .pulse-dot` ใน `ChatPanel.vue`, `.shimmer` ใน `Dashboard.vue`, `.cd-overdue`/`.cd-red` ใน `ShippingManager.vue`) เป็นสไตล์เรืองแสงนิ่ง โดยคงแอนิเมชันแจ้งเตือนแบบจบในตัว (`.new-order` 8 วิ และ `ProductPhotoToast` 12 วิ) ไว้ครบ',
         'อัปเกรด **Lenis Smooth Scroll เป็น On-Demand `rAF`** (`useSmoothScroll.js`: `autoRaf: false` + `attachOnDemandRaf()`) — ปลุก `requestAnimationFrame` เฉพาะตอนเลื่อนเมาส์/`scrollTo()`, รีเซ็ต timestamp กันกระโดดข้ามเฟรม, และหยุดที่ `0 FPS` ทันทีเมื่อหน้าจอนิ่ง',
         'ลดภาระ CPU/GPU spike ระหว่างไลฟ์: ถอด `MutationObserver(document.body, { subtree: true })` ใน `showOwnerItems` (`StockGrid.vue`, `HistoryModal.vue`) ใช้ `willClose`/`didDestroy` ของ SweetAlert2 แทน, ถอด `{ deep: true }` บน `watch(stockData)` ใน `StockGrid.vue`, ลดรัศมี `box-shadow` ขนาด `80–100px` เหลือ `32–40px`, และเพิ่มชุดทดสอบป้องกันซ้ำ `gpuCompositingGuards.test.js` (ผ่านครบ 46 ไฟล์ / 1,033 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.14.1',
-    date: '2026-12-05',
-    changes: {
-      improved: [
-        'ปรับเสียงพูดสรุปพื้นที่พิเศษหลังไลฟ์จบ (`deliverySync.js` — `formatSpecialAreaSummarySpeech`) ให้กระชับขึ้น: ตัดเสียงอ่าน **`ค่าส่งตามป้าย เก้าสิบ บาท`** และ **`รวมค่าส่ง เก้าสิบ บาท`** ออกทั้งหมด เหลือเฉพาะค่าส่งบวกเพิ่มจริงของ Flash Express (`+50` ห่างไกล / `+30` ท่องเที่ยวพิเศษ / `+60` ท่องเที่ยวพิเศษหมู่เกาะ) โดยยังคงป้าย **`พื้นที่พิเศษ(ค่าส่ง90บาท)`** บนใบปะหน้าเหมือนเดิม (ผ่านครบ 45 ไฟล์ / 1,028 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.14.0',
-    date: '2026-12-05',
-    changes: {
-      added: [
-        'เพิ่มระบบ **ตรวจสอบพื้นที่พิเศษ Flash Express อัตโนมัติบนใบปะหน้า** (`flashSpecialAreas.js`, `flashSpecialAreasSync.js`, `src/data/flashSpecialAreas.json`, `ShippingLabelModal.vue`) — รวมข้อมูลทางการทั้ง 2 ตารางจาก `flashexpress.co.th/fle/outer/remote` (**พื้นที่ห่างไกล 357 ตำบล** + **พื้นที่ท่องเที่ยวพิเศษ 91 ตำบล** = **448 ตำบล / 85 รหัสไปรษณีย์**) พร้อมตรวจระดับตำบล/อำเภอ/จังหวัด/รหัสไปรษณีย์ครบ 77 จังหวัด, แยก **12 รหัสไปรษณีย์แบบบางตำบล** (`20150`, `20260`, `21160`, `23000`, `81120`, `81130`, `82000`, `84220`, `85000`, `91000`, `92110`, `92120`) ไม่แจ้งผิดบนแผ่นดินใหญ่ และขึ้นแถบ **`เช็กตำบล`** เมื่อไม่ระบุตำบล',
-        'แสดงป้าย **`พื้นที่พิเศษ(ค่าส่ง90บาท)`** ที่ **มุมล่างซ้ายของใบปะหน้า** ใต้บรรทัด `โอน`/`COD` ครบทั้งแนวนอน (`130x76mm`) และแนวตั้ง (`76x130mm`) ทั้งพรีวิว, `@media print`, `iframe` สั่งพิมพ์ความร้อน (ขาว-ดำคมชัด ผ่าน `escapeHtml()` ปราศจาก `TH Sarabun New`), แท็กบนชิปรายชื่อ, ปุ่มสลับ **`รวมท่องเที่ยวพิเศษ`**, สลับเปิด/ปิดป้ายเฉพาะใบผูกตามที่อยู่, ช่องแก้ข้อความป้ายในตั้งค่าผู้ส่ง และคอลัมน์ **`พื้นที่พิเศษ`** ในไฟล์ CSV ส่งออก',
-        'เพิ่ม **ระบบอัปเดตพื้นที่พิเศษอัตโนมัติ 3 ชั้น** — snapshot เริ่มต้นออฟไลน์ + แคช `localStorage`/Firebase RTDB (`settings/flash_special_areas`) แชร์ทุกเครื่อง + ดึงตรงจาก API ทางการของ Flash Express ทุก 24 ชม. (พร้อมปุ่มกดอัปเดตทันที, sanity guard กันข้อมูลเสีย, แจ้ง toast `+เพิ่ม/-ลบ`, backoff 30 นาที) พร้อมสคริปต์ `npm run sync:flash-areas` และ GitHub Actions รายสัปดาห์ (`.github/workflows/sync-flash-special-areas.yml`)',
-        'เพิ่มการแจ้งเตือน **ลูกค้าพื้นที่พิเศษ + ค่าส่งบวกเพิ่มในเสียงพูดสรุปหลังไลฟ์จบ** (`deliverySync.js` `announceShippingCustomers` / `formatSpecialAreaSummarySpeech`) และกล่องแจ้งเตือน + ข้อความคัดลอกในหน้าต่างสรุปไลฟ์ (`LiveSummaryModal.vue`) — ระบุท้ายชื่อรายคนและพูดสรุปรวมก่อนยอดขาย (`+50` ห่างไกล / `+30` ท่องเที่ยวพิเศษ / `+60` ท่องเที่ยวพิเศษหมู่เกาะ พร้อมค่าส่งตามป้าย `90` บาท และรายชื่อที่ต้องตรวจตำบล) ด้วยคำอ่านเลขไทยและช่องว่างไทยล้วนรองรับ Chirp 3: HD (ผ่านครบ 45 ไฟล์ / 1,028 tests)',
       ],
     },
   },

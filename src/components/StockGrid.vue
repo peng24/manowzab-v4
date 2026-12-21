@@ -160,7 +160,9 @@
           cancelledItems.get(i),
           isNewOrder(i),
           activeFilter,
-          hasCustomerAddress(getStockItem(i).owner)
+          hasCustomerAddress(getStockItem(i).owner),
+          getCustomerTierEmoji(getStockItem(i).owner, getStockItem(i).uid),
+          getCustomerTierTooltip(getStockItem(i).owner, getStockItem(i).uid)
         ]"
         :index="i"
         :item="getStockItem(i)"
@@ -173,6 +175,8 @@
         :cancelled-name="cancelledItems.get(i) || ''"
         :is-new-order="isNewOrder(i)"
         :has-address="hasCustomerAddress(getStockItem(i).owner)"
+        :tier-emoji="getCustomerTierEmoji(getStockItem(i).owner, getStockItem(i).uid)"
+        :tier-tooltip="getCustomerTierTooltip(getStockItem(i).owner, getStockItem(i).uid)"
         @select="openQueueModal(i)"
         @show-owner="showOwnerItems"
       />
@@ -331,6 +335,11 @@
                   <span v-else class="backup-badge">
                     สำรอง {{ index }}
                   </span>
+                  <span
+                    v-if="person.owner && person.owner.trim()"
+                    class="queue-tier-emoji"
+                    :title="getCustomerTierTooltip(person.owner, person.uid)"
+                  >{{ getCustomerTierEmoji(person.owner, person.uid) }}</span>
                   <div class="autocomplete-wrapper">
                     <input
                       type="text"
@@ -466,6 +475,10 @@ import { resolveShippingCycleDate, formatDateToYYYYMMDD } from "../utils/chatPar
 import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } from "../utils/timeFormatUtils";
 import { formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
 import { hasProductImage, extractPreservedProductFields } from "../utils/productImageUtils";
+import {
+  getCustomerTierFromMeta,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 import Swal from "sweetalert2";
 
 const baseUrl = import.meta.env.BASE_URL || "/";
@@ -1054,12 +1067,22 @@ function isUnsavedOwner(name) {
   return typeof name === "string" && name.trim().startsWith("@");
 }
 
-// 🏷️ Customer Metadata (Address, Channel, Payment) O(1) Memoized Lookup
+// 🏷️ Customer Metadata (Address, Channel, Payment, Spend Tier) O(1) Memoized Lookup
 function getCustomerMeta(ownerName, uid) {
   if (!ownerName || typeof ownerName !== "string") return null;
   const rawName = ownerName.trim();
   if (!rawName) return null;
   return customerStore.getCustomerMetaByName(rawName, uid);
+}
+
+function getCustomerTierEmoji(ownerName, uid = null) {
+  if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return "";
+  return getCustomerTierFromMeta(getCustomerMeta(ownerName, uid)).emoji;
+}
+
+function getCustomerTierTooltip(ownerName, uid = null) {
+  if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return "";
+  return formatCustomerTierTooltip(getCustomerMeta(ownerName, uid));
 }
 
 function getChannelLabel(channel) {
@@ -2984,5 +3007,15 @@ watch(
   .btn-stock-photos-label {
     display: none;
   }
+}
+
+.queue-tier-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1em;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
 }
 </style>

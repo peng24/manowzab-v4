@@ -100,7 +100,13 @@
                           <span v-else>#{{ rank + 1 }}</span>
                         </div>
                         <div class="buyer-info">
-                          <div class="buyer-name">{{ buyer.name }}</div>
+                          <div class="buyer-name">
+                            <span
+                              class="summary-tier-emoji"
+                              :title="getSummaryTierTooltip(buyer)"
+                            >{{ getSummaryTierEmoji(buyer) }}</span>
+                            <span>{{ buyer.name }}</span>
+                          </div>
                           <div class="buyer-sub">ได้รับสินค้าไปแล้ว</div>
                         </div>
                         <div class="buyer-volume">{{ buyer.itemsCount }} ชิ้น</div>
@@ -207,7 +213,13 @@
                     class="special-area-row"
                   >
                     <div class="sa-left">
-                      <span class="sa-name">{{ cust.name }}</span>
+                      <span class="sa-name">
+                        <span
+                          class="summary-tier-emoji"
+                          :title="getSummaryTierTooltip(cust)"
+                        >{{ getSummaryTierEmoji(cust) }}</span>
+                        {{ cust.name }}
+                      </span>
                       <span class="sa-detail">{{ cust.specialArea.reason }}</span>
                     </div>
                     <div class="sa-badges">
@@ -228,7 +240,13 @@
                     class="special-area-row is-review"
                   >
                     <div class="sa-left">
-                      <span class="sa-name">{{ cust.name }}</span>
+                      <span class="sa-name">
+                        <span
+                          class="summary-tier-emoji"
+                          :title="getSummaryTierTooltip(cust)"
+                        >{{ getSummaryTierEmoji(cust) }}</span>
+                        {{ cust.name }}
+                      </span>
                       <span class="sa-detail">{{ cust.specialArea.reason }}</span>
                     </div>
                     <span class="sa-review-pill">⚠️ ตรวจตำบล</span>
@@ -276,6 +294,10 @@ import { useStockStore } from "../stores/stock";
 import { useChatStore } from "../stores/chat";
 import { useCustomerStore } from "../stores/customer";
 import { triggerCelebration } from "../utils/celebration";
+import {
+  getCustomerTierFromMeta,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 import { announceShippingCustomers, normalizeCustomerName, isProxyUid } from "../utils/deliverySync";
 import {
   formatDateToYYYYMMDD,
@@ -300,6 +322,18 @@ const systemStore = useSystemStore();
 const stockStore = useStockStore();
 const chatStore = useChatStore();
 const customerStore = useCustomerStore();
+
+function getSummaryTierEmoji(person) {
+  if (!person?.name) return "";
+  const meta = customerStore.getCustomerMetaByName(person.name, person.uid || null);
+  return getCustomerTierFromMeta(meta).emoji;
+}
+
+function getSummaryTierTooltip(person) {
+  if (!person?.name) return "";
+  const meta = customerStore.getCustomerMetaByName(person.name, person.uid || null);
+  return formatCustomerTierTooltip(meta);
+}
 
 const cycleLabel = computed(() => {
   return formatShippingCycleLabel(systemStore.shippingCycle);
@@ -1155,5 +1189,13 @@ defineExpose({
 .btn-secondary:hover {
   background: rgba(255, 255, 255, 0.1);
   color: #f1f5f9;
+}
+
+.summary-tier-emoji {
+  display: inline;
+  margin-right: 4px;
+  font-size: 0.95em;
+  line-height: 1;
+  user-select: none;
 }
 </style>

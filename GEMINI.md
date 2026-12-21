@@ -5,7 +5,7 @@ These instructions help customize interactions with the Gemini agent for this sp
 ## 🌟 Core Principles
 
 ### 📌 กฎเหล็กประจำระบบ: ห้ามทำอะไร (DO NOT) & ให้ทำอะไร (MUST DO)
-*(อัปเดตล่าสุด: 18 ธ.ค. 69 — ปฏิบัติตามอย่างเคร่งครัดและอัปเดตต่อเนื่องทุกครั้งที่มีการเปลี่ยนแปลง)*
+*(อัปเดตล่าสุด: 21 ธ.ค. 69 — ปฏิบัติตามอย่างเคร่งครัดและอัปเดตต่อเนื่องทุกครั้งที่มีการเปลี่ยนแปลง)*
 
 #### 🚫 สิ่งที่ห้ามทำเด็ดขาด (DO NOT / NEVER)
 1. **ห้ามส่งเสียงราคา และห้ามประกาศราคาลงช่องแชท (Zero Price TTS & Zero Chat Invariant):**
@@ -87,6 +87,8 @@ These instructions help customize interactions with the Gemini agent for this sp
    - **การลบรายชื่อในสมุดที่อยู่ลูกค้า (`inspectCustomerDeleteState`, `buildCustomerDeletePlan`):** หากลูกค้ารายนั้น **ไม่มีสินค้าค้างจัดส่งและไม่มีวันนัดส่งที่ยังไม่เสร็จ** (`hasPendingOrders === false`) ให้ลบทั้ง `address_book/{key}` และ `delivery_customers/{id}` ได้จริงแบบ Atomic (แถวหายออกจากตารางทันที; หากมีประวัติเคยซื้อ `totalBookings > 0` ให้เลือกได้ระหว่างลบทั้งหมดหรือลบเฉพาะที่อยู่) แต่หาก **ยังมีสินค้าค้างส่ง/นัดส่ง** ต้องบล็อกการลบถาวรเพื่อกันออเดอร์หาย พร้อมเสนอปุ่ม `🔀 ไปรวมกับชื่ออื่น` หรือ `ลบเฉพาะที่อยู่` (โดยไม่ดัน `updatedAt` ขึ้นแถวบนสุด) และกรองทุกคีย์ด้วย `isValidFirebaseKey`
 16. **ระบบแจ้งเตือนอัปเดต PWA แบบไม่บังเนื้อหาและปลอดภัยขณะไลฟ์สด (`UpdatePrompt.vue`, `useAppUpdate.js`, `pwaUpdateUtils.js`, `Header.vue`, `vite.config.js` — 14 ธ.ค. 69):**
     - แสดงเป็น **แถบบางแทรกใน flex flow ใต้ Header** (ห้าม `position: fixed; top: 80px` ทับช่องค้นหา, ห้าม `backdrop-filter: blur` / `infinite` animation) ครอบคลุมทั้งหน้าหลักและหน้าย่อย (`/shipping/`, `/history/`, `/address/`, `/photos/`), ย่อเก็บเป็น `.header-update-pill` ข้างเลขเวอร์ชันบน `Header.vue` ได้และเด้งกลับอัตโนมัติหลังไลฟ์จบ, แสดง `vX → vY` + สรุปสิ่งใหม่จาก `version.json` (`versionMetaPlugin` โดยคง `navigateFallbackDenylist`/`ignoreURLParametersMatching`), ตรวจอัปเดตอัตโนมัติทุก 15 นาที + ตอนสลับแท็บกลับ/เน็ตกลับ, เตือนและขอการยืนยันเมื่อกำลังเชื่อมต่อไลฟ์สด, มี fallback รีโหลด `3.5s` กันค้างหลายแท็บ, และอัปเกรด `ตรวจหาอัปเดต`/`บังคับอัปเดต` (`forceClearAndReload`) ให้ล้าง SW + CacheStorage จริง (คุมด้วย `pwaUpdate.test.js`)
+17. **ระบบ Emoji แสดงระดับลูกค้าตามยอดซื้อสะสม (`customerTierUtils.js`, `ChatPanel.vue`, `StockGrid.vue`, `StockItemCard.vue`, `ShippingManager.vue`, `AddressPage.vue`, `HistoryModal.vue`, `Dashboard.vue`, `LiveSummaryModal.vue` — 21 ธ.ค. 69):**
+    - ใช้ Single Source of Truth ใน `src/utils/customerTierUtils.js` คำนวณ 6 ระดับจากยอดซื้อจริงสะสม (`address_book/{key}/salesStats.totalSpent` ผ่าน `useCustomerStore.getCustomerMetaByName` แบบ $O(1)$ Memoized ไม่เพิ่ม Firebase Listener): `🌱` ลูกค้าใหม่ (`฿0`), `🌸` ลูกค้าทั่วไป (`฿1–฿999`), `⭐` ลูกค้าประจำ (`฿1,000–฿2,999`), `💜` Silver VIP (`฿3,000–฿9,999`), `👑` Gold VIP (`฿10,000–฿19,999`), `💎` Diamond VIP (`฿20,000+`) — ติด Emoji ก่อนชื่อลูกค้าแบบ Display-Only (ห้ามบันทึกลงชื่อ/`owner`/`nicknames`/`<input>` value/ใบปะหน้า/TTS และห้ามติดให้บัญชีแอดมิน) พร้อมคง `tierEmoji`/`tierTooltip` ใน `v-memo` ของ `StockGrid.vue`/`StockItemCard.vue` และ `getCustomerMetaKey()` ใน `ChatPanel.vue` (คุมด้วย `customerTierUtils.test.js`)
 
 - **Stability First**: This is a production Vue 3 application used for Live Commerce. Never break existing features, especially the real-time Firebase sync, stock booking queues, and the audio/TTS queue.
 - **Read the Rules**: Always review [AI_RULES.md](file:///c:/Users/PR-Notebook-new/Desktop/manowzab-v4/AI_RULES.md) before implementing logic changes.

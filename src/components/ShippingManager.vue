@@ -225,16 +225,26 @@
             >
               <td class="td-center td-index">{{ idx + 1 }}</td>
               <td>
-                <input
-                  type="text"
-                  class="sm-edit-input sm-customer-name"
-                  :value="c.name"
-                  @change="updateField(c.id, 'name', $event.target.value)"
-                />
+                <div class="sm-name-row">
+                  <span
+                    class="sm-tier-emoji"
+                    :title="getCustomerTierTooltip(c)"
+                  >{{ getCustomerTier(c).emoji }}</span>
+                  <input
+                    type="text"
+                    class="sm-edit-input sm-customer-name"
+                    :value="c.name"
+                    @change="updateField(c.id, 'name', $event.target.value)"
+                  />
+                </div>
                 <div class="lifetime-bookings" v-if="c.totalBookings > 0 || getCustomerRealSpend(c) > 0">
                   <template v-if="getCustomerRealSpend(c) > 0">
-                    <span class="real-spend-chip" :title="`ยอดซื้อจริงสะสม (SalesPilot): ฿${Math.round(getCustomerRealSpend(c)).toLocaleString()}`">
-                      {{ getCustomerVipTier(c) === 'diamond' ? '💎' : '👑' }} ยอดจริง ฿{{ Math.round(getCustomerRealSpend(c)).toLocaleString() }}
+                    <span
+                      class="real-spend-chip"
+                      :class="getCustomerTier(c).id"
+                      :title="getCustomerTierTooltip(c)"
+                    >
+                      {{ getCustomerTier(c).shortLabel }} · ฿{{ Math.round(getCustomerRealSpend(c)).toLocaleString() }}
                     </span>
                   </template>
                   <template v-if="c.totalBookings > 0">
@@ -422,7 +432,11 @@
             ]"
           >
             <div class="sm-card-header">
-              <div class="sm-card-name">#{{ idx + 1 }} {{ c.name }}</div>
+              <div class="sm-card-name">
+                #{{ idx + 1 }}
+                <span class="sm-tier-emoji" :title="getCustomerTierTooltip(c)">{{ getCustomerTier(c).emoji }}</span>
+                {{ c.name }}
+              </div>
               <span class="countdown-badge" :class="'cd-' + getCountdown(c.deliveryDate).color">
                 {{ getCountdown(c.deliveryDate).text }}
               </span>
@@ -607,6 +621,10 @@ import {
   resolveCustomerSpecialShippingFee,
 } from "../utils/flashSpecialAreas";
 import { promptCustomerSpecialShippingFee } from "../utils/specialShippingFeePrompt";
+import {
+  getCustomerTierFromMeta,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 import { logger } from "../utils/logger";
 
 const emit = defineEmits(["close"]);
@@ -855,10 +873,16 @@ function getCustomerRealSpend(customer) {
   return meta?.realTotalSpent || 0;
 }
 
-function getCustomerVipTier(customer) {
+function getCustomerTier(customer) {
+  if (!customer) return getCustomerTierFromMeta(null);
+  const meta = customerStore.getCustomerMetaByName(customer.name, customer.uid || customer.id);
+  return getCustomerTierFromMeta(meta);
+}
+
+function getCustomerTierTooltip(customer) {
   if (!customer) return "";
   const meta = customerStore.getCustomerMetaByName(customer.name, customer.uid || customer.id);
-  return meta?.vipTier || "";
+  return formatCustomerTierTooltip(meta);
 }
 
 function getCustomerAddressSummary(customer) {
@@ -1973,6 +1997,22 @@ function deleteCustomer(id, name) {
   font-size: 0.85em;
 }
 
+.sm-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sm-tier-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1em;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
+}
+
 .real-spend-chip {
   display: inline-flex;
   align-items: center;
@@ -1985,6 +2025,30 @@ function deleteCustomer(id, name) {
   border-radius: 4px;
   padding: 1px 6px;
   margin-right: 4px;
+}
+
+.real-spend-chip.diamond {
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.2);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.real-spend-chip.silver {
+  color: #d8b4fe;
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(192, 132, 252, 0.45);
+}
+
+.real-spend-chip.regular {
+  color: #fef08a;
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.4);
+}
+
+.real-spend-chip.member {
+  color: #fbcfe8;
+  background: rgba(244, 114, 182, 0.16);
+  border-color: rgba(244, 114, 182, 0.4);
 }
 
 /* Thai Date Cell */

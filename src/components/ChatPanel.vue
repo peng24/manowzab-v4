@@ -220,7 +220,14 @@
           <div class="author-item-avatar" :style="{ backgroundColor: chatter.color || '#3b82f6' }">
             {{ chatter.name[0] || '?' }}
           </div>
-          <span class="author-item-name">{{ chatter.name }}</span>
+          <span class="author-item-name">
+            <span
+              v-if="getChatterTier(chatter.name)"
+              class="cust-tier-emoji"
+              :title="getChatterTierTooltip(chatter.name)"
+            >{{ getChatterTier(chatter.name).emoji }}</span>
+            <span>{{ chatter.name }}</span>
+          </span>
           <span class="author-item-count">{{ chatter.count }} ข้อความ</span>
         </div>
       </div>
@@ -337,24 +344,29 @@
               <span
                 class="chat-name"
                 @click="editNickname(chat)"
-                title="คลิกเพื่อแก้ไขข้อมูลลูกค้า (ชื่อเล่น, ที่อยู่, ช่องทางติดต่อ)"
+                :title="getChatSenderTier(chat) ? `${getChatSenderTierTooltip(chat)} • คลิกเพื่อแก้ไขข้อมูลลูกค้า` : 'คลิกเพื่อแก้ไขข้อมูลลูกค้า (ชื่อเล่น, ที่อยู่, ช่องทางติดต่อ)'"
               >
                 <span class="chat-name-dot" :style="{ backgroundColor: getCustomerRowColor(chat) || chat.color || '#94a3b8' }"></span>
+                <span
+                  v-if="getChatSenderTier(chat)"
+                  class="cust-tier-emoji"
+                  :title="getChatSenderTierTooltip(chat)"
+                >{{ getChatSenderTier(chat).emoji }}</span>
                 <span class="chat-name-text">{{ chat.displayName }}</span>
               </span>
 
-              <!-- 🏷️ Customer Status Micro-Badges Cluster (Address, Channel, Payment, Real VIP Spend) -->
+              <!-- 🏷️ Customer Status Micro-Badges Cluster (Address, Channel, Payment, Real Spend) -->
               <div
-                v-if="getCustomerMeta(chat)?.hasAddress || getCustomerMeta(chat)?.contactChannel || getCustomerMeta(chat)?.paymentType || (getCustomerMeta(chat)?.realTotalSpent > 0 && getCustomerMeta(chat)?.vipTier)"
+                v-if="getCustomerMeta(chat)?.hasAddress || getCustomerMeta(chat)?.contactChannel || getCustomerMeta(chat)?.paymentType || getCustomerMeta(chat)?.realTotalSpent > 0"
                 class="cust-meta-cluster"
               >
                 <span
-                  v-if="getCustomerMeta(chat)?.realTotalSpent > 0 && getCustomerMeta(chat)?.vipTier"
+                  v-if="getCustomerMeta(chat)?.realTotalSpent > 0"
                   class="cust-mini-badge vip-real"
-                  :class="getCustomerMeta(chat).vipTier"
+                  :class="getCustomerTierFromMeta(getCustomerMeta(chat)).id"
                   :title="formatVipSpendTooltip(getCustomerMeta(chat))"
                 >
-                  <span class="mini-txt">{{ formatVipSpendBadge(getCustomerMeta(chat)) }}</span>
+                  <span class="mini-txt">{{ formatVipSpendBadge(getCustomerMeta(chat), Boolean(getAdminProxyCustomerName(chat))) }}</span>
                 </span>
 
                 <span
@@ -525,6 +537,11 @@ import { logger } from "../utils/logger";
 import { normalizeName } from "../utils/addressParser";
 import { isSmartQuestionText } from "../utils/smartAnswerUtils";
 import { useSmartAnswerLookup } from "../composables/useSmartAnswerLookup";
+import {
+  getCustomerTierFromMeta,
+  formatCustomerSpendAmount,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 
 const chatStore = useChatStore();
 const stockStore = useStockStore();
@@ -701,14 +718,45 @@ function getAdminProxyCustomerName(chat) {
   return null;
 }
 
-// 🏷️ Customer Metadata (Address, Channel, Payment) Fast O(1) Memoized Lookup
+// 🏷️ Customer Metadata (Address, Channel, Payment, Spend Tier) Fast O(1) Memoized Lookup
+function isChatAdminSender(chat) {
+  if (!chat) return false;
+  return Boolean(
+    chat.isAdmin ||
+    isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")
+  );
+}
+
+function getChatSenderMeta(chat) {
+  if (!chat || isChatAdminSender(chat)) return null;
+  const rawName = chat.displayName || chat.authorName || "";
+  return customerStore.getCustomerMetaByName(rawName, chat.uid, chat.realName);
+}
+
+function getChatSenderTier(chat) {
+  if (!chat || isChatAdminSender(chat)) return null;
+  return getCustomerTierFromMeta(getChatSenderMeta(chat));
+}
+
+function getChatSenderTierTooltip(chat) {
+  if (!chat || isChatAdminSender(chat)) return "";
+  return formatCustomerTierTooltip(getChatSenderMeta(chat));
+}
+
+function getChatterTier(name) {
+  if (!name || isAdminUser(name)) return null;
+  return getCustomerTierFromMeta(customerStore.getCustomerMetaByName(name));
+}
+
+function getChatterTierTooltip(name) {
+  if (!name || isAdminUser(name)) return "";
+  return formatCustomerTierTooltip(customerStore.getCustomerMetaByName(name));
+}
+
 function getCustomerMeta(chat) {
   if (!chat) return null;
   const proxyName = getAdminProxyCustomerName(chat);
-  if (
-    !proxyName &&
-    (chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || ""))
-  ) {
+  if (!proxyName && isChatAdminSender(chat)) {
     return null;
   }
   const rawName = proxyName || chat.displayName || chat.authorName || "";
@@ -721,23 +769,24 @@ function getCustomerMeta(chat) {
 function getCustomerMetaKey(chat) {
   const meta = getCustomerMeta(chat);
   const proxyName = getAdminProxyCustomerName(chat) || "";
-  if (!meta) return proxyName;
-  return `${proxyName}_${meta.hasAddress ? 1 : 0}_${meta.contactChannel}_${meta.paymentType}_${meta.realTotalSpent || 0}_${meta.vipTier || ""}`;
+  const senderTier = getChatSenderTier(chat);
+  const senderTierId = senderTier ? senderTier.id : "";
+  if (!meta) return `${proxyName}_${senderTierId}`;
+  return `${proxyName}_${senderTierId}_${meta.hasAddress ? 1 : 0}_${meta.contactChannel}_${meta.paymentType}_${meta.realTotalSpent || 0}_${meta.vipTier || ""}`;
 }
 
-function formatVipSpendBadge(meta) {
+function formatVipSpendBadge(meta, includeEmoji = false) {
   if (!meta || !meta.realTotalSpent) return "";
-  const icon = meta.vipTier === "diamond" ? "💎" : meta.vipTier === "gold" ? "👑" : "⭐";
-  return `${icon} ฿${Math.round(meta.realTotalSpent).toLocaleString()}`;
+  const amount = formatCustomerSpendAmount(meta.realTotalSpent);
+  if (!amount) return "";
+  if (!includeEmoji) return amount;
+  const tier = getCustomerTierFromMeta(meta);
+  return `${tier.emoji} ${amount}`;
 }
 
 function formatVipSpendTooltip(meta) {
   if (!meta || !meta.realTotalSpent) return "";
-  const parts = [`ยอดซื้อจริงสะสม (SalesPilot): ฿${Math.round(meta.realTotalSpent).toLocaleString()}`];
-  if (meta.realYearSpent > 0) parts.push(`ปีนี้ ฿${Math.round(meta.realYearSpent).toLocaleString()}`);
-  if (meta.realOrderCount > 0) parts.push(`${meta.realOrderCount} บิล`);
-  if (meta.realSpendRank > 0) parts.push(`อันดับ #${meta.realSpendRank}`);
-  return parts.join(" • ");
+  return formatCustomerTierTooltip(meta);
 }
 
 // 💡 Smart Seller Answer Assistant (Visual-Only, Zero Extra Firebase Queries)
@@ -2449,7 +2498,25 @@ async function refreshChat() {
   border: 1px solid rgba(245, 158, 11, 0.45);
 }
 
-/* 👑 Real Paid Spend VIP Micro-Badges (Synced from SalesPilot · GPU-safe static styles) */
+/* 🌱 Clean Customer Spend Tier Emoji Prefix */
+.cust-tier-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.94em;
+  line-height: 1;
+  flex-shrink: 0;
+  text-shadow: none;
+  user-select: none;
+}
+
+.author-item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 👑 Real Paid Spend Micro-Badges (Synced from SalesPilot · GPU-safe static styles) */
 .cust-mini-badge.vip-real.diamond {
   background: rgba(14, 165, 233, 0.24);
   color: #7dd3fc;
@@ -2469,6 +2536,20 @@ async function refreshChat() {
   color: #d8b4fe;
   border: 1px solid rgba(192, 132, 252, 0.5);
   font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.regular {
+  background: rgba(250, 204, 21, 0.16);
+  color: #fef08a;
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  font-weight: 600;
+}
+
+.cust-mini-badge.vip-real.member {
+  background: rgba(244, 114, 182, 0.16);
+  color: #fbcfe8;
+  border: 1px solid rgba(244, 114, 182, 0.4);
+  font-weight: 600;
 }
 
 /* 🌟 Customer Name Highlight in Chat Bubble Text (Deep selector for v-html) */

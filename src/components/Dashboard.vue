@@ -107,7 +107,11 @@
             <tr v-for="(item, index) in shippingList" :key="item.uid">
               <td>{{ index + 1 }}</td>
               <td>
-                <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <span
+                    class="dash-tier-emoji"
+                    :title="getDashCustomerTierTooltip(item)"
+                  >{{ getDashCustomerTierEmoji(item) }}</span>
                   <input
                     class="edit-input"
                     :class="{ 'unsaved-owner': isUnsavedOwner(item.editableName) }"
@@ -230,6 +234,11 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useChatStore } from "../stores/chat";
+import { useCustomerStore } from "../stores/customer";
+import {
+  getCustomerTierFromMeta,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 import { ref as dbRef, onValue, update, push, get } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import Swal from "sweetalert2";
@@ -244,6 +253,21 @@ const emit = defineEmits(["close"]);
 const stockStore = useStockStore();
 const systemStore = useSystemStore();
 const chatStore = useChatStore();
+const customerStore = useCustomerStore();
+
+function getDashCustomerTierEmoji(item) {
+  const name = item?.editableName || item?.name || "";
+  if (!name.trim()) return "";
+  const meta = customerStore.getCustomerMetaByName(name.trim(), item?.uid);
+  return getCustomerTierFromMeta(meta).emoji;
+}
+
+function getDashCustomerTierTooltip(item) {
+  const name = item?.editableName || item?.name || "";
+  if (!name.trim()) return "";
+  const meta = customerStore.getCustomerMetaByName(name.trim(), item?.uid);
+  return formatCustomerTierTooltip(meta);
+}
 
 const selectedCustomer = ref("");
 const shippingData = ref({});
@@ -982,5 +1006,15 @@ onUnmounted(() => {
 .edit-input.unsaved-owner {
   color: #facc15 !important;
   font-weight: 700;
+}
+
+.dash-tier-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1em;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
 }
 </style>

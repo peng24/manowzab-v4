@@ -435,7 +435,13 @@
                      </td>
                      <td>
                         <div class="customer-name-row">
-                          <span class="customer-name">{{ order.owner }}</span>
+                          <span class="customer-name">
+                            <span
+                              class="cust-tier-emoji"
+                              :title="getHistoryOwnerTierTooltip(order.owner, order.uid)"
+                            >{{ getHistoryOwnerTierEmoji(order.owner, order.uid) }}</span>
+                            <span>{{ order.owner }}</span>
+                          </span>
                           <span v-if="order.backdated" class="list-backdated-tag" :title="getBookingTooltip(order.timestamp, true)">
                             <i class="fa-solid fa-clock-rotate-left"></i> ย้อนหลัง
                           </span>
@@ -517,6 +523,11 @@
                         
                         <div class="grid-card-center">
                           <div class="item-status" :class="{ empty: item.isEmpty }">
+                            <span
+                              v-if="!item.isEmpty"
+                              class="cust-tier-emoji"
+                              :title="getHistoryOwnerTierTooltip(item.owner, item.uid)"
+                            >{{ getHistoryOwnerTierEmoji(item.owner, item.uid) }}</span>
                             <span>{{ item.isEmpty ? 'ว่าง' : item.owner }}</span>
                             <i
                               v-if="!item.isEmpty && item.backdated"
@@ -688,13 +699,26 @@
                            title="คลิกเพื่อกรองดูเฉพาะแชทของคนนี้"
                          >
                            <span class="chat-name-dot" :style="{ backgroundColor: getCustomerRowColor(chat) || chat.color || '#94a3b8' }"></span>
+                           <span
+                             v-if="getHistoryChatTier(chat)"
+                             class="cust-tier-emoji"
+                             :title="getHistoryChatTierTooltip(chat)"
+                           >{{ getHistoryChatTier(chat).emoji }}</span>
                            <span class="chat-name-text">{{ chat.displayName || chat.authorName || 'ลูกค้า' }}</span>
                          </span>
 
                          <div
-                           v-if="getHistoryCustomerMeta(chat)?.hasAddress || getHistoryCustomerMeta(chat)?.contactChannel || getHistoryCustomerMeta(chat)?.paymentType"
+                           v-if="getHistoryCustomerMeta(chat)?.hasAddress || getHistoryCustomerMeta(chat)?.contactChannel || getHistoryCustomerMeta(chat)?.paymentType || getHistoryCustomerMeta(chat)?.realTotalSpent > 0"
                            class="cust-meta-cluster"
                          >
+                           <span
+                             v-if="getHistoryCustomerMeta(chat)?.realTotalSpent > 0"
+                             class="cust-mini-badge vip-real"
+                             :class="getCustomerTierFromMeta(getHistoryCustomerMeta(chat)).id"
+                             :title="formatCustomerTierTooltip(getHistoryCustomerMeta(chat))"
+                           >
+                             <span class="mini-txt">{{ formatCustomerSpendAmount(getHistoryCustomerMeta(chat).realTotalSpent) }}</span>
+                           </span>
                            <span
                              v-if="getHistoryCustomerMeta(chat)?.hasAddress"
                              class="cust-mini-badge addr"
@@ -936,6 +960,12 @@ import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/de
 import { formatBackdatedDetail, formatNormalBookingTime, getBookingTooltip } from "../utils/timeFormatUtils";
 import { formatCompactStockSize, formatFullStockDetails, matchesStockDetailsQuery } from "../utils/stockSizeUtils";
 import { hasProductImage, extractPreservedProductFields } from "../utils/productImageUtils";
+import { isAdminUser } from "../utils/chatParserUtils";
+import {
+  getCustomerTierFromMeta,
+  formatCustomerSpendAmount,
+  formatCustomerTierTooltip,
+} from "../utils/customerTierUtils";
 import ProductPhotoViewer from "./ProductPhotoViewer.vue";
 import ProductPhotoGallery from "./ProductPhotoGallery.vue";
 import { useSystemStore } from "../stores/system";
@@ -1350,10 +1380,32 @@ function getHistoryChatRowStyle(chat) {
 }
 
 function getHistoryCustomerMeta(chat) {
-  if (!chat || chat.isAdmin) return null;
+  if (!chat || chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")) return null;
   const name = chat.displayName || chat.realName || chat.authorName;
   const realName = chat.realName || chat.authorName || name;
   return customerStore.getCustomerMetaByName(name, chat.uid, realName);
+}
+
+function getHistoryChatTier(chat) {
+  if (!chat || chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")) return null;
+  return getCustomerTierFromMeta(getHistoryCustomerMeta(chat));
+}
+
+function getHistoryChatTierTooltip(chat) {
+  if (!chat || chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")) return "";
+  return formatCustomerTierTooltip(getHistoryCustomerMeta(chat));
+}
+
+function getHistoryOwnerTierEmoji(ownerName, uid = null) {
+  if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return "";
+  const meta = customerStore.getCustomerMetaByName(ownerName.trim(), uid);
+  return getCustomerTierFromMeta(meta).emoji;
+}
+
+function getHistoryOwnerTierTooltip(ownerName, uid = null) {
+  if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return "";
+  const meta = customerStore.getCustomerMetaByName(ownerName.trim(), uid);
+  return formatCustomerTierTooltip(meta);
 }
 
 function isHistoryAuthorFiltered(chat) {
@@ -5074,5 +5126,49 @@ async function openCleanupModal() {
   min-height: 0;
   overflow-y: auto;
   padding: 14px 16px 24px;
+}
+
+.cust-tier-emoji {
+  display: inline;
+  margin-right: 3px;
+  font-size: 0.92em;
+  line-height: 1;
+  text-shadow: none;
+  user-select: none;
+}
+
+.cust-mini-badge.vip-real.diamond {
+  background: rgba(14, 165, 233, 0.24);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.gold {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde047;
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.silver {
+  background: rgba(168, 85, 247, 0.22);
+  color: #d8b4fe;
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.regular {
+  background: rgba(250, 204, 21, 0.16);
+  color: #fef08a;
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  font-weight: 600;
+}
+
+.cust-mini-badge.vip-real.member {
+  background: rgba(244, 114, 182, 0.16);
+  color: #fbcfe8;
+  border: 1px solid rgba(244, 114, 182, 0.4);
+  font-weight: 600;
 }
 </style>

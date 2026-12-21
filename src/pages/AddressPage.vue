@@ -230,10 +230,11 @@
                   </div>
                   <div class="cust-name-info">
                     <span class="cust-main-name" @click="editCustomer(cust)" title="คลิกเพื่อแก้ไขข้อมูล">
-                      <span
-                        class="cust-tier-emoji"
-                        :title="formatCustomerTierTooltip(cust)"
-                      >{{ getCustomerTierBySpend(cust.realTotalSpent).emoji }}</span>
+                      <CustomerTierBadge
+                        :tier="getCustomerTierBySpend(cust.realTotalSpent)"
+                        :tooltip="formatCustomerTierTooltip(cust)"
+                        size="md"
+                      />
                       <span>{{ cust.name }}</span>
                     </span>
                     <div class="cust-badges-row">
@@ -454,6 +455,7 @@ import {
   getCustomerTierBySpend,
   formatCustomerTierTooltip,
 } from "../utils/customerTierUtils";
+import CustomerTierBadge from "../components/CustomerTierBadge.vue";
 import {
   createFlashSpecialAreaIndex,
   formatSpecialAreaLabel,
@@ -1872,27 +1874,33 @@ html, body, #address-app {
 }
 
 .badge-real-spent.diamond {
-  color: #7dd3fc;
-  background: rgba(14, 165, 233, 0.22);
-  border-color: rgba(56, 189, 248, 0.55);
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.24);
+  border-color: rgba(34, 211, 238, 0.6);
+}
+
+.badge-real-spent.royal {
+  color: #fde68a;
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(250, 204, 21, 0.65);
+}
+
+.badge-real-spent.gold {
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.22);
+  border-color: rgba(250, 204, 21, 0.55);
 }
 
 .badge-real-spent.silver {
-  color: #d8b4fe;
-  background: rgba(168, 85, 247, 0.2);
-  border-color: rgba(192, 132, 252, 0.45);
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(203, 213, 225, 0.5);
 }
 
-.badge-real-spent.regular {
-  color: #fef08a;
-  background: rgba(250, 204, 21, 0.16);
-  border-color: rgba(250, 204, 21, 0.42);
-}
-
-.badge-real-spent.member {
-  color: #fbcfe8;
-  background: rgba(244, 114, 182, 0.16);
-  border-color: rgba(244, 114, 182, 0.4);
+.badge-real-spent.bronze {
+  color: #fdba74;
+  background: rgba(194, 65, 12, 0.22);
+  border-color: rgba(251, 146, 60, 0.48);
 }
 
 .badge-dup-trigger {

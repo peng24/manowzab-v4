@@ -226,10 +226,11 @@
               <td class="td-center td-index">{{ idx + 1 }}</td>
               <td>
                 <div class="sm-name-row">
-                  <span
-                    class="sm-tier-emoji"
-                    :title="getCustomerTierTooltip(c)"
-                  >{{ getCustomerTier(c).emoji }}</span>
+                  <CustomerTierBadge
+                    :tier="getCustomerTier(c)"
+                    :tooltip="getCustomerTierTooltip(c)"
+                    size="md"
+                  />
                   <input
                     type="text"
                     class="sm-edit-input sm-customer-name"
@@ -434,7 +435,11 @@
             <div class="sm-card-header">
               <div class="sm-card-name">
                 #{{ idx + 1 }}
-                <span class="sm-tier-emoji" :title="getCustomerTierTooltip(c)">{{ getCustomerTier(c).emoji }}</span>
+                <CustomerTierBadge
+                  :tier="getCustomerTier(c)"
+                  :tooltip="getCustomerTierTooltip(c)"
+                  size="sm"
+                />
                 {{ c.name }}
               </div>
               <span class="countdown-badge" :class="'cd-' + getCountdown(c.deliveryDate).color">
@@ -625,6 +630,7 @@ import {
   getCustomerTierFromMeta,
   formatCustomerTierTooltip,
 } from "../utils/customerTierUtils";
+import CustomerTierBadge from "./CustomerTierBadge.vue";
 import { logger } from "../utils/logger";
 
 const emit = defineEmits(["close"]);
@@ -2028,27 +2034,33 @@ function deleteCustomer(id, name) {
 }
 
 .real-spend-chip.diamond {
-  color: #7dd3fc;
-  background: rgba(14, 165, 233, 0.2);
-  border-color: rgba(56, 189, 248, 0.5);
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.22);
+  border-color: rgba(34, 211, 238, 0.58);
+}
+
+.real-spend-chip.royal {
+  color: #fde68a;
+  background: rgba(37, 99, 235, 0.28);
+  border-color: rgba(250, 204, 21, 0.62);
+}
+
+.real-spend-chip.gold {
+  color: #fde047;
+  background: rgba(234, 179, 8, 0.22);
+  border-color: rgba(250, 204, 21, 0.52);
 }
 
 .real-spend-chip.silver {
-  color: #d8b4fe;
-  background: rgba(168, 85, 247, 0.2);
-  border-color: rgba(192, 132, 252, 0.45);
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(203, 213, 225, 0.48);
 }
 
-.real-spend-chip.regular {
-  color: #fef08a;
-  background: rgba(250, 204, 21, 0.16);
-  border-color: rgba(250, 204, 21, 0.4);
-}
-
-.real-spend-chip.member {
-  color: #fbcfe8;
-  background: rgba(244, 114, 182, 0.16);
-  border-color: rgba(244, 114, 182, 0.4);
+.real-spend-chip.bronze {
+  color: #fdba74;
+  background: rgba(194, 65, 12, 0.22);
+  border-color: rgba(251, 146, 60, 0.48);
 }
 
 /* Thai Date Cell */

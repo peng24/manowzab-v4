@@ -17,7 +17,7 @@
       isNewOrder,
       cancelledName,
       hasAddress,
-      tierEmoji,
+      tierId,
       tierTooltip
     ]"
     :class="[
@@ -57,11 +57,13 @@
         <i class="fa-solid fa-xmark cancel-x-icon"></i> {{ cancelledName }}
       </div>
       <div v-else :class="['stock-status', { empty: !item.owner, 'unsaved-owner': isUnsavedOwner(item.owner) }]">
-        <span
-          v-if="item.owner && tierEmoji"
-          class="stock-tier-emoji"
-          :title="tierTooltip"
-        >{{ tierEmoji }}</span>
+        <CustomerTierBadge
+          v-if="item.owner && tierId"
+          :tier-id="tierId"
+          :tooltip="tierTooltip"
+          size="sm"
+          class="stock-tier-badge"
+        />
         <span>{{ nickname || item.owner || "ว่าง" }}</span>
         <i
           v-if="item.owner && item.backdated"
@@ -132,6 +134,7 @@ import { computed } from 'vue';
 import { getBookingTooltip } from '../utils/timeFormatUtils.js';
 import { formatCompactStockSize, formatFullStockDetails } from '../utils/stockSizeUtils.js';
 import { hasProductImage } from '../utils/productImageUtils.js';
+import CustomerTierBadge from './CustomerTierBadge.vue';
 
 const props = defineProps({
   index: { type: Number, required: true },
@@ -145,7 +148,7 @@ const props = defineProps({
   cancelledName: { type: String, default: '' },
   isNewOrder: { type: Boolean, default: false },
   hasAddress: { type: Boolean, default: true },
-  tierEmoji: { type: String, default: '' },
+  tierId: { type: String, default: '' },
   tierTooltip: { type: String, default: '' },
 });
 
@@ -334,13 +337,9 @@ function isUnsavedOwner(name) {
   font-weight: 700;
 }
 
-.stock-tier-emoji {
-  display: inline;
-  margin-right: 3px;
-  font-size: 0.9em;
-  line-height: 1;
-  text-shadow: none;
-  user-select: none;
+.stock-tier-badge {
+  margin-right: 4px;
+  vertical-align: -0.22em;
 }
 
 /* ======================================================

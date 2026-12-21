@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   CUSTOMER_TIER_LIST,
+  getCustomerTierById,
   normalizeCustomerSpend,
   getCustomerTierBySpend,
   getCustomerTierFromMeta,
@@ -12,19 +13,31 @@ import {
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
 
-describe("Customer Spend Tier System (customerTierUtils)", () => {
-  it("defines 6 distinct single-emoji tiers ordered from lowest to highest spend", () => {
+describe("Customer Spend Tier System (Nano Banana 6-Tier Rank Badges)", () => {
+  it("defines 6 distinct hierarchical rank tiers with custom WebP badge icons and emoji fallbacks", () => {
     expect(CUSTOMER_TIER_LIST.map((t) => t.id)).toEqual([
       "new",
-      "member",
-      "regular",
+      "bronze",
       "silver",
       "gold",
+      "royal",
       "diamond",
     ]);
+    expect(CUSTOMER_TIER_LIST.map((t) => t.level)).toEqual([1, 2, 3, 4, 5, 6]);
+
     const emojis = CUSTOMER_TIER_LIST.map((t) => t.emoji);
     expect(new Set(emojis).size).toBe(6);
-    expect(emojis).toEqual(["🌱", "🌸", "⭐", "💜", "👑", "💎"]);
+    expect(emojis).toEqual(["🌱", "🥉", "🥈", "🥇", "👑", "💎"]);
+
+    for (const tier of CUSTOMER_TIER_LIST) {
+      expect(typeof tier.icon).toBe("string");
+      expect(tier.icon.length).toBeGreaterThan(0);
+      const assetPath = path.join(SRC_ROOT, `assets/tiers/tier-${tier.id}.webp`);
+      expect(fs.existsSync(assetPath), `Missing badge asset ${assetPath}`).toBe(true);
+      expect(getCustomerTierById(tier.id)).toBe(tier);
+    }
+    expect(getCustomerTierById("unknown")).toBeNull();
+    expect(getCustomerTierById("")).toBeNull();
   });
 
   it("normalizes invalid, negative, null, and string spend safely", () => {
@@ -38,33 +51,33 @@ describe("Customer Spend Tier System (customerTierUtils)", () => {
     expect(normalizeCustomerSpend(12450.7)).toBe(12450.7);
   });
 
-  it("maps spend boundary thresholds accurately across all 6 tiers", () => {
+  it("maps spend boundary thresholds accurately across all 6 rank tiers", () => {
     expect(getCustomerTierBySpend(0).id).toBe("new");
-    expect(getCustomerTierBySpend(0).emoji).toBe("🌱");
+    expect(getCustomerTierBySpend(0).level).toBe(1);
     expect(getCustomerTierBySpend(0).label).toBe("ลูกค้าใหม่");
 
-    expect(getCustomerTierBySpend(1).id).toBe("member");
-    expect(getCustomerTierBySpend(999).id).toBe("member");
-    expect(getCustomerTierBySpend(999).emoji).toBe("🌸");
+    expect(getCustomerTierBySpend(1).id).toBe("bronze");
+    expect(getCustomerTierBySpend(999).id).toBe("bronze");
+    expect(getCustomerTierBySpend(999).level).toBe(2);
 
-    expect(getCustomerTierBySpend(1000).id).toBe("regular");
-    expect(getCustomerTierBySpend(2999).id).toBe("regular");
-    expect(getCustomerTierBySpend(2999).emoji).toBe("⭐");
+    expect(getCustomerTierBySpend(1000).id).toBe("silver");
+    expect(getCustomerTierBySpend(2999).id).toBe("silver");
+    expect(getCustomerTierBySpend(2999).level).toBe(3);
     expect(getCustomerTierBySpend(2999).isVip).toBe(false);
 
-    expect(getCustomerTierBySpend(3000).id).toBe("silver");
-    expect(getCustomerTierBySpend(9999).id).toBe("silver");
-    expect(getCustomerTierBySpend(3000).emoji).toBe("💜");
+    expect(getCustomerTierBySpend(3000).id).toBe("gold");
+    expect(getCustomerTierBySpend(9999).id).toBe("gold");
+    expect(getCustomerTierBySpend(3000).level).toBe(4);
     expect(getCustomerTierBySpend(3000).isVip).toBe(true);
 
-    expect(getCustomerTierBySpend(10000).id).toBe("gold");
-    expect(getCustomerTierBySpend(19999).id).toBe("gold");
-    expect(getCustomerTierBySpend(10000).emoji).toBe("👑");
+    expect(getCustomerTierBySpend(10000).id).toBe("royal");
+    expect(getCustomerTierBySpend(19999).id).toBe("royal");
+    expect(getCustomerTierBySpend(10000).level).toBe(5);
     expect(getCustomerTierBySpend(10000).isVip).toBe(true);
 
     expect(getCustomerTierBySpend(20000).id).toBe("diamond");
     expect(getCustomerTierBySpend(150000).id).toBe("diamond");
-    expect(getCustomerTierBySpend(20000).emoji).toBe("💎");
+    expect(getCustomerTierBySpend(20000).level).toBe(6);
     expect(getCustomerTierBySpend(20000).isVip).toBe(true);
   });
 
@@ -73,21 +86,21 @@ describe("Customer Spend Tier System (customerTierUtils)", () => {
     expect(getCustomerTierFromMeta(undefined).id).toBe("new");
     expect(getCustomerTierFromMeta({}).id).toBe("new");
     expect(getCustomerTierFromMeta({ realTotalSpent: 0 }).id).toBe("new");
-    expect(getCustomerTierFromMeta({ realTotalSpent: 520 }).id).toBe("member");
-    expect(getCustomerTierFromMeta({ realTotalSpent: 1800 }).id).toBe("regular");
-    expect(getCustomerTierFromMeta({ realTotalSpent: 6400 }).id).toBe("silver");
-    expect(getCustomerTierFromMeta({ realTotalSpent: 14500 }).id).toBe("gold");
+    expect(getCustomerTierFromMeta({ realTotalSpent: 520 }).id).toBe("bronze");
+    expect(getCustomerTierFromMeta({ realTotalSpent: 1800 }).id).toBe("silver");
+    expect(getCustomerTierFromMeta({ realTotalSpent: 6400 }).id).toBe("gold");
+    expect(getCustomerTierFromMeta({ realTotalSpent: 14500 }).id).toBe("royal");
     expect(getCustomerTierFromMeta({ realTotalSpent: 28000 }).id).toBe("diamond");
-    expect(getCustomerTierFromMeta({ totalSpent: 3200 }).id).toBe("silver");
+    expect(getCustomerTierFromMeta({ totalSpent: 3200 }).id).toBe("gold");
   });
 
-  it("formats compact spend amounts and rich Thai tooltips cleanly", () => {
+  it("formats compact spend amounts and rich Thai Lv. tooltips cleanly", () => {
     expect(formatCustomerSpendAmount(0)).toBe("");
     expect(formatCustomerSpendAmount(-10)).toBe("");
     expect(formatCustomerSpendAmount(12450.4)).toBe("฿12,450");
 
-    expect(formatCustomerTierTooltip(null)).toBe("🌱 ลูกค้าใหม่ • ยังไม่มียอดซื้อสะสม");
-    expect(formatCustomerTierTooltip(0)).toBe("🌱 ลูกค้าใหม่ • ยังไม่มียอดซื้อสะสม");
+    expect(formatCustomerTierTooltip(null)).toBe("🌱 Lv.1 ลูกค้าใหม่ • ยังไม่มียอดซื้อสะสม");
+    expect(formatCustomerTierTooltip(0)).toBe("🌱 Lv.1 ลูกค้าใหม่ • ยังไม่มียอดซื้อสะสม");
     expect(
       formatCustomerTierTooltip({
         realTotalSpent: 12450,
@@ -95,10 +108,11 @@ describe("Customer Spend Tier System (customerTierUtils)", () => {
         realOrderCount: 18,
         realSpendRank: 7,
       })
-    ).toBe("👑 Gold VIP • ยอดซื้อสะสม ฿12,450 • ปีนี้ ฿6,200 • 18 บิล • อันดับ #7");
+    ).toBe("👑 Lv.5 Royal VIP • ยอดซื้อสะสม ฿12,450 • ปีนี้ ฿6,200 • 18 บิล • อันดับ #7");
   });
 
-  it("wires tier emoji before customer names across key views with v-memo & admin guards", () => {
+  it("wires CustomerTierBadge before customer names across key views with v-memo & admin-proxy support", () => {
+    const badgeComp = fs.readFileSync(path.join(SRC_ROOT, "components/CustomerTierBadge.vue"), "utf8");
     const chatPanel = fs.readFileSync(path.join(SRC_ROOT, "components/ChatPanel.vue"), "utf8");
     const stockCard = fs.readFileSync(path.join(SRC_ROOT, "components/StockItemCard.vue"), "utf8");
     const stockGrid = fs.readFileSync(path.join(SRC_ROOT, "components/StockGrid.vue"), "utf8");
@@ -108,23 +122,32 @@ describe("Customer Spend Tier System (customerTierUtils)", () => {
     const dashboard = fs.readFileSync(path.join(SRC_ROOT, "components/Dashboard.vue"), "utf8");
     const summary = fs.readFileSync(path.join(SRC_ROOT, "components/LiveSummaryModal.vue"), "utf8");
 
-    // ChatPanel: tier emoji rendered before chat-name-text and guarded against admin accounts
-    expect(chatPanel).toMatch(/cust-tier-emoji[\s\S]*?<span class="chat-name-text">/);
-    expect(chatPanel).toContain("isChatAdminSender");
+    expect(badgeComp).toContain("cust-tier-badge");
+    expect(badgeComp).toContain('draggable="false"');
 
-    // StockItemCard & StockGrid: tierEmoji + tierTooltip included in v-memo and placed before owner name
-    expect(stockCard).toContain("tierEmoji,");
+    // ChatPanel: badge rendered before chat-name-text, supports admin-proxy customer names
+    // while skipping pure admin messages, and uses clean 2-row header without .chat-name-dot
+    expect(chatPanel).toMatch(/<CustomerTierBadge[\s\S]*?<span class="chat-name-text">/);
+    expect(chatPanel).toContain("isChatAdminSender");
+    expect(chatPanel).toMatch(/function getChatSenderTier\(chat\)[\s\S]*?getAdminProxyCustomerName\(chat\)/);
+    expect(chatPanel).toContain('class="chat-meta-right"');
+    expect(chatPanel).not.toContain('class="chat-name-dot"');
+
+    // StockItemCard & StockGrid: tierId + tierTooltip included in v-memo and placed before owner name
+    expect(stockCard).toContain("tierId,");
     expect(stockCard).toContain("tierTooltip");
-    expect(stockCard).toMatch(/stock-tier-emoji[\s\S]*?nickname \|\| item\.owner/);
-    expect(stockGrid).toContain("getCustomerTierEmoji(getStockItem(i).owner, getStockItem(i).uid)");
+    expect(stockCard).toMatch(/<CustomerTierBadge[\s\S]*?nickname \|\| item\.owner/);
+    expect(stockGrid).toContain("getCustomerTierId(getStockItem(i).owner, getStockItem(i).uid)");
     expect(stockGrid).toContain("getCustomerTierTooltip(getStockItem(i).owner, getStockItem(i).uid)");
 
-    // CRM & History views: tier emoji rendered before name (display-only, outside input value)
-    expect(shipping).toMatch(/sm-tier-emoji[\s\S]*?sm-customer-name/);
-    expect(address).toMatch(/cust-tier-emoji[\s\S]*?\{\{ cust\.name \}\}/);
-    expect(history).toMatch(/getHistoryOwnerTierEmoji[\s\S]*?\{\{ order\.owner \}\}/);
-    expect(history).toMatch(/getHistoryChatTier\(chat\)[\s\S]*?<span class="chat-name-text">/);
-    expect(dashboard).toMatch(/dash-tier-emoji[\s\S]*?v-model="item\.editableName"/);
-    expect(summary).toMatch(/summary-tier-emoji[\s\S]*?\{\{ buyer\.name \}\}/);
+    // CRM & History views: badge rendered before name (display-only, outside input value)
+    expect(shipping).toMatch(/<CustomerTierBadge[\s\S]*?sm-customer-name/);
+    expect(address).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ cust\.name \}\}/);
+    expect(history).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ order\.owner \}\}/);
+    expect(history).toContain('class="chat-meta-right"');
+    expect(history).not.toContain('class="chat-name-dot"');
+    expect(history).toMatch(/function getHistoryChatTier\(chat\)[\s\S]*?resolveStoredProxyName\(chat\)/);
+    expect(dashboard).toMatch(/<CustomerTierBadge[\s\S]*?v-model="item\.editableName"/);
+    expect(summary).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ buyer\.name \}\}/);
   });
 });

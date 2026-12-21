@@ -101,10 +101,13 @@
                         </div>
                         <div class="buyer-info">
                           <div class="buyer-name">
-                            <span
-                              class="summary-tier-emoji"
-                              :title="getSummaryTierTooltip(buyer)"
-                            >{{ getSummaryTierEmoji(buyer) }}</span>
+                            <CustomerTierBadge
+                              v-if="getSummaryTier(buyer)"
+                              :tier="getSummaryTier(buyer)"
+                              :tooltip="getSummaryTierTooltip(buyer)"
+                              size="md"
+                              class="summary-tier-badge"
+                            />
                             <span>{{ buyer.name }}</span>
                           </div>
                           <div class="buyer-sub">ได้รับสินค้าไปแล้ว</div>
@@ -214,10 +217,13 @@
                   >
                     <div class="sa-left">
                       <span class="sa-name">
-                        <span
-                          class="summary-tier-emoji"
-                          :title="getSummaryTierTooltip(cust)"
-                        >{{ getSummaryTierEmoji(cust) }}</span>
+                        <CustomerTierBadge
+                          v-if="getSummaryTier(cust)"
+                          :tier="getSummaryTier(cust)"
+                          :tooltip="getSummaryTierTooltip(cust)"
+                          size="sm"
+                          class="summary-tier-badge"
+                        />
                         {{ cust.name }}
                       </span>
                       <span class="sa-detail">{{ cust.specialArea.reason }}</span>
@@ -241,10 +247,13 @@
                   >
                     <div class="sa-left">
                       <span class="sa-name">
-                        <span
-                          class="summary-tier-emoji"
-                          :title="getSummaryTierTooltip(cust)"
-                        >{{ getSummaryTierEmoji(cust) }}</span>
+                        <CustomerTierBadge
+                          v-if="getSummaryTier(cust)"
+                          :tier="getSummaryTier(cust)"
+                          :tooltip="getSummaryTierTooltip(cust)"
+                          size="sm"
+                          class="summary-tier-badge"
+                        />
                         {{ cust.name }}
                       </span>
                       <span class="sa-detail">{{ cust.specialArea.reason }}</span>
@@ -298,6 +307,7 @@ import {
   getCustomerTierFromMeta,
   formatCustomerTierTooltip,
 } from "../utils/customerTierUtils";
+import CustomerTierBadge from "./CustomerTierBadge.vue";
 import { announceShippingCustomers, normalizeCustomerName, isProxyUid } from "../utils/deliverySync";
 import {
   formatDateToYYYYMMDD,
@@ -323,10 +333,10 @@ const stockStore = useStockStore();
 const chatStore = useChatStore();
 const customerStore = useCustomerStore();
 
-function getSummaryTierEmoji(person) {
-  if (!person?.name) return "";
+function getSummaryTier(person) {
+  if (!person?.name) return null;
   const meta = customerStore.getCustomerMetaByName(person.name, person.uid || null);
-  return getCustomerTierFromMeta(meta).emoji;
+  return getCustomerTierFromMeta(meta);
 }
 
 function getSummaryTierTooltip(person) {
@@ -1191,11 +1201,8 @@ defineExpose({
   color: #f1f5f9;
 }
 
-.summary-tier-emoji {
-  display: inline;
-  margin-right: 4px;
-  font-size: 0.95em;
-  line-height: 1;
-  user-select: none;
+.summary-tier-badge {
+  margin-right: 5px;
+  vertical-align: -0.22em;
 }
 </style>

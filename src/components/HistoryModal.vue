@@ -436,10 +436,12 @@
                      <td>
                         <div class="customer-name-row">
                           <span class="customer-name">
-                            <span
-                              class="cust-tier-emoji"
-                              :title="getHistoryOwnerTierTooltip(order.owner, order.uid)"
-                            >{{ getHistoryOwnerTierEmoji(order.owner, order.uid) }}</span>
+                            <CustomerTierBadge
+                              :tier="getHistoryOwnerTier(order.owner, order.uid)"
+                              :tooltip="getHistoryOwnerTierTooltip(order.owner, order.uid)"
+                              size="sm"
+                              class="history-tier-badge"
+                            />
                             <span>{{ order.owner }}</span>
                           </span>
                           <span v-if="order.backdated" class="list-backdated-tag" :title="getBookingTooltip(order.timestamp, true)">
@@ -523,11 +525,13 @@
                         
                         <div class="grid-card-center">
                           <div class="item-status" :class="{ empty: item.isEmpty }">
-                            <span
+                            <CustomerTierBadge
                               v-if="!item.isEmpty"
-                              class="cust-tier-emoji"
-                              :title="getHistoryOwnerTierTooltip(item.owner, item.uid)"
-                            >{{ getHistoryOwnerTierEmoji(item.owner, item.uid) }}</span>
+                              :tier="getHistoryOwnerTier(item.owner, item.uid)"
+                              :tooltip="getHistoryOwnerTierTooltip(item.owner, item.uid)"
+                              size="sm"
+                              class="history-tier-badge"
+                            />
                             <span>{{ item.isEmpty ? 'ว่าง' : item.owner }}</span>
                             <i
                               v-if="!item.isEmpty && item.backdated"
@@ -692,69 +696,71 @@
 
                      <div class="chat-bubble-container">
                        <div class="chat-meta">
-                         <span class="chat-time">{{ formatChatClockTime(chat.timestamp) }}</span>
                          <span
                            class="chat-name"
                            @click="toggleHistoryAuthorFilter(chat)"
                            title="คลิกเพื่อกรองดูเฉพาะแชทของคนนี้"
                          >
-                           <span class="chat-name-dot" :style="{ backgroundColor: getCustomerRowColor(chat) || chat.color || '#94a3b8' }"></span>
-                           <span
+                           <CustomerTierBadge
                              v-if="getHistoryChatTier(chat)"
-                             class="cust-tier-emoji"
-                             :title="getHistoryChatTierTooltip(chat)"
-                           >{{ getHistoryChatTier(chat).emoji }}</span>
+                             :tier="getHistoryChatTier(chat)"
+                             :tooltip="getHistoryChatTierTooltip(chat)"
+                             size="md"
+                           />
                            <span class="chat-name-text">{{ chat.displayName || chat.authorName || 'ลูกค้า' }}</span>
                          </span>
 
-                         <div
-                           v-if="getHistoryCustomerMeta(chat)?.hasAddress || getHistoryCustomerMeta(chat)?.contactChannel || getHistoryCustomerMeta(chat)?.paymentType || getHistoryCustomerMeta(chat)?.realTotalSpent > 0"
-                           class="cust-meta-cluster"
-                         >
-                           <span
-                             v-if="getHistoryCustomerMeta(chat)?.realTotalSpent > 0"
-                             class="cust-mini-badge vip-real"
-                             :class="getCustomerTierFromMeta(getHistoryCustomerMeta(chat)).id"
-                             :title="formatCustomerTierTooltip(getHistoryCustomerMeta(chat))"
+                         <div class="chat-meta-right">
+                           <span class="chat-time">{{ formatChatClockTime(chat.timestamp) }}</span>
+                           <button
+                             type="button"
+                             class="btn-author-filter"
+                             :class="{ 'is-active': isHistoryAuthorFiltered(chat) }"
+                             @click.stop="toggleHistoryAuthorFilter(chat)"
+                             :title="isHistoryAuthorFiltered(chat) ? 'ยกเลิกกรองคนนี้' : 'กรองดูเฉพาะคนนี้'"
                            >
-                             <span class="mini-txt">{{ formatCustomerSpendAmount(getHistoryCustomerMeta(chat).realTotalSpent) }}</span>
-                           </span>
-                           <span
-                             v-if="getHistoryCustomerMeta(chat)?.hasAddress"
-                             class="cust-mini-badge addr"
-                             title="มีที่อยู่จัดส่งแล้ว"
-                           >
-                             <i class="fa-solid fa-location-dot"></i>
-                           </span>
-                           <span
-                             v-if="getHistoryCustomerMeta(chat)?.contactChannel"
-                             class="cust-mini-badge channel"
-                             :class="getHistoryCustomerMeta(chat).contactChannel"
-                             :title="`ช่องทางติดต่อ: ${getChannelLabel(getHistoryCustomerMeta(chat).contactChannel)}`"
-                           >
-                             <i :class="getChannelIcon(getHistoryCustomerMeta(chat).contactChannel)"></i>
-                             <span class="mini-txt">{{ getChannelShortText(getHistoryCustomerMeta(chat).contactChannel) }}</span>
-                           </span>
-                           <span
-                             v-if="getHistoryCustomerMeta(chat)?.paymentType"
-                             class="cust-mini-badge pay"
-                             :class="getHistoryCustomerMeta(chat).paymentType"
-                             :title="getHistoryCustomerMeta(chat).paymentType === 'cod' ? 'COD (เก็บปลายทาง)' : 'โอนเงิน'"
-                           >
-                             <i :class="getHistoryCustomerMeta(chat).paymentType === 'cod' ? 'fa-solid fa-box' : 'fa-solid fa-money-bill-transfer'"></i>
-                             <span class="mini-txt">{{ getHistoryCustomerMeta(chat).paymentType === 'cod' ? 'COD' : 'โอน' }}</span>
-                           </span>
+                             <i class="fa-solid fa-filter"></i>
+                           </button>
                          </div>
+                       </div>
 
-                         <button
-                           type="button"
-                           class="btn-author-filter"
-                           :class="{ 'is-active': isHistoryAuthorFiltered(chat) }"
-                           @click.stop="toggleHistoryAuthorFilter(chat)"
-                           :title="isHistoryAuthorFiltered(chat) ? 'ยกเลิกกรองคนนี้' : 'กรองดูเฉพาะคนนี้'"
+                       <div
+                         v-if="getHistoryCustomerMeta(chat)?.hasAddress || getHistoryCustomerMeta(chat)?.contactChannel || getHistoryCustomerMeta(chat)?.paymentType || getHistoryCustomerMeta(chat)?.realTotalSpent > 0"
+                         class="cust-meta-cluster"
+                       >
+                         <span
+                           v-if="getHistoryCustomerMeta(chat)?.realTotalSpent > 0"
+                           class="cust-mini-badge vip-real"
+                           :class="getCustomerTierFromMeta(getHistoryCustomerMeta(chat)).id"
+                           :title="formatCustomerTierTooltip(getHistoryCustomerMeta(chat))"
                          >
-                           <i class="fa-solid fa-filter"></i>
-                         </button>
+                           <span class="mini-txt">{{ formatCustomerSpendAmount(getHistoryCustomerMeta(chat).realTotalSpent) }}</span>
+                         </span>
+                         <span
+                           v-if="getHistoryCustomerMeta(chat)?.hasAddress"
+                           class="cust-mini-badge addr"
+                           title="มีที่อยู่จัดส่งแล้ว"
+                         >
+                           <i class="fa-solid fa-location-dot"></i>
+                         </span>
+                         <span
+                           v-if="getHistoryCustomerMeta(chat)?.contactChannel"
+                           class="cust-mini-badge channel"
+                           :class="getHistoryCustomerMeta(chat).contactChannel"
+                           :title="`ช่องทางติดต่อ: ${getChannelLabel(getHistoryCustomerMeta(chat).contactChannel)}`"
+                         >
+                           <i :class="getChannelIcon(getHistoryCustomerMeta(chat).contactChannel)"></i>
+                           <span class="mini-txt">{{ getChannelShortText(getHistoryCustomerMeta(chat).contactChannel) }}</span>
+                         </span>
+                         <span
+                           v-if="getHistoryCustomerMeta(chat)?.paymentType"
+                           class="cust-mini-badge pay"
+                           :class="getHistoryCustomerMeta(chat).paymentType"
+                           :title="getHistoryCustomerMeta(chat).paymentType === 'cod' ? 'COD (เก็บปลายทาง)' : 'โอนเงิน'"
+                         >
+                           <i :class="getHistoryCustomerMeta(chat).paymentType === 'cod' ? 'fa-solid fa-box' : 'fa-solid fa-money-bill-transfer'"></i>
+                           <span class="mini-txt">{{ getHistoryCustomerMeta(chat).paymentType === 'cod' ? 'COD' : 'โอน' }}</span>
+                         </span>
                        </div>
 
                        <div class="chat-bubble">
@@ -968,6 +974,7 @@ import {
 } from "../utils/customerTierUtils";
 import ProductPhotoViewer from "./ProductPhotoViewer.vue";
 import ProductPhotoGallery from "./ProductPhotoGallery.vue";
+import CustomerTierBadge from "./CustomerTierBadge.vue";
 import { useSystemStore } from "../stores/system";
 import { useStockStore } from "../stores/stock";
 import { useCustomerStore } from "../stores/customer";
@@ -1379,27 +1386,44 @@ function getHistoryChatRowStyle(chat) {
   return buildHybridChatRowStyle(chat, isHistoryChatBanned(chat));
 }
 
+function isHistoryAdminSender(chat) {
+  if (!chat) return false;
+  return Boolean(
+    chat.isAdmin ||
+    isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")
+  );
+}
+
 function getHistoryCustomerMeta(chat) {
-  if (!chat || chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")) return null;
+  if (!chat) return null;
+  const proxyName = resolveStoredProxyName(chat);
+  if (proxyName) {
+    return customerStore.getCustomerMetaByName(proxyName, chat.proxyUid || null);
+  }
+  if (isHistoryAdminSender(chat)) return null;
   const name = chat.displayName || chat.realName || chat.authorName;
   const realName = chat.realName || chat.authorName || name;
   return customerStore.getCustomerMetaByName(name, chat.uid, realName);
 }
 
 function getHistoryChatTier(chat) {
-  if (!chat || chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")) return null;
+  if (!chat) return null;
+  const proxyName = resolveStoredProxyName(chat);
+  if (!proxyName && isHistoryAdminSender(chat)) return null;
   return getCustomerTierFromMeta(getHistoryCustomerMeta(chat));
 }
 
 function getHistoryChatTierTooltip(chat) {
-  if (!chat || chat.isAdmin || isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")) return "";
+  if (!chat) return "";
+  const proxyName = resolveStoredProxyName(chat);
+  if (!proxyName && isHistoryAdminSender(chat)) return "";
   return formatCustomerTierTooltip(getHistoryCustomerMeta(chat));
 }
 
-function getHistoryOwnerTierEmoji(ownerName, uid = null) {
-  if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return "";
+function getHistoryOwnerTier(ownerName, uid = null) {
+  if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return null;
   const meta = customerStore.getCustomerMetaByName(ownerName.trim(), uid);
-  return getCustomerTierFromMeta(meta).emoji;
+  return getCustomerTierFromMeta(meta);
 }
 
 function getHistoryOwnerTierTooltip(ownerName, uid = null) {
@@ -4847,11 +4871,21 @@ async function openCleanupModal() {
 .history-chat-list .chat-meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   font-size: 0.92rem;
   min-width: 0;
+  width: 100%;
   user-select: none;
+}
+
+.history-chat-list .chat-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .history-chat-list .chat-time {
@@ -4865,7 +4899,7 @@ async function openCleanupModal() {
 .history-chat-list .chat-name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-weight: 700;
   color: #f8fafc;
   cursor: pointer;
@@ -4875,6 +4909,7 @@ async function openCleanupModal() {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+  flex: 0 1 auto;
 }
 
 .history-chat-list .chat-name:hover {
@@ -4895,10 +4930,13 @@ async function openCleanupModal() {
 }
 
 .history-chat-list .cust-meta-cluster {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+  width: 100%;
+  user-select: none;
 }
 
 .history-chat-list .cust-mini-badge {
@@ -4945,7 +4983,6 @@ async function openCleanupModal() {
 }
 
 .history-chat-list .btn-author-filter {
-  margin-left: auto;
   width: 22px;
   height: 22px;
   border-radius: 5px;
@@ -5128,47 +5165,43 @@ async function openCleanupModal() {
   padding: 14px 16px 24px;
 }
 
-.cust-tier-emoji {
-  display: inline;
-  margin-right: 3px;
-  font-size: 0.92em;
-  line-height: 1;
-  text-shadow: none;
-  user-select: none;
+.history-tier-badge {
+  margin-right: 4px;
+  vertical-align: -0.22em;
 }
 
 .cust-mini-badge.vip-real.diamond {
-  background: rgba(14, 165, 233, 0.24);
-  color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.6);
+  background: rgba(6, 182, 212, 0.24);
+  color: #67e8f9;
+  border: 1px solid rgba(34, 211, 238, 0.62);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.royal {
+  background: rgba(37, 99, 235, 0.28);
+  color: #fde68a;
+  border: 1px solid rgba(250, 204, 21, 0.65);
   font-weight: 700;
 }
 
 .cust-mini-badge.vip-real.gold {
-  background: rgba(245, 158, 11, 0.24);
+  background: rgba(234, 179, 8, 0.22);
   color: #fde047;
-  border: 1px solid rgba(251, 191, 36, 0.6);
+  border: 1px solid rgba(250, 204, 21, 0.55);
   font-weight: 700;
 }
 
 .cust-mini-badge.vip-real.silver {
-  background: rgba(168, 85, 247, 0.22);
-  color: #d8b4fe;
-  border: 1px solid rgba(192, 132, 252, 0.5);
-  font-weight: 700;
-}
-
-.cust-mini-badge.vip-real.regular {
-  background: rgba(250, 204, 21, 0.16);
-  color: #fef08a;
-  border: 1px solid rgba(250, 204, 21, 0.42);
+  background: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  border: 1px solid rgba(203, 213, 225, 0.5);
   font-weight: 600;
 }
 
-.cust-mini-badge.vip-real.member {
-  background: rgba(244, 114, 182, 0.16);
-  color: #fbcfe8;
-  border: 1px solid rgba(244, 114, 182, 0.4);
+.cust-mini-badge.vip-real.bronze {
+  background: rgba(194, 65, 12, 0.22);
+  color: #fdba74;
+  border: 1px solid rgba(251, 146, 60, 0.48);
   font-weight: 600;
 }
 </style>

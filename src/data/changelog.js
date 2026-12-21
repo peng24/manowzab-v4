@@ -17,6 +17,21 @@
 
 export const changelog = [
   {
+    version: '5.19.0',
+    date: '2026-12-21',
+    changes: {
+      added: [
+        'อัปเกรดเป็น **เหรียญระดับลูกค้า 3D 6 ขั้นจาก Nano Banana** (`src/assets/tiers/tier-*.webp` โปร่งใส RGBA ขนาดเบา ~4–5 KB/รูป + `CustomerTierBadge.vue` + `customerTierUtils.js`) สื่อลำดับขั้นชัดเจนในเสี้ยววินาที: **Lv.1 ลูกค้าใหม่ (หน่ออ่อนเขียว `฿0`) ➔ Lv.2 Bronze (โล่ทองแดง `฿1–฿999`) ➔ Lv.3 Silver (โล่ปีกเงิน `฿1,000–฿2,999`) ➔ Lv.4 Gold VIP (ตราทองคำ `฿3,000–฿9,999`) ➔ Lv.5 Royal VIP (มงกุฎไพลิน `฿10,000–฿19,999`) ➔ Lv.6 Diamond VIP (เพชรคริสตัล `฿20,000+`)** พร้อมปรับสีป้ายยอดซื้อให้เข้าชุดทุกขั้นและรองรับ Auto-Sync ยอดซื้อจริงแบบ Real-Time จาก SalesPilot `v1.5.15`',
+      ],
+      improved: [
+        'ปรับหัวการ์ดแชทสดและแชทย้อนหลัง (`ChatPanel.vue`, `HistoryModal.vue`) เป็น **เลย์เอาต์ 2 แถวคลีนๆ** — แถวบนแสดงเหรียญ+ชื่อลูกค้าเต็มๆ ไร้จุดกลม `●` และจัดเวลา+ปุ่มกรองชิดขวา ส่วนแถวล่างแสดงป้ายสถานะ `[฿...] [📍] [OA/Line] [โอน/COD]` เพื่อไม่ให้ชื่อลูกค้าโดนตัดเหลือ 3–4 ตัวอักษร',
+      ],
+      fixed: [
+        'แก้ข้อความ **แอดมินเอฟแทนลูกค้า (`ชื่อลูกค้า (โดย แอดมิน)`)** ใน `ChatPanel.vue` และ `HistoryModal.vue` ให้แสดงเหรียญระดับของลูกค้าเป้าหมายด้านหน้าชื่อเหมือนลูกค้าปกติ โดยยังคงข้ามข้อความแอดมินปกติ (ผ่านครบ 57 ไฟล์ / 1,233 tests)',
+      ],
+    },
+  },
+  {
     version: '5.18.0',
     date: '2026-12-21',
     changes: {
@@ -236,20 +251,6 @@ export const changelog = [
       ],
       improved: [
         'แสดง **กล่องข้อความสีเขียวสรุปทุกขั้นตอนเสร็จสมบูรณ์พร้อมเวลา** เมื่อจบไลฟ์ใน `live-product-capture-ai` (`_finalize_session`) แล้ว **ออกจากโปรแกรม Python อัตโนมัติโดยไม่วนกลับหน้าเมนู** (`run_live_launcher.py`) พร้อมคงหน้าต่าง Terminal เปิดค้างไว้ (`pause` ใน `run_live_realtime.bat`) และแก้ live `win_end` ไม่ให้ล้ำเกินเวลาเริ่มสินค้าตัวถัดไป (ผ่านครบ AI `157/157` tests)',
-      ],
-    },
-  },
-  {
-    version: '5.14.2',
-    date: '2026-12-05',
-    changes: {
-      fixed: [
-        'แก้ปัญหา **เปิดหน้าต่าง Modal ค้างไว้ระหว่างไลฟ์แล้ววิดีโอ YouTube Studio ค้าง/กระตุกบนจอความถี่สูง (165Hz) และการ์ดจอออนบอร์ด Intel UHD** — ถอด `backdrop-filter: blur(...)` เต็มจอและจุดเบลอซ้อนชั้นออกครบทั้งระบบ (`style.css`, 12 Modal/แถบลอย, `AddressPage.vue`, `HistoryPage.vue`) เปลี่ยนเป็นพื้นมืดโปร่งแสงคมชัดแบบเดียวกับ Lightbox รูปสินค้า (`0` จุดเบลอหลงเหลือ)',
-      ],
-      improved: [
-        'หยุดแอนิเมชัน `infinite` ที่วิ่งปลุก GPU ตลอดเวลา (`.mini-shimmer` ใน `StockGrid.vue`/`HistoryModal.vue`, `.status-led.ok`/`.status-dot.online`/`.ds-overdue` ใน `style.css`, `.chat-live-pill .pulse-dot` ใน `ChatPanel.vue`, `.shimmer` ใน `Dashboard.vue`, `.cd-overdue`/`.cd-red` ใน `ShippingManager.vue`) เป็นสไตล์เรืองแสงนิ่ง โดยคงแอนิเมชันแจ้งเตือนแบบจบในตัว (`.new-order` 8 วิ และ `ProductPhotoToast` 12 วิ) ไว้ครบ',
-        'อัปเกรด **Lenis Smooth Scroll เป็น On-Demand `rAF`** (`useSmoothScroll.js`: `autoRaf: false` + `attachOnDemandRaf()`) — ปลุก `requestAnimationFrame` เฉพาะตอนเลื่อนเมาส์/`scrollTo()`, รีเซ็ต timestamp กันกระโดดข้ามเฟรม, และหยุดที่ `0 FPS` ทันทีเมื่อหน้าจอนิ่ง',
-        'ลดภาระ CPU/GPU spike ระหว่างไลฟ์: ถอด `MutationObserver(document.body, { subtree: true })` ใน `showOwnerItems` (`StockGrid.vue`, `HistoryModal.vue`) ใช้ `willClose`/`didDestroy` ของ SweetAlert2 แทน, ถอด `{ deep: true }` บน `watch(stockData)` ใน `StockGrid.vue`, ลดรัศมี `box-shadow` ขนาด `80–100px` เหลือ `32–40px`, และเพิ่มชุดทดสอบป้องกันซ้ำ `gpuCompositingGuards.test.js` (ผ่านครบ 46 ไฟล์ / 1,033 tests)',
       ],
     },
   },

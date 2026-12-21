@@ -108,10 +108,12 @@
               <td>{{ index + 1 }}</td>
               <td>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                  <span
-                    class="dash-tier-emoji"
-                    :title="getDashCustomerTierTooltip(item)"
-                  >{{ getDashCustomerTierEmoji(item) }}</span>
+                  <CustomerTierBadge
+                    v-if="getDashCustomerTier(item)"
+                    :tier="getDashCustomerTier(item)"
+                    :tooltip="getDashCustomerTierTooltip(item)"
+                    size="md"
+                  />
                   <input
                     class="edit-input"
                     :class="{ 'unsaved-owner': isUnsavedOwner(item.editableName) }"
@@ -239,6 +241,7 @@ import {
   getCustomerTierFromMeta,
   formatCustomerTierTooltip,
 } from "../utils/customerTierUtils";
+import CustomerTierBadge from "./CustomerTierBadge.vue";
 import { ref as dbRef, onValue, update, push, get } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import Swal from "sweetalert2";
@@ -255,11 +258,11 @@ const systemStore = useSystemStore();
 const chatStore = useChatStore();
 const customerStore = useCustomerStore();
 
-function getDashCustomerTierEmoji(item) {
+function getDashCustomerTier(item) {
   const name = item?.editableName || item?.name || "";
-  if (!name.trim()) return "";
+  if (!name.trim()) return null;
   const meta = customerStore.getCustomerMetaByName(name.trim(), item?.uid);
-  return getCustomerTierFromMeta(meta).emoji;
+  return getCustomerTierFromMeta(meta);
 }
 
 function getDashCustomerTierTooltip(item) {

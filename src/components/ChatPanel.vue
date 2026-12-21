@@ -221,11 +221,12 @@
             {{ chatter.name[0] || '?' }}
           </div>
           <span class="author-item-name">
-            <span
+            <CustomerTierBadge
               v-if="getChatterTier(chatter.name)"
-              class="cust-tier-emoji"
-              :title="getChatterTierTooltip(chatter.name)"
-            >{{ getChatterTier(chatter.name).emoji }}</span>
+              :tier="getChatterTier(chatter.name)"
+              :tooltip="getChatterTierTooltip(chatter.name)"
+              size="sm"
+            />
             <span>{{ chatter.name }}</span>
           </span>
           <span class="author-item-count">{{ chatter.count }} ข้อความ</span>
@@ -340,74 +341,76 @@
           <!-- Message Bubble Right -->
           <div class="chat-bubble-container">
             <div class="chat-meta">
-              <span class="chat-time">{{ formatTime(chat.timestamp) }}</span>
               <span
                 class="chat-name"
                 @click="editNickname(chat)"
                 :title="getChatSenderTier(chat) ? `${getChatSenderTierTooltip(chat)} • คลิกเพื่อแก้ไขข้อมูลลูกค้า` : 'คลิกเพื่อแก้ไขข้อมูลลูกค้า (ชื่อเล่น, ที่อยู่, ช่องทางติดต่อ)'"
               >
-                <span class="chat-name-dot" :style="{ backgroundColor: getCustomerRowColor(chat) || chat.color || '#94a3b8' }"></span>
-                <span
+                <CustomerTierBadge
                   v-if="getChatSenderTier(chat)"
-                  class="cust-tier-emoji"
-                  :title="getChatSenderTierTooltip(chat)"
-                >{{ getChatSenderTier(chat).emoji }}</span>
+                  :tier="getChatSenderTier(chat)"
+                  :tooltip="getChatSenderTierTooltip(chat)"
+                  size="md"
+                />
                 <span class="chat-name-text">{{ chat.displayName }}</span>
               </span>
 
-              <!-- 🏷️ Customer Status Micro-Badges Cluster (Address, Channel, Payment, Real Spend) -->
-              <div
-                v-if="getCustomerMeta(chat)?.hasAddress || getCustomerMeta(chat)?.contactChannel || getCustomerMeta(chat)?.paymentType || getCustomerMeta(chat)?.realTotalSpent > 0"
-                class="cust-meta-cluster"
-              >
-                <span
-                  v-if="getCustomerMeta(chat)?.realTotalSpent > 0"
-                  class="cust-mini-badge vip-real"
-                  :class="getCustomerTierFromMeta(getCustomerMeta(chat)).id"
-                  :title="formatVipSpendTooltip(getCustomerMeta(chat))"
+              <div class="chat-meta-right">
+                <span class="chat-time">{{ formatTime(chat.timestamp) }}</span>
+                <!-- 🎯 Instant 1-Click Filter Button -->
+                <button
+                  type="button"
+                  class="btn-author-filter"
+                  :class="{ 'is-active': isAuthorFiltered(chat) }"
+                  @click.stop="toggleAuthorFilter(chat)"
+                  :title="isAuthorFiltered(chat) ? 'ยกเลิกกรองคนนี้' : '🎯 กรองดูเฉพาะคนนี้'"
                 >
-                  <span class="mini-txt">{{ formatVipSpendBadge(getCustomerMeta(chat), Boolean(getAdminProxyCustomerName(chat))) }}</span>
-                </span>
-
-                <span
-                  v-if="getCustomerMeta(chat)?.hasAddress"
-                  class="cust-mini-badge addr"
-                  title="📍 มีที่อยู่จัดส่งแล้ว"
-                >
-                  <i class="fa-solid fa-location-dot"></i>
-                </span>
-
-                <span
-                  v-if="getCustomerMeta(chat)?.contactChannel"
-                  class="cust-mini-badge channel"
-                  :class="getCustomerMeta(chat).contactChannel"
-                  :title="`ช่องทางติดต่อ: ${getChannelLabel(getCustomerMeta(chat).contactChannel)}`"
-                >
-                  <i :class="getChannelIcon(getCustomerMeta(chat).contactChannel)"></i>
-                  <span class="mini-txt">{{ getChannelShortText(getCustomerMeta(chat).contactChannel) }}</span>
-                </span>
-
-                <span
-                  v-if="getCustomerMeta(chat)?.paymentType"
-                  class="cust-mini-badge pay"
-                  :class="getCustomerMeta(chat).paymentType"
-                  :title="`การจัดส่ง/ชำระเงิน: ${getCustomerMeta(chat).paymentType === 'cod' ? 'COD (เก็บปลายทาง)' : 'โอนเงิน'}`"
-                >
-                  <i :class="getCustomerMeta(chat).paymentType === 'cod' ? 'fa-solid fa-box' : 'fa-solid fa-money-bill-transfer'"></i>
-                  <span class="mini-txt">{{ getCustomerMeta(chat).paymentType === 'cod' ? 'COD' : 'โอน' }}</span>
-                </span>
+                  <i class="fa-solid fa-filter"></i>
+                </button>
               </div>
+            </div>
 
-              <!-- 🎯 Instant 1-Click Filter Button -->
-              <button
-                type="button"
-                class="btn-author-filter"
-                :class="{ 'is-active': isAuthorFiltered(chat) }"
-                @click.stop="toggleAuthorFilter(chat)"
-                :title="isAuthorFiltered(chat) ? 'ยกเลิกกรองคนนี้' : '🎯 กรองดูเฉพาะคนนี้'"
+            <!-- 🏷️ Row 2: Customer Status Micro-Badges Cluster (Address, Channel, Payment, Real Spend) -->
+            <div
+              v-if="getCustomerMeta(chat)?.hasAddress || getCustomerMeta(chat)?.contactChannel || getCustomerMeta(chat)?.paymentType || getCustomerMeta(chat)?.realTotalSpent > 0"
+              class="cust-meta-cluster"
+            >
+              <span
+                v-if="getCustomerMeta(chat)?.realTotalSpent > 0"
+                class="cust-mini-badge vip-real"
+                :class="getCustomerTierFromMeta(getCustomerMeta(chat)).id"
+                :title="formatVipSpendTooltip(getCustomerMeta(chat))"
               >
-                <i class="fa-solid fa-filter"></i>
-              </button>
+                <span class="mini-txt">{{ formatVipSpendBadge(getCustomerMeta(chat)) }}</span>
+              </span>
+
+              <span
+                v-if="getCustomerMeta(chat)?.hasAddress"
+                class="cust-mini-badge addr"
+                title="📍 มีที่อยู่จัดส่งแล้ว"
+              >
+                <i class="fa-solid fa-location-dot"></i>
+              </span>
+
+              <span
+                v-if="getCustomerMeta(chat)?.contactChannel"
+                class="cust-mini-badge channel"
+                :class="getCustomerMeta(chat).contactChannel"
+                :title="`ช่องทางติดต่อ: ${getChannelLabel(getCustomerMeta(chat).contactChannel)}`"
+              >
+                <i :class="getChannelIcon(getCustomerMeta(chat).contactChannel)"></i>
+                <span class="mini-txt">{{ getChannelShortText(getCustomerMeta(chat).contactChannel) }}</span>
+              </span>
+
+              <span
+                v-if="getCustomerMeta(chat)?.paymentType"
+                class="cust-mini-badge pay"
+                :class="getCustomerMeta(chat).paymentType"
+                :title="`การจัดส่ง/ชำระเงิน: ${getCustomerMeta(chat).paymentType === 'cod' ? 'COD (เก็บปลายทาง)' : 'โอนเงิน'}`"
+              >
+                <i :class="getCustomerMeta(chat).paymentType === 'cod' ? 'fa-solid fa-box' : 'fa-solid fa-money-bill-transfer'"></i>
+                <span class="mini-txt">{{ getCustomerMeta(chat).paymentType === 'cod' ? 'COD' : 'โอน' }}</span>
+              </span>
             </div>
 
 
@@ -542,6 +545,7 @@ import {
   formatCustomerSpendAmount,
   formatCustomerTierTooltip,
 } from "../utils/customerTierUtils";
+import CustomerTierBadge from "./CustomerTierBadge.vue";
 
 const chatStore = useChatStore();
 const stockStore = useStockStore();
@@ -728,18 +732,27 @@ function isChatAdminSender(chat) {
 }
 
 function getChatSenderMeta(chat) {
-  if (!chat || isChatAdminSender(chat)) return null;
+  if (!chat) return null;
+  const proxyName = getAdminProxyCustomerName(chat);
+  if (proxyName) {
+    return customerStore.getCustomerMetaByName(proxyName, chat.proxyUid || null);
+  }
+  if (isChatAdminSender(chat)) return null;
   const rawName = chat.displayName || chat.authorName || "";
   return customerStore.getCustomerMetaByName(rawName, chat.uid, chat.realName);
 }
 
 function getChatSenderTier(chat) {
-  if (!chat || isChatAdminSender(chat)) return null;
+  if (!chat) return null;
+  const proxyName = getAdminProxyCustomerName(chat);
+  if (!proxyName && isChatAdminSender(chat)) return null;
   return getCustomerTierFromMeta(getChatSenderMeta(chat));
 }
 
 function getChatSenderTierTooltip(chat) {
-  if (!chat || isChatAdminSender(chat)) return "";
+  if (!chat) return "";
+  const proxyName = getAdminProxyCustomerName(chat);
+  if (!proxyName && isChatAdminSender(chat)) return "";
   return formatCustomerTierTooltip(getChatSenderMeta(chat));
 }
 
@@ -2122,14 +2135,23 @@ async function refreshChat() {
 .chat-meta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: nowrap;
-  gap: 5px;
-  margin-bottom: 3px;
+  gap: 6px;
+  margin-bottom: 2px;
   font-size: 0.96rem;
   min-width: 0;
   width: 100%;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.chat-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .chat-time {
@@ -2143,13 +2165,13 @@ async function refreshChat() {
 .chat-name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 0.98em;
   font-weight: 700;
   color: #f1f5f9;
   background: transparent;
   border: 1px solid transparent;
-  padding: 1px 6px 1px 4px;
+  padding: 1px 5px 1px 0;
   border-radius: 6px;
   cursor: pointer;
   transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
@@ -2428,25 +2450,30 @@ async function refreshChat() {
    🏷️ Customer Micro-Badges & Author Filter Styles
    ======================================================== */
 
-/* 🏷️ Customer Metadata Badges Cluster (Address, Channel, Payment) */
+/* 🏷️ Customer Metadata Badges Cluster (Row 2 under Customer Name) */
 .cust-meta-cluster {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-left: 1px;
+  min-width: 0;
+  width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-/* 🏷️ Customer Micro-Badges in chat-meta */
+/* 🏷️ Customer Micro-Badges in Row 2 */
 .cust-mini-badge {
   display: inline-flex;
   align-items: center;
   gap: 2.5px;
-  font-size: 0.70em;
+  font-size: 0.69em;
   padding: 1px 5px;
   border-radius: 4px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.3;
   vertical-align: middle;
   letter-spacing: 0.2px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
@@ -2518,37 +2545,37 @@ async function refreshChat() {
 
 /* 👑 Real Paid Spend Micro-Badges (Synced from SalesPilot · GPU-safe static styles) */
 .cust-mini-badge.vip-real.diamond {
-  background: rgba(14, 165, 233, 0.24);
-  color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.6);
+  background: rgba(6, 182, 212, 0.24);
+  color: #67e8f9;
+  border: 1px solid rgba(34, 211, 238, 0.62);
+  font-weight: 700;
+}
+
+.cust-mini-badge.vip-real.royal {
+  background: rgba(37, 99, 235, 0.28);
+  color: #fde68a;
+  border: 1px solid rgba(250, 204, 21, 0.65);
   font-weight: 700;
 }
 
 .cust-mini-badge.vip-real.gold {
-  background: rgba(245, 158, 11, 0.24);
+  background: rgba(234, 179, 8, 0.22);
   color: #fde047;
-  border: 1px solid rgba(251, 191, 36, 0.6);
+  border: 1px solid rgba(250, 204, 21, 0.55);
   font-weight: 700;
 }
 
 .cust-mini-badge.vip-real.silver {
-  background: rgba(168, 85, 247, 0.22);
-  color: #d8b4fe;
-  border: 1px solid rgba(192, 132, 252, 0.5);
-  font-weight: 700;
-}
-
-.cust-mini-badge.vip-real.regular {
-  background: rgba(250, 204, 21, 0.16);
-  color: #fef08a;
-  border: 1px solid rgba(250, 204, 21, 0.42);
+  background: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  border: 1px solid rgba(203, 213, 225, 0.5);
   font-weight: 600;
 }
 
-.cust-mini-badge.vip-real.member {
-  background: rgba(244, 114, 182, 0.16);
-  color: #fbcfe8;
-  border: 1px solid rgba(244, 114, 182, 0.4);
+.cust-mini-badge.vip-real.bronze {
+  background: rgba(194, 65, 12, 0.22);
+  color: #fdba74;
+  border: 1px solid rgba(251, 146, 60, 0.48);
   font-weight: 600;
 }
 
@@ -2737,7 +2764,6 @@ async function refreshChat() {
   justify-content: center;
   width: 20px;
   height: 20px;
-  margin-left: auto;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 5px;

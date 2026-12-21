@@ -161,7 +161,7 @@
           isNewOrder(i),
           activeFilter,
           hasCustomerAddress(getStockItem(i).owner),
-          getCustomerTierEmoji(getStockItem(i).owner, getStockItem(i).uid),
+          getCustomerTierId(getStockItem(i).owner, getStockItem(i).uid),
           getCustomerTierTooltip(getStockItem(i).owner, getStockItem(i).uid)
         ]"
         :index="i"
@@ -175,7 +175,7 @@
         :cancelled-name="cancelledItems.get(i) || ''"
         :is-new-order="isNewOrder(i)"
         :has-address="hasCustomerAddress(getStockItem(i).owner)"
-        :tier-emoji="getCustomerTierEmoji(getStockItem(i).owner, getStockItem(i).uid)"
+        :tier-id="getCustomerTierId(getStockItem(i).owner, getStockItem(i).uid)"
         :tier-tooltip="getCustomerTierTooltip(getStockItem(i).owner, getStockItem(i).uid)"
         @select="openQueueModal(i)"
         @show-owner="showOwnerItems"
@@ -335,11 +335,12 @@
                   <span v-else class="backup-badge">
                     สำรอง {{ index }}
                   </span>
-                  <span
+                  <CustomerTierBadge
                     v-if="person.owner && person.owner.trim()"
-                    class="queue-tier-emoji"
-                    :title="getCustomerTierTooltip(person.owner, person.uid)"
-                  >{{ getCustomerTierEmoji(person.owner, person.uid) }}</span>
+                    :tier-id="getCustomerTierId(person.owner, person.uid)"
+                    :tooltip="getCustomerTierTooltip(person.owner, person.uid)"
+                    size="md"
+                  />
                   <div class="autocomplete-wrapper">
                     <input
                       type="text"
@@ -459,6 +460,7 @@ import { isOutstandingBooking } from "../utils/deliveryState";
 import { computed, ref, watch, nextTick, inject, onMounted, onUnmounted } from "vue";
 import StockItemCard from "./StockItemCard.vue";
 import ProductPhotoViewer from "./ProductPhotoViewer.vue";
+import CustomerTierBadge from "./CustomerTierBadge.vue";
 import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useNicknameStore } from "../stores/nickname";
@@ -1075,9 +1077,9 @@ function getCustomerMeta(ownerName, uid) {
   return customerStore.getCustomerMetaByName(rawName, uid);
 }
 
-function getCustomerTierEmoji(ownerName, uid = null) {
+function getCustomerTierId(ownerName, uid = null) {
   if (!ownerName || typeof ownerName !== "string" || !ownerName.trim()) return "";
-  return getCustomerTierFromMeta(getCustomerMeta(ownerName, uid)).emoji;
+  return getCustomerTierFromMeta(getCustomerMeta(ownerName, uid)).id;
 }
 
 function getCustomerTierTooltip(ownerName, uid = null) {

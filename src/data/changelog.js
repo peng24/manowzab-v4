@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.20.2',
+    date: '2026-12-22',
+    changes: {
+      added: [
+        'เพิ่มป้าย **`VIP`** สีเข้าชุดตามระดับ (Lv.4 Gold VIP สีทอง, Lv.5 Royal VIP สีน้ำเงินไพลิน, Lv.6 Diamond VIP สีม่วง-ฟ้าคริสตัล) คู่กับเหรียญ 3D ใน `CustomerTierBadge.vue` แสดงอัตโนมัติบนหน้าแชทสด, แชทย้อนหลัง, รายการจัดส่ง, สมุดที่อยู่, Dashboard, สรุปท้ายไลฟ์ และ Modal แก้คิว (ซ่อนเฉพาะการ์ดสต็อกช่องเล็ก `size="sm"` เพื่อไม่ให้เบียดชื่อ และคงความลื่น GPU 60fps ไร้ `infinite` animation / ไร้ `blur`)',
+      ],
+    },
+  },
+  {
     version: '5.20.1',
     date: '2026-12-22',
     changes: {

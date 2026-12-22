@@ -205,7 +205,7 @@
 
 ## 5. Version, Patch Notes, Auto-Rule Evolution & Automated Release
 
-- Version is read from `package.json` → `src/stores/system.js`
+- Version is read from `package.json` → `src/stores/system.js` using **CalVer (`YY.M.PATCH`)** (2-digit CE year `.` month without leading zero `.` patch starting at `0` each month, e.g., `26.12.0` → `26.12.1`, new month `27.1.0`; never use leading zeros like `27.01.0`)
 - Patch Notes are in `src/data/changelog.js` (displayed via `ChangelogModal.vue` opened by `showChangelog()` in `src/components/Header.vue`)
 - Use the `/update` workflow to bump version and update Patch Notes after every change (keep only the latest 15–20 versions in `changelog.js`)
 - **🧠 Proactive Rule & `/verify` Auto-Evolution (บังคับทำและรายงานทุกครั้ง):** ทุกครั้งหลังแก้ไขโค้ด เพิ่มฟีเจอร์ หรือปรับปรุงระบบ ต้องคิดวิเคราะห์และอัปเดตไฟล์กฎ (`AI_RULES.md`, `GEMINI.md`, `.agents/AGENTS.md`, `.agents/skills/manowzab-core/SKILL.md`) และ `.agents/workflows/verify.md` ให้เป็นปัจจุบันโดยอัตโนมัติ **และต้องรายงานให้ผู้ใช้ทราบทุกครั้ง**

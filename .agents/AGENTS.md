@@ -196,7 +196,7 @@
 
 ## 🚀 Mandatory Version Update Rule (`/update`)
 Every time the system version is bumped:
-1. **Bump Version in `package.json`** using Semantic Versioning (MAJOR.MINOR.PATCH).
+1. **Bump Version in `package.json` (and `package-lock.json`)** using **CalVer (`YY.M.PATCH`)** (2-digit CE year `.` month without leading zero `.` patch starting at `0` each month, e.g., `26.12.0` → `26.12.1`, new month `27.1.0`; never use leading zeros like `27.01.0`).
 2. **Update Patch Notes in `src/data/changelog.js` & Prune Old Entries (Changelog Pruning Policy)**:
    - บันทึกการเปลี่ยนแปลงใน `src/data/changelog.js` (ซึ่งแสดงผลผ่าน `ChangelogModal.vue` ที่เรียกจาก `showChangelog()` ใน `src/components/Header.vue`) ตามรูปแบบ Keep a Changelog
    - **กฎการตัด Changelog เก่าออก**: ตรวจสอบและคงเหลือเฉพาะเวอร์ชันล่าสุดประมาณ **15–20 เวอร์ชัน** เท่านั้น ทุกครั้งที่มีเวอร์ชันใหม่ให้ตัดเวอร์ชันเก่าทิ้งเสมอ เพื่อไม่ให้ไฟล์บวมและควบคุมขนาด Bundle ของแอปพลิเคชัน

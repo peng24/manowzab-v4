@@ -66,6 +66,13 @@ describe("pwaUpdateUtils", () => {
     expect(isNewerVersion("5.14.8", "5.14.7")).toBe(true);
     expect(isNewerVersion("5.14.7", "5.14.7")).toBe(false);
     expect(isNewerVersion("5.14.6", "5.14.7")).toBe(false);
+
+    // CalVer (YY.M.PATCH) transition from legacy 5.x.x & monthly/yearly rollovers
+    expect(compareSemver("26.12.0", "5.20.4")).toBe(1);
+    expect(isNewerVersion("26.12.0", "5.20.4")).toBe(true);
+    expect(isNewerVersion("26.12.1", "26.12.0")).toBe(true);
+    expect(isNewerVersion("27.1.0", "26.12.9")).toBe(true);
+    expect(isNewerVersion("26.12.0", "27.1.0")).toBe(false);
   });
 
   it("extracts clean one-line Thai changelog headline without markdown noise", () => {
@@ -180,8 +187,8 @@ describe("useAppUpdate composable behavior", () => {
       ok: true,
       headers: { get: () => "application/json" },
       json: async () => ({
-        version: "9.9.9",
-        date: "2026-12-14",
+        version: "99.12.9",
+        date: "2026-12-22",
         summary: "อัปเดตระบบแจ้งเตือนใหม่",
       }),
     })));
@@ -269,7 +276,7 @@ describe("useAppUpdate composable behavior", () => {
     const res = await appUpdate.checkForUpdates({ silent: false, force: true });
 
     expect(res.hasUpdate).toBe(true);
-    expect(appUpdate.remoteMeta.value?.version).toBe("9.9.9");
+    expect(appUpdate.remoteMeta.value?.version).toBe("99.12.9");
     expect(appUpdate.isBannerVisible.value).toBe(true);
   });
 

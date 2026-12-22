@@ -210,7 +210,7 @@ npm run build
 
 ### 🏷️ 2. Version Bump Protocol (`/update`)
 When bumping versions:
-1. Increment version in `package.json` (SemVer).
+1. Increment version in `package.json` (and `package-lock.json`) using **CalVer (`YY.M.PATCH`)** (2-digit CE year `.` month without leading zero `.` patch starting at `0` each month, e.g., `26.12.0` → `26.12.1`, new month `27.1.0`; never use leading zeros).
 2. Add changelog entry in `src/data/changelog.js` (under `added`, `improved`, `fixed`, or `removed`) and prune old versions to keep only recent 15–20 versions.
 3. Run `npm test` and `npm run build` to ensure a clean build.
 

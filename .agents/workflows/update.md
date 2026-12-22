@@ -8,10 +8,10 @@ description: How to update Patch Notes and version after making code changes
 
 ## Steps
 
-1. **Bump version** in `package.json`
-   - Patch version for bug fixes (e.g., 4.0.1 → 4.0.2)
-   - Minor version for new features (e.g., 4.0.x → 4.1.0)
-   - Major version only when explicitly requested
+1. **Bump version** in `package.json` using **CalVer (`YY.M.PATCH`)** (2-digit CE year `.` month without leading zero `.` patch starting at `0` each month)
+   - Same month update (bug fix or feature): increment `PATCH` (e.g., `26.12.0` → `26.12.1`)
+   - New month: roll `M` to the new month and reset `PATCH` to `0` (e.g., `26.12.4` → `27.1.0`)
+   - **Never use leading zeros** on month or patch (e.g., use `27.1.0`, not `27.01.0`) so `package.json` remains valid SemVer and `compareSemver()` works cleanly
 
 2. **Check the changelog display in `src/components/Header.vue`**
    - `showChangelog()` opens `ChangelogModal.vue`, which consumes `src/data/changelog.js`.

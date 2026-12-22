@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "manowzab-line-oa",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  "triggers": {
+    "crons": ["*/3 * * * *"]
+  },
+  "vars": {
+    "SHOP_NAME": "มะนาวแซ่บ",
+    "DEFAULT_COVER_URL": "https://manowzab-line-oa.peng24.workers.dev/media/live-default.jpg",
+    "YOUTUBE_CHANNEL_ID": "UCaGVyaBd7qQoiaIIuQqEHSg",
+    "YOUTUBE_CHANNEL_URL": "https://www.youtube.com/@Manowzab"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "MANOWZAB_KV",
+      "id": "e67aba9b715d4734a535d347a6f4fdc4"
+    }
+  ]
+}

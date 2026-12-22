@@ -1,0 +1,26 @@
+{
+  "name": "manowzab-line-oa-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LINE OA Auto-Reply (100% Free Reply Token), Mobile Admin Dashboard & Rich Menu Manager for Manowzab on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "rich-menu:image": "python scripts/generate-rich-menu-image.py",
+    "dayoff:image": "python scripts/generate-dayoff-cover.py",
+    "rich-menu:setup": "node scripts/setup-rich-menu.mjs",
+    "youtube:auth": "node scripts/get-youtube-token.mjs",
+    "nicknames:sync": "python scripts/sync-firebase-nicknames.py"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2",
+    "wrangler": "^4.14.0"
+  }
+}

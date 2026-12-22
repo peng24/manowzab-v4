@@ -959,7 +959,14 @@ import { ref as dbRef, onValue, get, remove, update, runTransaction, set } from 
 import { db } from "../composables/useFirebase";
 import { escapeHtml } from "../utils/dbUtils";
 import { stockTotals } from "../utils/stockTotals";
-import { captureItemEdit, commitItemEdit } from "../utils/itemEdit";
+import {
+  buildEditableQueue,
+  captureItemEdit,
+  commitItemEdit,
+  createManualQueueEntry,
+  normalizeEditedQueue,
+  reorderQueueList,
+} from "../utils/itemEdit";
 import { sameBuyer, isChannel, channelIndex } from "../utils/bookingIdentity";
 import { deliverySyncPlan } from "../composables/useDeliveryReconciliation";
 import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
@@ -1621,10 +1628,10 @@ const allGridItems = computed(() => {
     return filtered;
 });
 
-// Stats Logic (Progress Bar & Badges)
+// Stats Logic (Progress Bar & Badges) — unified via stockTotals
 const soldCount = computed(() => {
   if (!selectedItem.value || !selectedItem.value.orders) return 0;
-  return Object.values(selectedItem.value.orders).filter((item) => item && item.owner).length;
+  return stockTotals(selectedItem.value.orders).soldCount;
 });
 
 const vacantCount = computed(() => {
@@ -1969,32 +1976,7 @@ function openQueueModal(num) {
   editingPrice.value = item.price || 0;
   editingDetails.value = formatFullStockDetails(item);
   editSnapshot = captureItemEdit(selectedId.value, num, item, editingDetails.value);
-  tempQueue.value = [];
-  if (item.owner) {
-    tempQueue.value.push({
-      owner: item.owner,
-      originalOwner: item.owner,
-      uid: item.uid || resolveHistoryCustomerUid(item.owner),
-      time: item.time || Date.now(),
-      source: item.source || "manual",
-      backdated: item.backdated || null,
-    });
-  }
-  if (item.queue) {
-    try {
-      const q = typeof item.queue === 'string' ? JSON.parse(item.queue) : item.queue;
-      if (Array.isArray(q)) {
-        tempQueue.value.push(
-          ...JSON.parse(JSON.stringify(q)).map((entry) => ({
-            ...entry,
-            originalOwner: entry?.owner || "",
-          }))
-        );
-      }
-    } catch (e) {
-      console.error("Error parsing queue:", e);
-    }
-  }
+  tempQueue.value = buildEditableQueue(item, resolveHistoryCustomerUid);
   showQueueModal.value = true;
   nextTick(() => { if (priceInputRef.value) priceInputRef.value.focus(); });
 }
@@ -2008,17 +1990,7 @@ function dragStart(index) {
 }
 
 function drop(index) {
-  if (draggingIndex === null || draggingIndex === index || draggingIndex < 0 || draggingIndex >= tempQueue.value.length) {
-    draggingIndex = null;
-    return;
-  }
-  const itemToMove = tempQueue.value[draggingIndex];
-  if (!itemToMove) {
-    draggingIndex = null;
-    return;
-  }
-  tempQueue.value.splice(draggingIndex, 1);
-  tempQueue.value.splice(index, 0, itemToMove);
+  tempQueue.value = reorderQueueList(tempQueue.value, draggingIndex, index);
   draggingIndex = null;
 }
 
@@ -2027,13 +1999,7 @@ function removeQueueItem(index) {
 }
 
 function manualReserve() {
-  tempQueue.value.push({
-    owner: "",
-    uid: "manual-" + Date.now(),
-    time: Date.now(),
-    source: "manual",
-    backdated: true,
-  });
+  tempQueue.value.push(createManualQueueEntry(true));
   nextTick(() => {
     const newIndex = tempQueue.value.length - 1;
     const el = queueInputRefs.value[newIndex];
@@ -2122,23 +2088,11 @@ async function saveQueueChanges(preventClose = false) {
     await Swal.fire({ icon: "warning", title: "ชื่อตรงกับหลายบัญชี กรุณาแยกชื่อเล่นก่อนแก้คิว" });
     return false;
   }
-  const validQueue = tempQueue.value
-    .map((entry) => {
-      const trimmedOwner = typeof entry?.owner === "string" ? entry.owner.trim() : "";
-      const origNorm = normalizeCustomerName(entry?.originalOwner || "");
-      const newNorm = normalizeCustomerName(trimmedOwner);
-      const isDifferentCustomer = Boolean(origNorm && newNorm && origNorm !== newNorm);
-      const { originalOwner, ...cleanEntry } = entry || {};
-      return {
-        ...cleanEntry,
-        owner: trimmedOwner,
-        uid: isDifferentCustomer
-          ? resolveHistoryCustomerUid(trimmedOwner)
-          : (cleanEntry.uid || resolveHistoryCustomerUid(trimmedOwner)),
-        _ownerChanged: isDifferentCustomer,
-      };
-    })
-    .filter((entry) => entry.owner.length > 0);
+  const validQueue = normalizeEditedQueue(
+    tempQueue.value,
+    resolveHistoryCustomerUid,
+    normalizeCustomerName
+  );
 
   const cleanPrice = Number(editingPrice.value) || 0;
   const cleanDetails = typeof editingDetails.value === "string" ? editingDetails.value.trim() : "";

@@ -157,43 +157,53 @@
               </div>
             </div>
 
-            <!-- 4. ที่อยู่จัดส่ง -->
+            <!-- 4. ที่อยู่จัดส่ง (ใช้ Modal จัดการที่อยู่แบบเดียวกับรายการจัดส่ง) -->
             <div class="cqe-form-group">
               <div class="cqe-label-row">
                 <label class="cqe-label">
                   <i class="fa-solid fa-map-location-dot text-warning"></i>
                   <span>ที่อยู่จัดส่ง:</span>
+                  <span v-if="addressCount > 0" class="cqe-addr-count-badge">{{ addressCount }} ที่อยู่</span>
                 </label>
-                <span class="cqe-parse-badge" v-if="parseNotice">{{ parseNotice }}</span>
+                <button
+                  type="button"
+                  class="cqe-btn-open-addr"
+                  @click="openAddressModal"
+                >
+                  <i :class="addressCount > 0 ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-plus'"></i>
+                  <span>{{ addressCount > 0 ? 'แก้ไข / จัดการที่อยู่' : 'เพิ่มที่อยู่จัดส่ง' }}</span>
+                </button>
               </div>
-              <textarea
-                v-model="formData.address"
-                rows="3"
-                class="cqe-input cqe-textarea"
-                placeholder="(วางที่อยู่ทั้งหมดได้ ระบบจะแยกเบอร์โทรให้อัตโนมัติ)"
-                @input="handleAddressInput"
-              ></textarea>
-            </div>
 
-            <!-- 5. ข้อมูลเสริม: ชื่อผู้รับจริง & เบอร์โทรศัพท์ -->
-            <div class="cqe-row-2col">
-              <div class="cqe-form-group">
-                <label class="cqe-label-sub">ชื่อผู้รับบนกล่อง (ถ้ามี):</label>
-                <input
-                  type="text"
-                  v-model="formData.recipientName"
-                  class="cqe-input cqe-input-sm"
-                  placeholder="ถ้าไม่ใส่จะใช้ชื่อเล่น"
-                />
-              </div>
-              <div class="cqe-form-group">
-                <label class="cqe-label-sub">เบอร์โทรศัพท์ (ถ้ามี):</label>
-                <input
-                  type="text"
-                  v-model="formData.phone"
-                  class="cqe-input cqe-input-sm"
-                  placeholder="08x-xxx-xxxx"
-                />
+              <div
+                class="cqe-addr-summary-card"
+                :class="{ empty: !formData.address }"
+                @click="openAddressModal"
+                role="button"
+                tabindex="0"
+                @keydown.enter.prevent="openAddressModal"
+              >
+                <template v-if="formData.address">
+                  <div class="cqe-addr-sum-line" v-if="formData.recipientName || formData.phone">
+                    <span v-if="formData.recipientName" class="cqe-addr-recipient">
+                      <i class="fa-solid fa-user-tag"></i> {{ formData.recipientName }}
+                    </span>
+                    <span v-if="formData.phone" class="cqe-addr-phone">
+                      <i class="fa-solid fa-phone"></i> {{ formData.phone }}
+                    </span>
+                  </div>
+                  <div class="cqe-addr-sum-text">{{ formData.address }}</div>
+                  <div class="cqe-addr-sum-hint">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    คลิกเพื่อแก้ไข / วางข้อความที่อยู่ด่วน / จัดการหลายที่อยู่
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="cqe-addr-empty-text">
+                    <i class="fa-solid fa-location-dot"></i>
+                    <span>ยังไม่มีที่อยู่จัดส่ง — คลิกเพื่อเพิ่มหรือวางข้อความที่อยู่ด่วน</span>
+                  </div>
+                </template>
               </div>
             </div>
 
@@ -239,14 +249,26 @@
         </div>
       </div>
     </Transition>
+
+    <!-- 📍 Modal จัดการที่อยู่จัดส่ง (ตัวเดียวกับหน้าจัดส่ง — รองรับวางด่วนและหลายที่อยู่) -->
+    <div v-if="isAddressModalOpen && addressModalCustomer" class="cqe-addr-modal-host">
+      <CustomerAddressModal
+        :customer="addressModalCustomer"
+        :addressBook="customerStore.addressBook"
+        @close="isAddressModalOpen = false"
+        @updated="handleAddressModalUpdated"
+      />
+    </div>
   </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, computed, nextTick, onMounted, onUnmounted, defineAsyncComponent } from "vue";
 import { ref as dbRef, get, update } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { normalizeName, parseSingleAddress } from "../utils/addressParser";
+
+const CustomerAddressModal = defineAsyncComponent(() => import("./CustomerAddressModal.vue"));
 import { escapeHtml, sanitizeDbKey } from "../utils/dbUtils";
 import { useChatStore } from "../stores/chat";
 import { useStockStore } from "../stores/stock";
@@ -276,6 +298,7 @@ const nicknameStore = useNicknameStore();
 const isOpen = ref(false);
 const isLoading = ref(false);
 const isSaving = ref(false);
+const isAddressModalOpen = ref(false);
 const currentChat = ref(null);
 const nicknameInputRef = ref(null);
 
@@ -656,8 +679,81 @@ async function open(chat) {
 
 function close(force = false) {
   if (isSaving.value && !force) return;
+  isAddressModalOpen.value = false;
   isOpen.value = false;
   currentChat.value = null;
+}
+
+const addressCount = computed(() => {
+  if (existingAddressList.value.length > 0) return existingAddressList.value.length;
+  return formData.value.address && formData.value.address.trim() ? 1 : 0;
+});
+
+const addressModalCustomer = computed(() => {
+  if (!currentChat.value) return null;
+  const effectiveName = (
+    formData.value.nickname ||
+    currentChat.value.displayName ||
+    realNameStr.value ||
+    ""
+  ).trim();
+  return {
+    id: matchedCustId.value || null,
+    name: effectiveName,
+    addresses: existingAddressList.value,
+    selectedAddressId: existingActiveAddrId.value || "",
+    address: formData.value.address || "",
+    recipientName: formData.value.recipientName || "",
+    phone: formData.value.phone || "",
+    postalCode: formData.value.postalCode || "",
+    paymentType: formData.value.paymentType || "",
+    contactChannel: formData.value.contactChannel || "",
+  };
+});
+
+function openAddressModal() {
+  if (!addressModalCustomer.value?.name) return;
+  isAddressModalOpen.value = true;
+}
+
+async function handleAddressModalUpdated(updatedAddr) {
+  if (updatedAddr && typeof updatedAddr === "object") {
+    if (typeof updatedAddr.address === "string") formData.value.address = updatedAddr.address;
+    if (typeof updatedAddr.recipientName === "string") formData.value.recipientName = updatedAddr.recipientName;
+    if (typeof updatedAddr.phone === "string") formData.value.phone = updatedAddr.phone;
+    if (typeof updatedAddr.postalCode === "string") formData.value.postalCode = updatedAddr.postalCode;
+    if (updatedAddr.paymentType !== undefined) formData.value.paymentType = updatedAddr.paymentType || "";
+    if (updatedAddr.contactChannel !== undefined) formData.value.contactChannel = updatedAddr.contactChannel || "";
+    if (updatedAddr.id) existingActiveAddrId.value = updatedAddr.id;
+  }
+
+  // Reload latest addresses array from Firebase so summary & subsequent saves stay 100% in sync
+  try {
+    const effectiveName = (
+      formData.value.nickname ||
+      currentChat.value?.displayName ||
+      realNameStr.value ||
+      ""
+    ).trim();
+    const normKey = effectiveName ? normalizeName(effectiveName).replace(/[.#$[\]/]/g, "_") : "";
+    if (normKey) {
+      const snap = await get(dbRef(db, `address_book/${normKey}`));
+      if (snap.exists()) {
+        const book = snap.val();
+        const addrs = normalizeSavedAddresses(book.addresses);
+        existingAddressList.value = addrs;
+        if (book.selectedAddressId) existingActiveAddrId.value = book.selectedAddressId;
+        if (book.address !== undefined) formData.value.address = book.address || "";
+        if (book.recipientName !== undefined) formData.value.recipientName = book.recipientName || "";
+        if (book.phone !== undefined) formData.value.phone = book.phone || "";
+        if (book.postalCode !== undefined) formData.value.postalCode = book.postalCode || "";
+        if (book.paymentType !== undefined) formData.value.paymentType = book.paymentType || "";
+        if (book.contactChannel !== undefined) formData.value.contactChannel = book.contactChannel || "";
+      }
+    }
+  } catch (err) {
+    console.warn("CustomerQuickEditModal refresh after address update error:", err);
+  }
 }
 
 /**
@@ -1100,6 +1196,10 @@ async function save() {
 
 function handleEscKey(e) {
   if (e.key === "Escape" && isOpen.value && !isSaving.value) {
+    if (isAddressModalOpen.value) {
+      isAddressModalOpen.value = false;
+      return;
+    }
     close();
   }
 }
@@ -1615,6 +1715,105 @@ defineExpose({
 .cqe-suggest-btn:hover {
   background: rgba(14, 165, 233, 0.35);
   transform: translateY(-1px);
+}
+
+.cqe-addr-count-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.cqe-btn-open-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(14, 165, 233, 0.18);
+  color: #bae6fd;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.cqe-btn-open-addr:hover {
+  background: rgba(14, 165, 233, 0.32);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.cqe-addr-summary-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.65);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cqe-addr-summary-card:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: rgba(15, 23, 42, 0.9);
+}
+
+.cqe-addr-summary-card.empty {
+  border-style: dashed;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.cqe-addr-sum-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.cqe-addr-recipient i,
+.cqe-addr-phone i {
+  color: #38bdf8;
+  margin-right: 4px;
+}
+
+.cqe-addr-sum-text {
+  font-size: 0.86rem;
+  color: #cbd5e1;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+
+.cqe-addr-sum-hint {
+  font-size: 0.74rem;
+  color: #7dd3fc;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.cqe-addr-empty-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: #94a3b8;
+  padding: 4px 0;
+}
+
+.cqe-addr-modal-host :deep(.cam-overlay) {
+  z-index: 100050;
 }
 
 /* Mobile Responsive */

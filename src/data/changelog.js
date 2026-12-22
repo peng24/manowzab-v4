@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '5.20.0',
+    date: '2026-12-22',
+    changes: {
+      added: [
+        'สร้างระบบ **LINE OA Auto-Reply, Rich Menu และรับเอฟจาก LINE เข้าแชทสด YouTube อัตโนมัติ** บน **Cloudflare Workers + Cloudflare KV** (`line-oa-worker/`) — ใช้ Reply Token ฟรี 100%, ซิงค์ไลฟ์สด/ย้อนหลัง `@Manowzab` อัตโนมัติผ่าน YouTube Data API v3 พร้อมโหมดประหยัด KV Writes, แยกลูกค้าใหม่/ลูกค้าเก่าด้วย `follow` event, หน้า `/admin` บนมือถือพร้อมอัปโหลดรูปปกงดไลฟ์จากเครื่อง, และระบบจับคู่ชื่อลูกค้า LINE พร้อม Autocomplete 340 รายชื่อจาก Firebase',
+      ],
+      improved: [
+        'อัปเกรดหน้าแก้ไขที่อยู่เมื่อคลิกชื่อลูกค้าจากแชท (`CustomerQuickEditModal.vue`) ให้เปิดหน้าต่างจัดการที่อยู่ **`CustomerAddressModal`** ตัวเดียวกับหน้ารายการจัดส่ง — รองรับ **วางข้อความที่อยู่ด่วน (แยกข้อมูลอัตโนมัติ)**, จัดการหลายที่อยู่, รูปแบบการชำระเงิน/ช่องทางติดต่อ, และค่าส่งพื้นที่พิเศษ',
+        'รวมศูนย์ฟังก์ชันกลางแก้คิว (`buildEditableQueue`, `createManualQueueEntry`, `reorderQueueList`, `normalizeEditedQueue` ใน `src/utils/itemEdit.js`) และคำนวณยอดขาย (`stockTotals.js`) ระหว่าง `StockGrid.vue` กับ `HistoryModal.vue` ให้ใช้กฎเดียวกัน 100% พร้อมอัปเกรด **GitHub Actions CI** (`.github/workflows/verify.yml`) ให้รันตรวจสอบทุกครั้งที่ push ขึ้น `main` รวมทั้ง `line-oa-worker` (ผ่านครบ 58 ไฟล์ / 1,239 tests)',
+      ],
+    },
+  },
+  {
     version: '5.19.0',
     date: '2026-12-21',
     changes: {

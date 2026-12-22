@@ -1,11 +1,17 @@
 name: Verify live commerce
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -38,3 +44,22 @@ jobs:
       - run: npm run test:transcriber
       - run: npm run build:gh
       - run: npx --yes firebase-tools@13.35.1 emulators:exec --only auth,database --project demo-manowzab-review "npm run test:firebase"
+
+  verify-line-oa-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: line-oa-worker
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: line-oa-worker/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

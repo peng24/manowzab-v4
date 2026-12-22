@@ -470,7 +470,14 @@ import { useSmoothScroll } from "../composables/useSmoothScroll";
 import { ref as dbRef, onValue, get, remove, update, runTransaction } from "firebase/database";
 import { db } from "../composables/useFirebase";
 import { escapeHtml } from "../utils/dbUtils";
-import { captureItemEdit } from "../utils/itemEdit";
+import {
+  buildEditableQueue,
+  captureItemEdit,
+  createManualQueueEntry,
+  normalizeEditedQueue,
+  reorderQueueList,
+} from "../utils/itemEdit";
+import { stockTotals } from "../utils/stockTotals";
 import { sameBuyer, isChannel, channelIndex } from "../utils/bookingIdentity";
 import { normalizeCustomerName, syncDeliveryCustomerForOwner } from "../utils/deliverySync";
 import { resolveShippingCycleDate, formatDateToYYYYMMDD } from "../utils/chatParserUtils";
@@ -1414,16 +1421,8 @@ async function showOwnerItems(ownerName, requestedUid = null) {
               await syncDeliveryCustomerForOwner(promotedNext.owner, promotedNext.uid || null, vid, allStock);
             }
 
-            // คำนวณยอดขายในประวัติใหม่โดยใช้ allStock ที่ดึงมาแล้ว
-            let totalSales = 0;
-            let totalItems = 0;
-            Object.values(allStock).forEach((order) => {
-              if (order && order.owner) {
-                totalItems++;
-                const p = parseInt(order.price, 10);
-                totalSales += isNaN(p) ? 0 : p;
-              }
-            });
+            // คำนวณยอดขายในประวัติใหม่โดยใช้ฟังก์ชันกลาง stockTotals (กฎเดียวกับหน้าหลักและหน้าประวัติ)
+            const { totalSales, soldCount: totalItems } = stockTotals(allStock);
             await update(dbRef(db, `history/${vid}`), {
               totalSales,
               totalItems,
@@ -1781,36 +1780,10 @@ function openQueueModal(num) {
   editingPrice.value = item.price || 0;
   editingDetails.value = formatFullStockDetails(item);
   editSnapshot = captureItemEdit(systemStore.currentVideoId, num, item, editingDetails.value);
-  tempQueue.value = [];
-  if (item.owner) {
-    tempQueue.value.push({
-      owner: item.owner,
-      originalOwner: item.owner,
-      uid: item.uid || resolveUidForCustomerName(item.owner),
-      time: item.time,
-      source: item.source,
-      backdated: item.backdated || null,
-    });
-  }
-  if (item.queue) {
-    tempQueue.value.push(
-      ...JSON.parse(JSON.stringify(item.queue)).map((q) => ({
-        ...q,
-        originalOwner: q?.owner || "",
-      }))
-    );
-  }
-
-  // 🟢 หากรายการว่าง (ไม่มีการจอง) ให้เพิ่มรายการใหม่ทันทีเพื่อให้พิมพ์ได้เลย
-  if (tempQueue.value.length === 0) {
-    tempQueue.value.push({
-      owner: "",
-      uid: "manual-" + Date.now(),
-      time: Date.now(),
-      source: "manual",
-      backdated: systemStore.isLiveFinished ? true : null,
-    });
-  }
+  tempQueue.value = buildEditableQueue(item, resolveUidForCustomerName, {
+    autoCreateEmpty: true,
+    backdated: systemStore.isLiveFinished ? true : null,
+  });
 
   showModal.value = true;
   nextTick(() => {
@@ -1860,30 +1833,14 @@ function dragStart(index) {
   draggingIndex = index;
 }
 function drop(index) {
-  if (draggingIndex === null || draggingIndex === index || draggingIndex < 0 || draggingIndex >= tempQueue.value.length) {
-    draggingIndex = null;
-    return;
-  }
-  const itemToMove = tempQueue.value[draggingIndex];
-  if (!itemToMove) {
-    draggingIndex = null;
-    return;
-  }
-  tempQueue.value.splice(draggingIndex, 1);
-  tempQueue.value.splice(index, 0, itemToMove);
+  tempQueue.value = reorderQueueList(tempQueue.value, draggingIndex, index);
   draggingIndex = null;
 }
 function removeQueueItem(index) {
   tempQueue.value.splice(index, 1);
 }
 function manualReserve() {
-  tempQueue.value.push({
-    owner: "",
-    uid: "manual-" + Date.now(),
-    time: Date.now(),
-    source: "manual",
-    backdated: systemStore.isLiveFinished ? true : null,
-  });
+  tempQueue.value.push(createManualQueueEntry(systemStore.isLiveFinished ? true : null));
   // Auto-focus the new input
   nextTick(() => {
     const newIndex = tempQueue.value.length - 1;
@@ -1992,22 +1949,11 @@ async function saveQueueChanges(preventClose = false) {
     await Swal.fire({ icon: "warning", title: "ชื่อตรงกับหลายบัญชี กรุณาแยกชื่อเล่นก่อนแก้คิว" });
     return false;
   }
-  const validQueue = tempQueue.value
-    .filter((item) => item && typeof item.owner === "string" && item.owner.trim().length > 0)
-    .map((entry) => {
-      const trimmedOwner = entry.owner.trim();
-      const origNorm = normalizeCustomerName(entry.originalOwner || "");
-      const newNorm = normalizeCustomerName(trimmedOwner);
-      const isDifferentCustomer = Boolean(origNorm && newNorm && origNorm !== newNorm);
-      const { originalOwner, ...cleanEntry } = entry;
-      return {
-        ...cleanEntry,
-        owner: trimmedOwner,
-        uid: isDifferentCustomer
-          ? resolveUidForCustomerName(trimmedOwner)
-          : (entry.uid || resolveUidForCustomerName(trimmedOwner)),
-      };
-    });
+  const validQueue = normalizeEditedQueue(
+    tempQueue.value,
+    resolveUidForCustomerName,
+    normalizeCustomerName
+  ).map(({ _ownerChanged, ...entry }) => entry);
 
   const newOwnerName = validQueue.length > 0 ? validQueue[0].owner.trim() : null;
   const oldOwnerName = editSnapshot.original.owner;

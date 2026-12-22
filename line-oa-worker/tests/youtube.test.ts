@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseYouTubeLivePage,
   parseYouTubeRssFeed,
+  shouldRunScheduledYouTubeSync,
   syncYouTubeStateToKV,
 } from '../src/youtube';
 
@@ -173,5 +174,34 @@ describe('YouTube auto-sync helpers', () => {
     await syncYouTubeStateToKV(countingKv, 'UCtest', fetcher);
     await syncYouTubeStateToKV(countingKv, 'UCtest', fetcher);
     expect(putCount).toBe(1);
+  });
+
+  it('throttles scheduled Cron sync during off-hours (01:00-16:59 Bangkok) unless already live', () => {
+    // 20:09 Bangkok (13:09 UTC) -> active live window -> run
+    const activeWindowMs = Date.UTC(2026, 11, 22, 13, 9, 0);
+    expect(shouldRunScheduledYouTubeSync(activeWindowMs, false)).toEqual({
+      shouldRun: true,
+      reason: 'active_window',
+    });
+
+    // 10:12 Bangkok (03:12 UTC) -> off-hours non-30m slot, not live -> skip
+    const offHoursSkipMs = Date.UTC(2026, 11, 22, 3, 12, 0);
+    expect(shouldRunScheduledYouTubeSync(offHoursSkipMs, false)).toEqual({
+      shouldRun: false,
+      reason: 'off_hours_skip',
+    });
+
+    // 10:12 Bangkok (03:12 UTC) -> off-hours BUT currently live -> still run
+    expect(shouldRunScheduledYouTubeSync(offHoursSkipMs, true)).toEqual({
+      shouldRun: true,
+      reason: 'currently_live',
+    });
+
+    // 10:30 Bangkok (03:30 UTC) -> off-hours periodic 30m slot -> run
+    const offHoursPeriodicMs = Date.UTC(2026, 11, 22, 3, 30, 0);
+    expect(shouldRunScheduledYouTubeSync(offHoursPeriodicMs, false)).toEqual({
+      shouldRun: true,
+      reason: 'off_hours_periodic',
+    });
   });
 });

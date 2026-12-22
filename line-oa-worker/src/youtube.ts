@@ -6,6 +6,35 @@ import {
 
 export const YOUTUBE_STATE_KV_KEY = 'manowzab:youtube_state:v1';
 const YOUTUBE_CACHE_MAX_AGE_MS = 2 * 60 * 1000; // 2 minutes
+const BANGKOK_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Decides whether the 3-minute Cron trigger should call YouTube Data API now.
+ * - Active live window (17:00–00:59 Bangkok time) or already live: run every 3 min.
+ * - Off-hours (01:00–16:59 Bangkok time, not live): run every 30 min (at :00 and :30)
+ *   to cut YouTube API & Cloudflare KV usage by ~60% while still catching surprise lives.
+ */
+export function shouldRunScheduledYouTubeSync(
+  nowMs: number,
+  cachedIsLive: boolean,
+): { shouldRun: boolean; reason: string } {
+  if (cachedIsLive) {
+    return { shouldRun: true, reason: 'currently_live' };
+  }
+  const bkkDate = new Date(nowMs + BANGKOK_OFFSET_MS);
+  const bkkHour = bkkDate.getUTCHours();
+  const bkkMinute = bkkDate.getUTCMinutes();
+
+  if (bkkHour >= 17 || bkkHour < 1) {
+    return { shouldRun: true, reason: 'active_window' };
+  }
+
+  if (bkkMinute < 3 || (bkkMinute >= 30 && bkkMinute < 33)) {
+    return { shouldRun: true, reason: 'off_hours_periodic' };
+  }
+
+  return { shouldRun: false, reason: 'off_hours_skip' };
+}
 const YOUTUBE_LIVE_BROADCASTS_URL =
   'https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status&broadcastStatus=active&broadcastType=all';
 

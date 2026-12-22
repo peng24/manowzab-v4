@@ -3,12 +3,13 @@ export const CONSTANTS = {
     CLEANUP: {
         STARTUP_DELAY_MS: 20000, // 20 seconds
         HISTORY_RETENTION_DAYS: 90,
+        CHAT_RETENTION_DAYS: 45, // Prune heavy raw chat logs earlier while preserving stock/sales for 90 days
     },
 
     // YouTube & Connection Configuration
     YOUTUBE: {
         VIEWER_POLL_INTERVAL_MS: 60000, // 1 minute (60 seconds) - Optimized for API quota
-        SUBSCRIBER_POLL_INTERVAL_MS: 45000, // 45 seconds - Subscriber count tracking
+        SUBSCRIBER_POLL_INTERVAL_MS: 120000, // 2 minutes (120 seconds) - Optimized for API quota
         ANNOUNCE_SHIPPING_DELAY_MS: 5000,   // 5 seconds - delay before announcing shipping list
         DISCONNECT_DELAY_MS: 60000,         // 1 minute (60 seconds) - delay before disconnecting
     },

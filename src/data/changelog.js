@@ -17,6 +17,17 @@
 
 export const changelog = [
   {
+    version: '5.20.4',
+    date: '2026-12-22',
+    changes: {
+      improved: [
+        'ประหยัดโควต้าฟรีทุกส่วน: **LINE OA Worker** จำกัดการยิง Cron เช็ก YouTube นอกเวลาไลฟ์ (01:00–16:59 น.) เหลือทุก 30 นาที (ช่วง 17:00–01:00 น. หรือตอนกำลังไลฟ์ยังเช็กทุก 3 นาทีเหมือนเดิม) ลดการใช้ YouTube API และ Cloudflare KV ลง ~60%',
+        'ประหยัด **Firebase Bandwidth (10 GB/เดือน)** (`src/utils/historyCleanup.js`, `src/composables/useAutoCleanup.js`, `src/config/constants.js`) — ล้างเฉพาะแชทเก่า (`chats/`, `voice_chats/`) ที่เกิน **45 วัน** อัตโนมัติ (ยังคงยอดขาย สต็อก และประวัติไว้ครบ 90 วัน และไม่แตะออเดอร์ค้างส่ง)',
+        'ลดความถี่ดึงยอดผู้ติดตาม (`SUBSCRIBER_POLL_INTERVAL_MS`) จาก 45 วินาทีเป็น **120 วินาที** ลดการเรียก YouTube Data API ลงกว่าครึ่งระหว่างไลฟ์',
+      ],
+    },
+  },
+  {
     version: '5.20.3',
     date: '2026-12-22',
     changes: {

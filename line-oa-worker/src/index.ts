@@ -42,7 +42,12 @@ import type {
   LiveConfig,
   YouTubeChannelState,
 } from './types';
-import { getFreshYouTubeState, syncYouTubeStateToKV } from './youtube';
+import {
+  getFreshYouTubeState,
+  loadCachedYouTubeState,
+  shouldRunScheduledYouTubeSync,
+  syncYouTubeStateToKV,
+} from './youtube';
 import {
   sendAdminBookingToYouTubeChat,
   type YouTubeOAuthCredentials,
@@ -800,7 +805,7 @@ export default {
   },
 
   async scheduled(
-    _controller: ScheduledController,
+    controller: ScheduledController,
     env: Env,
     ctx: ExecutionContext,
   ): Promise<void> {
@@ -808,25 +813,36 @@ export default {
     if (!channelId) return;
 
     ctx.waitUntil(
-      syncYouTubeStateToKV(env.MANOWZAB_KV, channelId, fetch, getYouTubeOAuthCreds(env))
-        .then((state) => {
-          console.log(
-            JSON.stringify({
-              message: 'youtube_cron_sync_done',
-              isLive: state.isLive,
-              liveVideoId: state.liveVideo?.videoId ?? null,
-              replaysCount: state.recentReplays.length,
-            }),
-          );
-        })
-        .catch((err) => {
-          console.error(
-            JSON.stringify({
-              message: 'youtube_cron_sync_failed',
-              error: err instanceof Error ? err.message : String(err),
-            }),
-          );
-        }),
+      (async () => {
+        const cached = await loadCachedYouTubeState(env.MANOWZAB_KV).catch(() => null);
+        const nowMs = controller?.scheduledTime || Date.now();
+        const decision = shouldRunScheduledYouTubeSync(nowMs, Boolean(cached?.isLive));
+        if (!decision.shouldRun) {
+          return;
+        }
+        const state = await syncYouTubeStateToKV(
+          env.MANOWZAB_KV,
+          channelId,
+          fetch,
+          getYouTubeOAuthCreds(env),
+        );
+        console.log(
+          JSON.stringify({
+            message: 'youtube_cron_sync_done',
+            reason: decision.reason,
+            isLive: state.isLive,
+            liveVideoId: state.liveVideo?.videoId ?? null,
+            replaysCount: state.recentReplays.length,
+          }),
+        );
+      })().catch((err) => {
+        console.error(
+          JSON.stringify({
+            message: 'youtube_cron_sync_failed',
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      }),
     );
   },
 } satisfies ExportedHandler<Env>;

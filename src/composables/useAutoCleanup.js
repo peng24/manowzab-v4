@@ -6,7 +6,7 @@ import { useAuthStore } from "../stores/auth";
 import { CONSTANTS } from "../config/constants";
 import { logger } from "../utils/logger";
 
-import { historyCutoff, deleteSessions } from "../utils/historyCleanup";
+import { historyCutoff, chatRetentionCutoff, deleteSessions, pruneOldChatLogs } from "../utils/historyCleanup";
 
 export function useAutoCleanup() {
     const systemStore = useSystemStore();
@@ -35,14 +35,15 @@ export function useAutoCleanup() {
         try {
             logger.system("Auto Cleanup: Checking for old chats...");
 
-            // 3. Calculate Cutoff Date
+            // 3. Calculate Cutoff Dates (90d full cleanup, 45d heavy chat-log cleanup)
             const cutoffTimestamp = historyCutoff();
+            const chatCutoffTimestamp = chatRetentionCutoff();
 
-            // 4. Query 'history' node for old videos (with graceful fallback if '.indexOn: timestamp' is not deployed yet)
+            // 4. Query 'history' node up to chatCutoffTimestamp (covers both 45d chat prune & 90d full delete)
             const historyRef = dbRef(db, "history");
             let snapshot;
             try {
-                const oldHistoryQuery = query(historyRef, orderByChild("timestamp"), endAt(cutoffTimestamp));
+                const oldHistoryQuery = query(historyRef, orderByChild("timestamp"), endAt(chatCutoffTimestamp));
                 snapshot = await get(oldHistoryQuery);
             } catch (queryErr) {
                 const errMsg = String(queryErr?.message || queryErr || "");
@@ -59,14 +60,24 @@ export function useAutoCleanup() {
                 return;
             }
 
-            const ids = [];
+            const expiredIds = [];
+            const chatPruneIds = [];
             snapshot.forEach(child => {
                 const date = child.val()?.timestamp;
-                if (typeof date === "number" && date > 0 && date < cutoffTimestamp) ids.push(child.key);
+                if (typeof date === "number" && date > 0) {
+                    if (date < cutoffTimestamp) {
+                        expiredIds.push(child.key);
+                    } else if (date < chatCutoffTimestamp) {
+                        chatPruneIds.push(child.key);
+                    }
+                }
             });
             if (!authStore.isAuthenticated) return;
-            const removed = await deleteSessions(ids, () => systemStore.currentVideoId);
-            logger.system(`Auto Cleanup: Removed ${removed.length} expired sessions.`);
+            const removed = await deleteSessions(expiredIds, () => systemStore.currentVideoId);
+            const prunedChats = await pruneOldChatLogs(chatPruneIds, () => systemStore.currentVideoId);
+            logger.system(
+                `Auto Cleanup: Removed ${removed.length} expired sessions (>90d) and pruned ${prunedChats.length} raw chat logs (>45d).`,
+            );
         } catch (error) {
             logger.error("Auto Cleanup Error:", error);
         } finally {

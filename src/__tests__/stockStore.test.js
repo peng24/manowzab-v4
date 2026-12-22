@@ -420,6 +420,30 @@ describe("Stock Store", () => {
       expect(stockStore.stockSize).toBe(90);
       expect(stockStore.hasRemoteStockSize).toBe(true);
     });
+
+    it("preserves defaultStockSize and lastStockSize when updateDefault is false (auto-expand)", async () => {
+      const { ref: dbRef, update } = await import("firebase/database");
+      const { useSystemStore } = await import("../stores/system");
+      const systemStore = useSystemStore();
+      systemStore.currentVideoId = "live_auto_expand";
+
+      dbRef.mockImplementation((_db, path) => ({ path }));
+      update.mockClear();
+
+      const stockStore = useStockStore();
+      await stockStore.updateStockSize(50);
+      expect(stockStore.defaultStockSize).toBe(50);
+
+      update.mockClear();
+      const res = await stockStore.updateStockSize(70, "live_auto_expand", { updateDefault: false });
+      expect(res).toEqual({ ok: true, size: 70 });
+      expect(stockStore.stockSize).toBe(70);
+      expect(stockStore.defaultStockSize).toBe(50);
+      expect(update).toHaveBeenCalledWith(
+        { path: "settings" },
+        { "live_auto_expand/stockSize": 70 },
+      );
+    });
   });
 });
 

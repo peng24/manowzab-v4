@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '5.20.3',
+    date: '2026-12-22',
+    changes: {
+      fixed: [
+        'แก้บั๊ก **จำนวนคนดูไลฟ์สดไม่แสดง / ขึ้น 0** (`src/utils/viewerStatsUtils.js`, `src/composables/useYouTube.js`, `src/stores/system.js`, `src/App.vue`) — แก้ race condition ตอนกด CONNECT, ซิงค์ยอดคนดูสด/คนดูสูงสุด (`peakViewers`)/ยอดดูรวม (`viewCount`) ขึ้น Firebase `system/viewerStats` และ `history/{videoId}` ทุกเครื่อง และดึงยอดดูรวมจาก YouTube API อัตโนมัติสำหรับไลฟ์ล่าสุดที่จบแล้ว',
+        'แก้บั๊ก **จำนวนรายการสินค้าเด้งเป็น 70 เอง** (`src/stores/stock.js`, `src/composables/useChatProcessor.js`, `src/composables/useHistory.js`, `HistoryModal.vue`, `LiveSummaryModal.vue` และฝั่ง `live-product-capture-ai/src/services/session_resolver.py`) — แยกการขยายสต็อกอัตโนมัติ (`updateDefault: false`) ไม่ให้เขียนทับค่าเริ่มต้น, ไม่ทับ `lastStockSize` เมื่อเปิดดูไลฟ์เก่า และให้ระบบจำค่าเดิมที่แม่ค้าใส่ไว้ทุกครั้ง',
+      ],
+      improved: [
+        'ปรับดีไซน์ **ป้ายจำนวนคนดูไลฟ์สด** (`Header.vue`, `style.css`) เป็นทรงแคปซูล (`pill`) เข้าชุดกับแถบสถานะ แยกสีชัดเจนระหว่างโหมดไลฟ์สด (เขียวมรกต + ยอดสูงสุดสีทอง), โหมดไลฟ์จบแล้ว/ย้อนหลัง (ฟ้า-คราม แสดงสูงสุดและยอดดูรวม), และโหมดรอเชื่อมต่อ (`—`) โดยคงความลื่น 60fps ไร้ `infinite` animation / ไร้ `blur`',
+      ],
+    },
+  },
+  {
     version: '5.20.2',
     date: '2026-12-22',
     changes: {

@@ -403,7 +403,7 @@ const openHistory = inject("openHistory", null);
 // Calculated Summary Metrics (including Total Sales Revenue from claimed items with valid price)
 const metrics = computed(() => {
   const stockData = stockStore.stockData || {};
-  const stockSize = stockStore.stockSize > 0 ? stockStore.stockSize : 70;
+  const stockSize = stockStore.stockSize > 0 ? stockStore.stockSize : (stockStore.defaultStockSize || 50);
 
   let soldCount = 0;
   let totalSales = 0;

@@ -8,6 +8,7 @@ import { useAudio } from "./useAudio";
 import { useChatProcessor } from "./useChatProcessor";
 import { CONSTANTS } from "../config/constants";
 import { logger } from "../utils/logger";
+import { parseYouTubeViewerData } from "../utils/viewerStatsUtils";
 import Swal from "sweetalert2";
 
 const rawKeys = import.meta.env.VITE_YOUTUBE_API_KEYS || "";
@@ -118,6 +119,51 @@ export function useYouTube() {
 
   let connectGeneration = 0;
   let pollingVideoId = "";
+  let lastSyncedViewerSig = "";
+  let lastSavedHistoryPeak = { videoId: "", peak: 0, totalViews: 0 };
+
+  function syncViewerStatsToFirebase(videoId, { isLive = false, forceHistory = false } = {}) {
+    if (!videoId || videoId === "demo") return;
+    const concurrent = isLive ? systemStore.viewerCount : 0;
+    const peak = systemStore.peakViewerCount;
+    const totalViews = systemStore.totalViewCount;
+
+    const sig = `${videoId}|${concurrent}|${peak}|${totalViews}|${isLive ? 1 : 0}`;
+    if (sig !== lastSyncedViewerSig) {
+      lastSyncedViewerSig = sig;
+      set(dbRef(db, "system/viewerStats"), {
+        videoId,
+        concurrent,
+        peak,
+        totalViews,
+        isLive: Boolean(isLive),
+        updatedAt: Date.now(),
+      }).catch((err) => logger.warn("Error syncing system/viewerStats:", err));
+    }
+
+    const prev = lastSavedHistoryPeak.videoId === videoId
+      ? lastSavedHistoryPeak
+      : { videoId, peak: 0, totalViews: 0 };
+    const shouldWriteHistory =
+      forceHistory ||
+      (peak > 0 && peak > prev.peak) ||
+      (totalViews > 0 && totalViews > prev.totalViews);
+
+    if (shouldWriteHistory && (peak > 0 || totalViews > 0)) {
+      lastSavedHistoryPeak = {
+        videoId,
+        peak: Math.max(prev.peak, peak),
+        totalViews: Math.max(prev.totalViews, totalViews),
+      };
+      const historyPayload = {};
+      if (peak > 0) historyPayload.peakViewers = peak;
+      if (concurrent > 0) historyPayload.lastViewers = concurrent;
+      if (totalViews > 0) historyPayload.viewCount = totalViews;
+      update(dbRef(db, `history/${videoId}`), historyPayload).catch((err) =>
+        logger.warn("Error saving viewer stats to history:", err),
+      );
+    }
+  }
   watch(() => systemStore.currentVideoId, next => {
     if (pollingVideoId && pollingVideoId !== next) {
       disconnect();
@@ -140,7 +186,7 @@ export function useYouTube() {
       logger.youtube("Connecting to video:", videoId);
       logger.youtube("Direct Mode: Fetching YouTube API...");
 
-      const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,liveStreamingDetails&id=${encodeURIComponent(videoId)}`;
+      const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,liveStreamingDetails,statistics&id=${encodeURIComponent(videoId)}`;
       const data = await smartFetch(url);
       if (gen !== connectGeneration || originalBoard !== systemStore.currentVideoId) return null;
 
@@ -151,6 +197,18 @@ export function useYouTube() {
       const item = data.items[0];
       systemStore.liveTitle = item.snippet.title;
       logger.youtube("Video title:", item.snippet.title);
+
+      // ✅ Apply viewer stats immediately from initial video metadata (works for both live & replay)
+      const initialViewerData = parseYouTubeViewerData(item);
+      systemStore.applyViewerStats(videoId, {
+        concurrent: initialViewerData.concurrent,
+        peak: initialViewerData.concurrent,
+        totalViews: initialViewerData.totalViews,
+      });
+      syncViewerStatsToFirebase(videoId, {
+        isLive: initialViewerData.isLive,
+        forceHistory: initialViewerData.isEnded || initialViewerData.totalViews > 0 || initialViewerData.concurrent > 0,
+      });
 
       // Save History metadata non-destructively to Firebase (preserve totals & original timestamp)
       if (videoId && videoId !== "demo") {
@@ -260,8 +318,7 @@ export function useYouTube() {
           }
         });
 
-        // Start Viewer Count Loop
-        updateViewerCount(videoId, gen);
+        // Start Viewer Count Loop (initial metadata already applied above; schedule periodic polling)
         viewerIntervalId.value = setInterval(
           () => updateViewerCount(videoId, gen),
           CONSTANTS.YOUTUBE.VIEWER_POLL_INTERVAL_MS,
@@ -369,18 +426,32 @@ export function useYouTube() {
    */
   async function updateViewerCount(videoId, expectedGen = connectGeneration) {
     try {
-      const url = `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}`;
+      const url = `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails,statistics&id=${encodeURIComponent(videoId)}`;
       const data = await smartFetch(url);
-      if (expectedGen !== connectGeneration || (systemStore.currentVideoId && systemStore.currentVideoId !== videoId)) {
+      const isExpectedVideo =
+        pollingVideoId === videoId ||
+        !systemStore.currentVideoId ||
+        systemStore.currentVideoId === videoId;
+      if (expectedGen !== connectGeneration || !isExpectedVideo) {
         return false;
       }
-      const details = data.items?.[0]?.liveStreamingDetails;
+      const videoItem = data.items?.[0];
+      const details = videoItem?.liveStreamingDetails;
+      const parsed = parseYouTubeViewerData(videoItem);
+
+      if (videoItem) {
+        systemStore.applyViewerStats(videoId, {
+          concurrent: parsed.concurrent,
+          peak: parsed.concurrent,
+          totalViews: parsed.totalViews,
+        });
+        syncViewerStatsToFirebase(videoId, {
+          isLive: parsed.isLive,
+          forceHistory: parsed.isEnded,
+        });
+      }
 
       if (details) {
-        if (details.concurrentViewers) {
-          systemStore.viewerCount = parseInt(details.concurrentViewers);
-        }
-
         // Check if Stream Ended
         if (details.actualEndTime) {
           logger.youtube("Stream Finished:", details.actualEndTime);
@@ -471,4 +542,33 @@ export function useYouTube() {
     connectVideo,
     disconnect,
   };
+}
+
+/**
+ * Lightweight one-shot YouTube API lookup for a video's viewer stats (concurrentViewers / viewCount).
+ * Used as a silent fallback when loading an ended/active video whose history node has no stats yet.
+ * Does not mutate connection/API status indicators.
+ */
+export async function fetchYouTubeVideoViewerStats(videoId) {
+  const cleanVid = typeof videoId === "string" ? videoId.trim() : "";
+  if (!cleanVid || cleanVid === "demo" || API_KEYS.length === 0) return null;
+
+  const baseUrl = `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails,statistics&id=${encodeURIComponent(cleanVid)}`;
+  const startIdx = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
+  const safeStart = Number.isFinite(startIdx) && startIdx >= 0 ? startIdx % API_KEYS.length : 0;
+
+  for (let attempt = 0; attempt < API_KEYS.length; attempt++) {
+    const keyIdx = (safeStart + attempt) % API_KEYS.length;
+    try {
+      const res = await fetch(`${baseUrl}&key=${API_KEYS[keyIdx]}`);
+      const data = await res.json();
+      if (data?.error) continue;
+      const videoItem = data?.items?.[0];
+      if (!videoItem) return null;
+      return parseYouTubeViewerData(videoItem);
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }

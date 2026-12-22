@@ -109,8 +109,9 @@ import { useSystemStore } from "./stores/system";
 import { useStockStore } from "./stores/stock";
 import { useChatStore } from "./stores/chat";
 import { useNicknameStore } from "./stores/nickname";
-import { ref as dbRef, onValue, onDisconnect, set, remove } from "firebase/database";
+import { ref as dbRef, onValue, onDisconnect, set, remove, get, update } from "firebase/database";
 import { db } from "./composables/useFirebase";
+import { fetchYouTubeVideoViewerStats } from "./composables/useYouTube";
 import { logger } from "./utils/logger"; // ✅ Import Logger
 import { useAwayMode } from "./composables/useAwayMode";
 import { useAutoCleanup } from "./composables/useAutoCleanup"; // ✅ Import Auto Cleanup
@@ -323,19 +324,84 @@ function startAppListeners() {
   cleanupFns.push(unsubConnected);
 
   // System Listeners
+  let viewerFallbackGeneration = 0;
+  const loadSavedViewerStatsForVideo = async (vid) => {
+    const reqGen = ++viewerFallbackGeneration;
+    try {
+      const snap = await get(dbRef(db, `history/${vid}`));
+      if (reqGen !== viewerFallbackGeneration || systemStore.currentVideoId !== vid) return;
+
+      const hist = snap.exists() ? snap.val() : null;
+      const savedPeak = Number(hist?.peakViewers) || 0;
+      const savedLast = Number(hist?.lastViewers) || 0;
+      const savedViews = Number(hist?.viewCount) || 0;
+
+      if (savedPeak > 0 || savedViews > 0) {
+        systemStore.applyViewerStats(vid, {
+          concurrent: systemStore.isLiveFinished ? 0 : (systemStore.isConnected ? systemStore.viewerCount : savedLast),
+          peak: savedPeak,
+          totalViews: savedViews,
+        });
+      }
+
+      // If this video has no saved YouTube viewCount yet (e.g. a live that ended before tracking),
+      // do a single lightweight YouTube API lookup and cache it in history/{vid}.
+      if (savedViews === 0 && !systemStore.isConnected) {
+        const fetched = await fetchYouTubeVideoViewerStats(vid);
+        if (!fetched || reqGen !== viewerFallbackGeneration || systemStore.currentVideoId !== vid) return;
+        if (fetched.concurrent > 0 || fetched.totalViews > 0) {
+          systemStore.applyViewerStats(vid, {
+            concurrent: fetched.isLive ? fetched.concurrent : 0,
+            peak: fetched.concurrent,
+            totalViews: fetched.totalViews,
+          });
+          const payload = {};
+          if (fetched.totalViews > 0) payload.viewCount = fetched.totalViews;
+          if (fetched.concurrent > 0 && fetched.concurrent > savedPeak) {
+            payload.peakViewers = fetched.concurrent;
+            payload.lastViewers = fetched.concurrent;
+          }
+          if (Object.keys(payload).length > 0) {
+            update(dbRef(db, `history/${vid}`), payload).catch(() => {});
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn("Error loading viewer stats for video:", vid, err);
+    }
+  };
+
   const unsubActiveVideo = onValue(dbRef(db, "system/activeVideo"), (snap) => {
     const vid = snap.val();
     if (vid && vid !== "demo") {
+      const changed = systemStore.currentVideoId !== vid;
       systemStore.currentVideoId = vid;
       stockStore.connectToStock(vid);
+      if (changed || systemStore.viewerStatsVideoId !== vid) {
+        loadSavedViewerStatsForVideo(vid);
+      }
     } else {
       systemStore.currentVideoId = "";
       systemStore.liveTitle = "รอกระแสข้อมูล...";
       systemStore.isLiveFinished = false;
+      systemStore.resetViewerStats();
       stockStore.stopStockSync();
     }
   });
   cleanupFns.push(unsubActiveVideo);
+
+  const unsubViewerStats = onValue(dbRef(db, "system/viewerStats"), (snap) => {
+    const stats = snap.val();
+    if (!stats || !stats.videoId) return;
+    if (systemStore.currentVideoId && stats.videoId === systemStore.currentVideoId) {
+      systemStore.applyViewerStats(stats.videoId, {
+        concurrent: stats.isLive && !systemStore.isLiveFinished ? stats.concurrent : 0,
+        peak: stats.peak,
+        totalViews: stats.totalViews,
+      });
+    }
+  });
+  cleanupFns.push(unsubViewerStats);
 
   const unsubActiveVideoTitle = onValue(dbRef(db, "system/activeVideoTitle"), (snap) => {
     const title = snap.val();

@@ -329,8 +329,23 @@
       <div
         :class="['status-dot', systemStore.isConnected ? 'online' : '']"
       ></div>
-      <div class="live-viewers">
-        <i class="fa-regular fa-eye"></i> {{ systemStore.viewerCount.toLocaleString() }}
+      <div
+        class="live-viewers"
+        :class="`is-${viewerBadge.mode}`"
+        :title="viewerBadge.tooltip"
+      >
+        <i class="fa-regular fa-eye viewer-icon"></i>
+        <span v-if="viewerBadge.mode === 'live'" class="viewer-num">{{ viewerBadge.primaryValue }}</span>
+        <span v-if="viewerBadge.mode === 'live' && viewerBadge.primaryLabel" class="viewer-unit">{{ viewerBadge.primaryLabel }}</span>
+        <template v-else-if="viewerBadge.mode === 'replay'">
+          <span v-if="viewerBadge.primaryLabel" class="viewer-unit">{{ viewerBadge.primaryLabel }}</span>
+          <span class="viewer-num">{{ viewerBadge.primaryValue }}</span>
+        </template>
+        <span v-else class="viewer-num">{{ viewerBadge.primaryValue }}</span>
+        <template v-if="viewerBadge.secondaryValue">
+          <span class="viewer-sep">·</span>
+          <span class="viewer-sub">{{ viewerBadge.secondaryLabel }} {{ viewerBadge.secondaryValue }}</span>
+        </template>
       </div>
       <div class="live-title">
         <span v-if="systemStore.isLiveFinished" class="finished-badge clickable" @click="openLiveSummary" title="คลิกเพื่อดูสรุปผลการขายประจำไลฟ์">
@@ -368,6 +383,7 @@ import { announceShippingCustomers } from "../utils/deliverySync";
 import { CONSTANTS } from "../config/constants";
 import { formatShippingCycleLabel } from "../utils/chatParserUtils";
 import { formatCompactChars } from "../utils/ttsQuota";
+import { formatViewerBadgeDisplay } from "../utils/viewerStatsUtils";
 
 // Logger Configuration (คงเดิม)
 const DEBUG_MODE = false;
@@ -399,6 +415,17 @@ const openPhoneticManager = inject("openPhoneticManager");
 const shippingCycleLabel = computed(() => {
   return formatShippingCycleLabel(systemStore.shippingCycle);
 });
+
+const viewerBadge = computed(() =>
+  formatViewerBadgeDisplay({
+    isConnected: systemStore.isConnected,
+    isLiveFinished: systemStore.isLiveFinished,
+    viewerCount: systemStore.viewerCount,
+    peakViewerCount: systemStore.peakViewerCount,
+    totalViewCount: systemStore.totalViewCount,
+    hasActiveVideo: Boolean(systemStore.currentVideoId && systemStore.currentVideoId !== "demo"),
+  }),
+);
 
 const photosPageUrl = computed(() => {
   const vid = typeof systemStore.currentVideoId === "string" ? systemStore.currentVideoId.trim() : "";

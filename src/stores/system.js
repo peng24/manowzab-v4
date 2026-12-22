@@ -11,12 +11,16 @@ import {
   normalizeUsageCounts,
   getTierStatus,
 } from "../utils/ttsQuota";
+import { mergeViewerStats } from "../utils/viewerStatsUtils";
 
 export const useSystemStore = defineStore("system", () => {
   // State
   const isConnected = ref(false);
   const currentVideoId = ref("");
   const viewerCount = ref(0);
+  const peakViewerCount = ref(0);
+  const totalViewCount = ref(0);
+  const viewerStatsVideoId = ref("");
   const subscriberCount = ref(0); // ✅ ยอดผู้ติดตามช่อง YouTube
   const liveTitle = ref("รอกระแสข้อมูล...");
   const isLiveFinished = ref(false);
@@ -111,6 +115,33 @@ export const useSystemStore = defineStore("system", () => {
   const version = ref("v" + pkg.version);
 
   // Actions
+  function applyViewerStats(videoId, incoming = {}) {
+    const cleanVid = typeof videoId === "string" ? videoId.trim() : "";
+    if (!cleanVid || cleanVid === "demo") return;
+
+    const isSameVideo = viewerStatsVideoId.value === cleanVid;
+    const base = isSameVideo
+      ? {
+          concurrent: viewerCount.value,
+          peak: peakViewerCount.value,
+          totalViews: totalViewCount.value,
+        }
+      : { concurrent: 0, peak: 0, totalViews: 0 };
+
+    const merged = mergeViewerStats(base, incoming);
+    viewerStatsVideoId.value = cleanVid;
+    viewerCount.value = merged.concurrent;
+    peakViewerCount.value = merged.peak;
+    totalViewCount.value = merged.totalViews;
+  }
+
+  function resetViewerStats() {
+    viewerStatsVideoId.value = "";
+    viewerCount.value = 0;
+    peakViewerCount.value = 0;
+    totalViewCount.value = 0;
+  }
+
   function setStatus(type, status) {
     if (type === "db") statusDb.value = status;
     if (type === "api") statusApi.value = status;
@@ -530,6 +561,11 @@ export const useSystemStore = defineStore("system", () => {
     isConnected,
     currentVideoId,
     viewerCount,
+    peakViewerCount,
+    totalViewCount,
+    viewerStatsVideoId,
+    applyViewerStats,
+    resetViewerStats,
     subscriberCount, // ✅ Export
     liveTitle,
     isLiveFinished,

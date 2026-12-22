@@ -54,24 +54,40 @@ export function useHistory() {
      * @returns {Promise<Object>} Object of orders/stock items
      */
     async function fetchHistoryDetails(videoId) {
-        if (!videoId) return { orders: {}, stockSize: 70 };
+        const getFallbackSize = () => {
+            try {
+                const parsed = parseInt(localStorage.getItem("lastStockSize"), 10);
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 300) return parsed;
+            } catch {
+                /* ignore */
+            }
+            return 50;
+        };
+        if (!videoId) return { orders: {}, stockSize: getFallbackSize() };
         
         try {
             const stockRef = dbRef(db, `stock/${videoId}`);
             const sizeRef = dbRef(db, `settings/${videoId}/stockSize`);
+            const defaultSizeRef = dbRef(db, "settings/defaultStockSize");
 
-            const [stockSnap, sizeSnap] = await Promise.all([
+            const [stockSnap, sizeSnap, defaultSizeSnap] = await Promise.all([
                 get(stockRef),
-                get(sizeRef)
+                get(sizeRef),
+                get(defaultSizeRef),
             ]);
+
+            const parsedDefault = defaultSizeSnap.exists() ? parseInt(defaultSizeSnap.val(), 10) : NaN;
+            const fallbackSize = Number.isFinite(parsedDefault) && parsedDefault >= 1
+                ? Math.min(parsedDefault, 300)
+                : getFallbackSize();
             
             return {
                 orders: stockSnap.exists() ? stockSnap.val() : {},
-                stockSize: sizeSnap.exists() ? sizeSnap.val() : 70
+                stockSize: sizeSnap.exists() ? sizeSnap.val() : fallbackSize
             };
         } catch (error) {
             console.error("❌ Fetch History Details Error:", error);
-            return { orders: {}, stockSize: 70 };
+            return { orders: {}, stockSize: getFallbackSize() };
         }
     }
 

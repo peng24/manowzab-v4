@@ -252,7 +252,7 @@
                     >
                       <span class="kpi-label">ขายแล้ว</span>
                       <span class="stat-sold">{{ animatedSoldCount }}</span>
-                      <span class="kpi-total">/{{ selectedItem.stockSize || 70 }}</span>
+                      <span class="kpi-total">/{{ selectedItem.stockSize || stockStore.defaultStockSize || 50 }}</span>
                       <span class="sale-percent-badge" :class="[percentColorClass, { 'pulse': isPulsingPercent }]">
                         {{ animatedPercentage }}%
                       </span>
@@ -395,7 +395,7 @@
                <ProductPhotoGallery
                  :video-id="selectedId || ''"
                  :items-map="selectedItem?.orders || {}"
-                 :stock-size="selectedItem?.stockSize || 70"
+                 :stock-size="selectedItem?.stockSize || stockStore.defaultStockSize || 50"
                  :session-title="selectedItem?.title || ''"
                  :session-date-label="selectedItem?.timestamp ? formatDate(selectedItem.timestamp) : ''"
                  :compact="true"
@@ -1189,7 +1189,7 @@ async function selectLive(item) {
   isEditingTitle.value = false;
   editingTitleText.value = "";
   selectedId.value = item.videoId;
-  selectedItem.value = { ...item, orders: {}, stockSize: 70 };
+  selectedItem.value = { ...item, orders: {}, stockSize: stockStore.defaultStockSize || 50 };
   searchQuery.value = ""; // Reset search
   statusFilter.value = "all";
   historyChats.value = [];
@@ -1596,7 +1596,7 @@ const customerNames = computed(() => {
 // Grid Items Logic
 const allGridItems = computed(() => {
     if (!selectedItem.value) return [];
-    const size = selectedItem.value.stockSize || 70;
+    const size = selectedItem.value.stockSize || stockStore.defaultStockSize || 50;
     const orders = selectedItem.value.orders || {};
     const items = [];
 
@@ -1635,7 +1635,7 @@ const soldCount = computed(() => {
 });
 
 const vacantCount = computed(() => {
-  const size = selectedItem.value?.stockSize || 70;
+  const size = selectedItem.value?.stockSize || stockStore.defaultStockSize || 50;
   return Math.max(0, size - soldCount.value);
 });
 
@@ -2206,7 +2206,7 @@ async function processHistoryCancel(num, uid = null, ownerName = null) {
 
 // Scoped navigation and global keys
 const historyStockSizeInputRef = ref(null);
-const localStockSize = ref(70);
+const localStockSize = ref(stockStore.defaultStockSize || 50);
 let isSavingHistoryStockSize = false;
 
 watch(
@@ -2230,7 +2230,7 @@ async function saveStockSize({ force = false } = {}) {
   const rawSize = parseInt(localStockSize.value, 10);
 
   if (!Number.isFinite(rawSize) || rawSize < 1) {
-    localStockSize.value = selectedItem.value?.stockSize || 70;
+    localStockSize.value = selectedItem.value?.stockSize || stockStore.defaultStockSize || 50;
     Swal.fire({
       icon: "error",
       title: "ข้อมูลไม่ถูกต้อง",
@@ -2275,7 +2275,7 @@ async function saveStockSize({ force = false } = {}) {
       timer: 1500,
     });
   } catch (err) {
-    localStockSize.value = selectedItem.value?.stockSize || 70;
+    localStockSize.value = selectedItem.value?.stockSize || stockStore.defaultStockSize || 50;
     console.warn("[HistoryModal] saveStockSize failed:", err);
     Swal.fire({
       icon: "error",
@@ -2294,7 +2294,7 @@ async function saveStockSize({ force = false } = {}) {
 async function saveAndNavigate(direction) {
   if (await saveQueueChanges(true) === false) return;
 
-  const size = selectedItem.value?.stockSize || 70;
+  const size = selectedItem.value?.stockSize || stockStore.defaultStockSize || 50;
   let nextId = editingId.value;
   if (direction === 'prev') {
     nextId = Math.max(1, nextId - 1);

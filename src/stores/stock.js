@@ -165,7 +165,7 @@ export const useStockStore = defineStore("stock", () => {
 
         // ✅ Check Milestones for Celebration (50%, 80%, 100%) — Skip on initial load
         if (!isInitialLoad) {
-          const currentSize = stockSize.value > 0 ? stockSize.value : 70;
+          const currentSize = stockSize.value > 0 ? stockSize.value : (defaultStockSize.value || 50);
           const percentage = (totalItems / currentSize) * 100;
 
           if (percentage >= 50 && !milestones.value.fifty) {
@@ -182,7 +182,7 @@ export const useStockStore = defineStore("stock", () => {
           }
         } else {
           // ✅ On initial load, just mark already-passed milestones as done
-          const currentSize = stockSize.value > 0 ? stockSize.value : 70;
+          const currentSize = stockSize.value > 0 ? stockSize.value : (defaultStockSize.value || 50);
           const percentage = (totalItems / currentSize) * 100;
           if (percentage >= 50) milestones.value.fifty = true;
           if (percentage >= 80) milestones.value.eighty = true;
@@ -230,11 +230,6 @@ export const useStockStore = defineStore("stock", () => {
       if (parsed !== null) {
         hasRemoteStockSize.value = true;
         stockSize.value = parsed;
-        try {
-          localStorage.setItem("lastStockSize", String(parsed));
-        } catch {
-          /* Storage may be unavailable */
-        }
       } else {
         // New live without explicit stockSize yet -> sync all devices to shared defaultStockSize
         hasRemoteStockSize.value = false;
@@ -683,11 +678,15 @@ export const useStockStore = defineStore("stock", () => {
 
   /**
    * Sets the total stock size (max items) and syncs across all connected devices.
-   * Writes atomically to settings/{videoId}/stockSize (when active) AND settings/defaultStockSize.
+   * Writes atomically to settings/{videoId}/stockSize (when active) AND settings/defaultStockSize
+   * (unless updateDefault is false, e.g. temporary auto-expand from a high item number).
    * @param {number} newSize
+   * @param {string|null} [targetVideoId=null]
+   * @param {{ updateDefault?: boolean }} [options]
    * @returns {Promise<{ok: boolean, size?: number, error?: any}>}
    */
-  async function updateStockSize(newSize, targetVideoId = null) {
+  async function updateStockSize(newSize, targetVideoId = null, options = {}) {
+    const { updateDefault = true } = options || {};
     const parsedSize = parseInt(newSize, 10);
     if (!Number.isFinite(parsedSize) || parsedSize < 1) {
       return { ok: false, error: "invalid_size" };
@@ -710,22 +709,27 @@ export const useStockStore = defineStore("stock", () => {
 
     // Optimistic local update so UI responds immediately
     stockSize.value = clampedSize;
-    defaultStockSize.value = clampedSize;
+    if (updateDefault) {
+      defaultStockSize.value = clampedSize;
+      try {
+        localStorage.setItem("lastStockSize", String(clampedSize));
+      } catch {
+        /* Storage may be unavailable */
+      }
+    }
     if (videoId && videoId !== "demo") {
       hasRemoteStockSize.value = true;
     }
 
-    try {
-      localStorage.setItem("lastStockSize", String(clampedSize));
-    } catch {
-      /* Storage may be unavailable */
+    const payload = {};
+    if (updateDefault) {
+      payload.defaultStockSize = clampedSize;
     }
-
-    const payload = {
-      defaultStockSize: clampedSize,
-    };
     if (videoId && videoId !== "demo") {
       payload[`${videoId}/stockSize`] = clampedSize;
+    }
+    if (Object.keys(payload).length === 0) {
+      return { ok: true, size: clampedSize };
     }
 
     try {

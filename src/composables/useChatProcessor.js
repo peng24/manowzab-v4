@@ -741,7 +741,7 @@ export function useChatProcessor() {
       const maxId = Math.max(...combinedBuyShip.itemIds);
       if (maxId > stockStore.stockSize) {
         const newSize = Math.ceil(maxId / 10) * 10;
-        await stockStore.updateStockSize(newSize, sessionVideoId);
+        await stockStore.updateStockSize(newSize, sessionVideoId, { updateDefault: false });
       }
 
       const claimedIds = [];
@@ -891,7 +891,7 @@ export function useChatProcessor() {
         const maxId = Math.max(...itemIds);
         if (maxId > stockStore.stockSize) {
           const newSize = Math.ceil(maxId / 10) * 10;
-          await stockStore.updateStockSize(newSize, sessionVideoId);
+          await stockStore.updateStockSize(newSize, sessionVideoId, { updateDefault: false });
           logger.log(`📦 Auto-expanded stock to ${newSize} for multi-buy`);
           Toast.fire({ icon: "info", title: `📦 ขยายรายการเป็น ${newSize} อัตโนมัติ`, toast: true });
         }
@@ -1467,7 +1467,7 @@ export function useChatProcessor() {
       // ✅ Auto-Expand Stock for Single Buy
       if (targetId > stockStore.stockSize) {
         const newSize = Math.ceil(targetId / 10) * 10;
-        await stockStore.updateStockSize(newSize, sessionVideoId);
+        await stockStore.updateStockSize(newSize, sessionVideoId, { updateDefault: false });
         logger.log(`📦 Auto-expanded stock to ${newSize} for item ${targetId}`);
         Toast.fire({ icon: "info", title: `📦 ขยายรายการเป็น ${newSize} อัตโนมัติ`, toast: true });
       }

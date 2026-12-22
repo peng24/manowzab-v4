@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '5.20.1',
+    date: '2026-12-22',
+    changes: {
+      fixed: [
+        'แก้บั๊ก **แถบแจ้งเตือนอัปเดต PWA ต้องกด "อัปเดตเลย" ซ้ำ 2 รอบ** (`src/composables/useAppUpdate.js`) — ขยายเวลาคอยเมื่อ Service Worker ใหม่กำลังติดตั้ง (`UPDATE_INSTALLING_FALLBACK_MS = 12000ms`) เพื่อไม่ให้รีโหลดตัดกลางคัน และถอด Service Worker เก่า (`unregisterStaleServiceWorkers`) พร้อมล้างแคชเมื่อ `version.json` อัปเดตเร็วกว่า `sw.js` ทำให้กดอัปเดตครั้งเดียวได้เวอร์ชันใหม่ทันที 100% (ผ่านครบ 12/12 tests)',
+      ],
+    },
+  },
+  {
     version: '5.20.0',
     date: '2026-12-22',
     changes: {

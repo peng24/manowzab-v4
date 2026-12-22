@@ -273,6 +273,23 @@ describe("useAppUpdate composable behavior", () => {
     expect(appUpdate.isBannerVisible.value).toBe(true);
   });
 
+  it("unregisters stale SW and clears caches when version.json is newer than SW (prevents double-update prompt)", async () => {
+    const unregister = vi.fn().mockResolvedValue(true);
+    mockRegistrations = [{ unregister }];
+
+    const systemStore = useSystemStore();
+    systemStore.isConnected = false;
+
+    const appUpdate = useAppUpdate();
+    await appUpdate.checkForUpdates({ silent: false, force: true });
+    expect(mockNeedRefresh.value).toBe(false);
+
+    const started = await appUpdate.applyUpdate({ requireConfirmIfLive: true });
+    expect(started).toBe(true);
+    expect(unregister).toHaveBeenCalledTimes(1);
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+  });
+
   it("forceClearAndReload unregisters SW, clears caches, and reloads after confirmation", async () => {
     const postMessage = vi.fn();
     const unregister = vi.fn().mockResolvedValue(true);

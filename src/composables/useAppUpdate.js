@@ -13,6 +13,7 @@ import {
 export const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 export const MIN_AUTO_CHECK_GAP_MS = 60 * 1000; // throttle tab-focus / online checks to 60s
 export const UPDATE_RELOAD_FALLBACK_MS = 3500; // fallback reload if controllerchange stalls across tabs
+export const UPDATE_INSTALLING_FALLBACK_MS = 12000; // allow installing SW enough time to precache assets before fallback reload
 export const VERSION_FETCH_TIMEOUT_MS = 6000;
 
 let singletonState = null;
@@ -315,6 +316,23 @@ export function useAppUpdate() {
     }
   }
 
+  async function unregisterStaleServiceWorkers() {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+    } catch (err) {
+      logger.warn("[PWA Update] Failed to unregister stale SW:", err);
+    }
+  }
+
+  function scheduleReloadFallback(delayMs = UPDATE_RELOAD_FALLBACK_MS) {
+    if (reloadFallbackTimer) clearTimeout(reloadFallbackTimer);
+    reloadFallbackTimer = setTimeout(() => {
+      triggerSingleReload();
+    }, delayMs);
+  }
+
   async function applyUpdate({ requireConfirmIfLive = true } = {}) {
     if (isUpdating.value) return false;
 
@@ -351,10 +369,7 @@ export function useAppUpdate() {
     bindControllerChangeOnce();
 
     // Multi-tab / stalled-SW safety fallback: ensure the page actually refreshes
-    if (reloadFallbackTimer) clearTimeout(reloadFallbackTimer);
-    reloadFallbackTimer = setTimeout(() => {
-      triggerSingleReload();
-    }, UPDATE_RELOAD_FALLBACK_MS);
+    scheduleReloadFallback(UPDATE_RELOAD_FALLBACK_MS);
 
     try {
       if (needRefresh.value) {
@@ -366,6 +381,8 @@ export function useAppUpdate() {
         if (swRegistration.waiting) {
           swRegistration.waiting.postMessage({ type: "SKIP_WAITING" });
         } else if (swRegistration.installing) {
+          // Give the installing SW enough time to finish precaching so we don't reload back into the old version!
+          scheduleReloadFallback(UPDATE_INSTALLING_FALLBACK_MS);
           const installingWorker = swRegistration.installing;
           installingWorker.addEventListener("statechange", () => {
             if (installingWorker.state === "installed") {
@@ -373,11 +390,14 @@ export function useAppUpdate() {
             }
           });
         } else {
-          // Remote version.json updated before SW detected waiting worker — clear precache & reload cleanly
+          // Remote version.json updated before SW detected waiting worker:
+          // MUST unregister stale SW + clear caches so the first reload fetches the fresh version!
+          await unregisterStaleServiceWorkers();
           await clearAppCachesSafely();
           triggerSingleReload();
         }
       } else {
+        await unregisterStaleServiceWorkers();
         await clearAppCachesSafely();
         triggerSingleReload();
       }
@@ -385,6 +405,7 @@ export function useAppUpdate() {
     } catch (err) {
       logger.warn("[PWA Update] applyUpdate error, falling back to reload:", err);
       updateError.value = "กำลังรีโหลดเพื่อรับเวอร์ชันล่าสุด...";
+      await unregisterStaleServiceWorkers();
       await clearAppCachesSafely();
       triggerSingleReload();
       return true;

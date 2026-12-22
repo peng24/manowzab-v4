@@ -1,6 +1,6 @@
 {
-  "version": "5.20.0",
+  "version": "5.20.1",
   "date": "2026-12-22",
-  "summary": "สร้างระบบ LINE OA Auto-Reply, Rich Menu และรับเอฟจาก LINE เข้าแชทสด YouTube อัตโนมัติ บน Cloudflare Workers +…",
-  "builtAt": "2026-12-22T06:55:49.761Z"
+  "summary": "แก้บั๊ก แถบแจ้งเตือนอัปเดต PWA ต้องกด \"อัปเดตเลย\" ซ้ำ 2 รอบ — ขยายเวลาคอยเมื่อ Service Worker ใหม่กำลังติดตั้…",
+  "builtAt": "2026-12-22T07:02:47.928Z"
 }

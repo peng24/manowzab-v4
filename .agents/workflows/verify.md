@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v5.19.0 — เหรียญระดับลูกค้า 3D 6 ขั้นจาก Nano Banana (`CustomerTierBadge.vue` + `tier-*.webp`) + หัวการ์ดแชท 2 แถวคลีนๆ + รองรับแอดมินเอฟแทนลูกค้า — 2026-12-21 (Web 57 Files / 1,233 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v26.12.1 — แยกโมดูลเฟส 1–4 (`labelHtmlBuilder.js`, `HistorySessionSidebar`/`HistoryListTab`/`HistoryChatTab`, `chatRowUtils.js`, `ChatMessageRow.vue`) + ยอดคนดูไลฟ์สดซิงค์ทุกเครื่อง (`viewerStatsUtils.js`) + จำ `defaultStockSize` + ประหยัดโควต้าฟรี (`line-oa-worker` off-hours Cron, ล้างแชทเก่า 45 วัน, sub poll 120 วิ) + ป้าย VIP ระดับลูกค้า — 2026-12-23 (Web 61 Files / 1,257 Tests + Production Build + GitHub Actions `verify` & `verify-line-oa-worker` ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -17,7 +17,7 @@ description: Mandatory verification checklist after every code change
 | 1.1 | `connectVideo(videoId)` | `src/composables/useYouTube.js` | เชื่อมต่อ YouTube Video + เริ่ม polling แชท + นับผู้ชม |
 | 1.2 | `disconnect()` | `src/composables/useYouTube.js` | ตัดการเชื่อมต่อ หยุด polling ทั้งหมด |
 | 1.3 | `smartFetch(url)` | `src/composables/useYouTube.js` | Round-Robin API Key — key หมดโควตาต้องหมุนไป key ถัดไปอัตโนมัติ |
-| 1.4 | `updateViewerCount(videoId)` & Fast Stream-End Detection | `src/composables/useYouTube.js`, `src/services/YouTubeLiveChat.js` | อัปเดตจำนวนผู้ชมสด + ตรวจจับว่าไลฟ์จบหรือยัง; เมื่อ `YouTubeLiveChat` พบ `data.offlineAt` (หลังประมวลผลแชทชุดสุดท้าย) หรือ `liveChatEnded`/`liveChatNotFound` (ไม่หมุน API Key เสียโควตา) ต้องเรียก `onChatEnded` กระตุ้น `triggerFastStreamEndCheck` ทันที (สูงสุด 3 รอบห่าง 5 วินาที) แทนการรอครบ 60 วินาที |
+| 1.4 | `updateViewerCount(videoId)`, Viewer Stats Sync & Fast Stream-End Detection | `src/composables/useYouTube.js`, `src/utils/viewerStatsUtils.js`, `src/services/YouTubeLiveChat.js` | อัปเดตและซิงค์ยอดคนดูสด/สูงสุด (`peakViewers`)/ยอดดูรวม (`viewCount`) ไปที่ `system/viewerStats` และ `history/{videoId}` ทุกเครื่อง (พร้อม one-shot fallback สำหรับไลฟ์ที่จบแล้วใน `App.vue` + ป้าย pill 60fps ใน `Header.vue`); เมื่อ `YouTubeLiveChat` พบ `data.offlineAt` หรือ `liveChatEnded`/`liveChatNotFound` ต้องเรียก `onChatEnded` กระตุ้น `triggerFastStreamEndCheck` ทันที (สูงสุด 3 รอบห่าง 5 วินาที) |
 
 ---
 

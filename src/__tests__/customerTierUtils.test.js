@@ -114,6 +114,8 @@ describe("Customer Spend Tier System (Nano Banana 6-Tier Rank Badges)", () => {
   it("wires CustomerTierBadge before customer names across key views with v-memo & admin-proxy support", () => {
     const badgeComp = fs.readFileSync(path.join(SRC_ROOT, "components/CustomerTierBadge.vue"), "utf8");
     const chatPanel = fs.readFileSync(path.join(SRC_ROOT, "components/ChatPanel.vue"), "utf8");
+    const chatMessageRow = fs.readFileSync(path.join(SRC_ROOT, "components/chat/ChatMessageRow.vue"), "utf8");
+    const chatCombined = `${chatPanel}\n${chatMessageRow}`;
     const stockCard = fs.readFileSync(path.join(SRC_ROOT, "components/StockItemCard.vue"), "utf8");
     const stockGrid = fs.readFileSync(path.join(SRC_ROOT, "components/StockGrid.vue"), "utf8");
     const shipping = fs.readFileSync(path.join(SRC_ROOT, "components/ShippingManager.vue"), "utf8");
@@ -128,13 +130,13 @@ describe("Customer Spend Tier System (Nano Banana 6-Tier Rank Badges)", () => {
     expect(badgeComp).toContain("cust-tier-badge");
     expect(badgeComp).toContain('draggable="false"');
 
-    // ChatPanel: badge rendered before chat-name-text, supports admin-proxy customer names
+    // ChatPanel + ChatMessageRow: badge rendered before chat-name-text, supports admin-proxy customer names
     // while skipping pure admin messages, and uses clean 2-row header without .chat-name-dot
-    expect(chatPanel).toMatch(/<CustomerTierBadge[\s\S]*?<span class="chat-name-text">/);
+    expect(chatMessageRow).toMatch(/<CustomerTierBadge[\s\S]*?<span class="chat-name-text">/);
     expect(chatPanel).toContain("isChatAdminSender");
     expect(chatPanel).toMatch(/function getChatSenderTier\(chat\)[\s\S]*?getAdminProxyCustomerName\(chat\)/);
-    expect(chatPanel).toContain('class="chat-meta-right"');
-    expect(chatPanel).not.toContain('class="chat-name-dot"');
+    expect(chatMessageRow).toContain('class="chat-meta-right"');
+    expect(chatCombined).not.toContain('class="chat-name-dot"');
 
     // StockItemCard & StockGrid: tierId + tierTooltip included in v-memo and placed before owner name
     expect(stockCard).toContain("tierId,");

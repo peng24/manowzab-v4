@@ -156,36 +156,43 @@ a[x-apple-data-detectors] {
   pointer-events: none;
 }
 
-/* Row 3: LINE Handle (interior measured: x=340..744, y=515..638) */
+/* Row 3: LINE Handle (balanced cleanly beside enlarged scannable QR badge) */
 .mz-slot-line {
-  left: 328px;
+  left: 318px;
   top: 515px;
-  width: 422px;
+  width: 396px;
   height: 123px;
 }
 
 .mz-line-value {
   color: #141414;
-  font-size: 76px;
+  font-size: 74px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.005em;
   white-space: nowrap;
 }
 
-/* Row 3: Real Scannable LINE QR Code (interior measured: x=763..906, y=502..644) */
+/* Row 3: Enlarged High-Contrast Die-Cut Sticker QR Badge (scannable on YouTube Live mobile) */
 .mz-slot-qr {
-  left: 763px;
-  top: 502px;
-  width: 143px;
-  height: 142px;
+  left: 734px;
+  top: 468px;
+  width: 210px;
+  height: 210px;
+  padding: 3px;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 4px solid #75cf98;
+  box-shadow:
+    0 0 0 4px #ffffff,
+    0 6px 14px rgba(15, 23, 42, 0.22);
 }
 
 .mz-qr-img {
-  width: 132px;
-  height: 132px;
+  width: 196px;
+  height: 196px;
   display: block;
   object-fit: contain;
-  border-radius: 10px;
+  border-radius: 14px;
   background: #ffffff;
 }

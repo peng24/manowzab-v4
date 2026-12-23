@@ -67,7 +67,7 @@ function initLiveBanner() {
   const fitAllSlots = () => {
     fitTextToSlot(dateEl, 86, 650, 48);
     fitTextToSlot(phoneEl, 90, 540, 56);
-    fitTextToSlot(lineEl, 78, 396, 48);
+    fitTextToSlot(lineEl, 74, 382, 46);
   };
 
   // Auto-update Thai date (Asia/Bangkok) on load and every 15s (midnight rollover safe)

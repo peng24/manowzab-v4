@@ -119,6 +119,9 @@ describe("Customer Spend Tier System (Nano Banana 6-Tier Rank Badges)", () => {
     const shipping = fs.readFileSync(path.join(SRC_ROOT, "components/ShippingManager.vue"), "utf8");
     const address = fs.readFileSync(path.join(SRC_ROOT, "pages/AddressPage.vue"), "utf8");
     const history = fs.readFileSync(path.join(SRC_ROOT, "components/HistoryModal.vue"), "utf8");
+    const historyListTab = fs.readFileSync(path.join(SRC_ROOT, "components/history/HistoryListTab.vue"), "utf8");
+    const historyChatTab = fs.readFileSync(path.join(SRC_ROOT, "components/history/HistoryChatTab.vue"), "utf8");
+    const historyCombined = `${history}\n${historyListTab}\n${historyChatTab}`;
     const dashboard = fs.readFileSync(path.join(SRC_ROOT, "components/Dashboard.vue"), "utf8");
     const summary = fs.readFileSync(path.join(SRC_ROOT, "components/LiveSummaryModal.vue"), "utf8");
 
@@ -143,9 +146,9 @@ describe("Customer Spend Tier System (Nano Banana 6-Tier Rank Badges)", () => {
     // CRM & History views: badge rendered before name (display-only, outside input value)
     expect(shipping).toMatch(/<CustomerTierBadge[\s\S]*?sm-customer-name/);
     expect(address).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ cust\.name \}\}/);
-    expect(history).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ order\.owner \}\}/);
-    expect(history).toContain('class="chat-meta-right"');
-    expect(history).not.toContain('class="chat-name-dot"');
+    expect(historyListTab).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ order\.owner \}\}/);
+    expect(historyChatTab).toContain('class="chat-meta-right"');
+    expect(historyCombined).not.toContain('class="chat-name-dot"');
     expect(history).toMatch(/function getHistoryChatTier\(chat\)[\s\S]*?resolveStoredProxyName\(chat\)/);
     expect(dashboard).toMatch(/<CustomerTierBadge[\s\S]*?v-model="item\.editableName"/);
     expect(summary).toMatch(/<CustomerTierBadge[\s\S]*?\{\{ buyer\.name \}\}/);

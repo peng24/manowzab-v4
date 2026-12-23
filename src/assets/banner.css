@@ -124,6 +124,23 @@ body.preview-checker {
   white-space: nowrap;
 }
 
+/* Prevent iOS Safari / WKWebView / Android WebView from auto-styling phone/date as blue underlined tel: links */
+.mz-sticker-board a,
+.mz-sticker-board a:link,
+.mz-sticker-board a:visited,
+.mz-sticker-board a:hover,
+.mz-sticker-board a:active,
+a[href^="tel"],
+a[x-apple-data-detectors] {
+  color: inherit !important;
+  text-decoration: none !important;
+  -webkit-text-decoration-line: none !important;
+  border-bottom: none !important;
+  font: inherit !important;
+  pointer-events: none !important;
+  cursor: default !important;
+}
+
 /* Row 3: Official LINE Word centered inside Green Speech Bubble (measured cx=267.6, cy=580.9) */
 .mz-line-bubble-word {
   position: absolute;

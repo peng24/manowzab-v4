@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.2',
+    date: '2026-12-23',
+    changes: {
+      fixed: [
+        'แก้เบอร์โทร `095-155-5706` บนหน้าแบนเนอร์ไลฟ์สด (`/banner/`) ที่ถูก iOS / แอปไลฟ์สดบน iPhone แปลงเป็นลิงก์สีน้ำเงินมีเส้นใต้ — เพิ่ม `<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">`, กฎ CSS ล้างสี/เส้นใต้ `a[href^="tel"]`/`a[x-apple-data-detectors]` และแยก `<span>` ภายใน `#banner-phone` กัน `WKWebView` ครบ 3 ชั้น (`banner/index.html`, `src/assets/banner.css`, `src/banner-main.js`)',
+      ],
+    },
+  },
+  {
     version: '26.12.1',
     date: '2026-12-23',
     changes: {

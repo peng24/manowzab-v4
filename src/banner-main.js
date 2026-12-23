@@ -49,6 +49,21 @@ function initLiveBanner() {
   const phoneEl = document.getElementById("banner-phone");
   const lineEl = document.getElementById("banner-line");
 
+  // Break continuous phone text node into inline spans so aggressive iOS WKWebView data detectors
+  // never auto-wrap "095-155-5706" into a blue underlined <a href="tel:..."> link
+  if (phoneEl) {
+    const rawPhone = (phoneEl.textContent || "").trim();
+    if (rawPhone) {
+      phoneEl.textContent = "";
+      rawPhone.split(/(-)/).forEach((part) => {
+        if (!part) return;
+        const seg = document.createElement("span");
+        seg.textContent = part;
+        phoneEl.appendChild(seg);
+      });
+    }
+  }
+
   const fitAllSlots = () => {
     fitTextToSlot(dateEl, 86, 650, 48);
     fitTextToSlot(phoneEl, 90, 540, 56);

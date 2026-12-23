@@ -52,6 +52,7 @@ describe("Live Broadcast Overlay Banner (/banner/)", () => {
 
     expect(bannerHtml).toContain("095-155-5706");
     expect(bannerHtml).toContain("@ManowZab");
+    expect(bannerHtml).toMatch(/meta\s+name="format-detection"\s+content="[^"]*telephone=no/i);
     expect(bannerHtml).not.toContain("mz-date-tag");
     expect(bannerHtml).not.toContain("mz-line-at");
     expect(bannerHtml).toContain("banner-date");
@@ -59,6 +60,8 @@ describe("Live Broadcast Overlay Banner (/banner/)", () => {
     expect(bannerHtml).toContain("banner-qr-img");
 
     expect(bannerCss).toMatch(/background:\s*transparent\s*!important/i);
+    expect(bannerCss).toMatch(/a\[href\^="tel"\]/);
+    expect(bannerCss).toMatch(/text-decoration:\s*none\s*!important/i);
     expect(bannerCss).not.toMatch(/backdrop-filter\s*:\s*blur\(/i);
     expect(bannerCss).not.toMatch(/infinite/i);
 

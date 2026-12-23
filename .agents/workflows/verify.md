@@ -910,3 +910,12 @@ description: Mandatory verification checklist after every code change
   1. สร้าง `createPhotoToastCountdown()` ที่การันตีว่าไม่ว่า `setTimeout`, `setInterval` หรือ `syncActive()` ตัวใดถึงกำหนดก่อน จะล้าง timer ทั้งคู่และเรียก `onExpire(itemId)` (`dismissToast`) เพียงครั้งเดียวเป๊ะ
   2. ล้าง `toast.isHovered = false` เมื่อเปิด Lightbox (`openLightbox`), เมื่อหน้าต่างหลุดโฟกัส (`window blur`), หรือเมาส์ออกนอกหน้า (`document mouseleave`), และซิงค์ปิด Toast ที่หมดอายุทันทีเมื่อกลับมาเปิดแท็บ (`document visibilitychange`), พร้อมกัน orphan `copyResetTimers` หลังปิด Toast
 - **ผลตรวจ Automated**: เพิ่ม Regression Tests จำลองเคส `setInterval` แซง `setTimeout` ที่ `12005ms`, pause/resume, และ `syncActive()` — `npm test` **✓ 56/56 Test Files / 1,227/1,227 Tests ผ่าน**, `npm run build` **✓ ผ่าน (2.47s)**
+
+## 📱 ผลตรวจแก้เบอร์โทรบนแบนเนอร์ไลฟ์สด (`/banner/`) เป็นลิงก์สีน้ำเงินมีเส้นใต้บน iOS (2026-12-23)
+
+- **สาเหตุ**: iOS Safari / `WKWebView` (ในแอปไลฟ์สดบน iPhone) ตรวจจับตัวเลข `095-155-5706` อัตโนมัติแล้วหุ้มเป็น `<a href="tel:...">` สีน้ำเงินมีเส้นใต้
+- **สิ่งที่แก้ไข (`banner/index.html`, `src/assets/banner.css`, `src/banner-main.js`, `src/__tests__/bannerOverlay.test.js`)**:
+  1. เพิ่ม `<meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />` ใน `banner/index.html`
+  2. เพิ่มกฎ CSS ล้างสีและเส้นใต้ลิงก์อัตโนมัติ (`.mz-sticker-board a`, `a[href^="tel"]`, `a[x-apple-data-detectors]` ➔ `color: inherit !important; text-decoration: none !important; pointer-events: none !important`)
+  3. แยกตัวเลข `#banner-phone` เป็น `<span>` ย่อยตามเครื่องหมาย `-` ใน `src/banner-main.js` เพื่อกัน `WKWebView` native phone detector ไม่ให้หุ้มแท็ก `<a>` ซ้ำ
+- **ผลตรวจ Automated**: `bannerOverlay.test.js` + `benchmark.test.js` + Full Vitest suite (61/61 files, 1,257 tests) **✓ ผ่านครบ** และ `npm run build` **✓ ผ่าน**

@@ -17,6 +17,18 @@
 
 export const changelog = [
   {
+    version: '26.12.1',
+    date: '2026-12-23',
+    changes: {
+      improved: [
+        'จัดระเบียบโครงสร้างโค้ด **เฟส 2–4** แยกไฟล์ใหญ่ให้ดูแลง่ายและทดสอบได้ครบทุกส่วนโดยคงการทำงานเดิม 100%:',
+        'แยกตัวสร้าง HTML/CSS สลิปพิมพ์ความร้อนจาก `ShippingLabelModal.vue` (`3,371` → `3,035` บรรทัด) ออกเป็นฟังก์ชันกลาง `src/utils/labelHtmlBuilder.js` (คงฟอนต์ `Sarabun`/`Kanit`, `escapeHtml`, พื้นที่พิเศษ พร้อม Unit Test ใหม่)',
+        'แยกองค์ประกอบหน้าประวัติใน `HistoryModal.vue` (`5,161` → `3,939` บรรทัด) ออกเป็น `HistorySessionSidebar.vue`, `HistoryListTab.vue` และ `HistoryChatTab.vue`',
+        'แยกตัวช่วยแถวแชทและแถวข้อความใน `ChatPanel.vue` (`3,564` → `2,299` บรรทัด) ออกเป็น `src/utils/chatRowUtils.js` และ `src/components/chat/ChatMessageRow.vue` โดยคง `v-memo` 13 keys, `#chat-viewport`, การเลื่อนแชท, Admin Proxy Guard และความลื่น 60fps GPU-Safe ครบ 100%',
+      ],
+    },
+  },
+  {
     version: '26.12.0',
     date: '2026-12-22',
     changes: {

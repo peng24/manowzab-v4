@@ -512,6 +512,15 @@ import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useCustomerStore } from "../stores/customer";
 import { useBlacklistStore } from "../stores/blacklist";
+import {
+  resolveAdminProxyCustomerName,
+  isChatAdminSender,
+  buildCustomerMetaKey,
+  formatVipSpendBadge,
+  formatVipSpendTooltip,
+  buildSmartAnswerKey,
+  isQuestionTabChatMessage,
+} from "../utils/chatRowUtils";
 import { useAudio } from "../composables/useAudio";
 
 // 🚀 Performance: Lazy load CustomerQuickEditModal on demand
@@ -660,76 +669,10 @@ function selectActiveBuyers() {
 
 // 👤 ดึงชื่อลูกค้าเป้าหมายสำหรับข้อความที่ admin จองให้/สั่งส่งให้ (Memoized per chat message)
 function getAdminProxyCustomerName(chat) {
-  if (!chat) return null;
-  if (chat._cachedProxyName !== undefined && chat._cachedProxyName !== null) {
-    return chat._cachedProxyName;
-  }
-
-  // 1. ตรวจสอบ proxyCustomerName ที่บันทึกไว้ (พร้อมทำความสะอาดหากบันทึกคำสั่งติดไปด้วย เช่น "วาศินา เอาไปฝากคนอื่นด้วย")
-  if (chat.proxyCustomerName) {
-    const cleaned = extractAdminCustomerName(chat.proxyCustomerName) || chat.proxyCustomerName;
-    chat._cachedProxyName = cleaned;
-    return cleaned;
-  }
-
-  if (chat._cachedProxyName === null) {
-    return null;
-  }
-
-  const isMsgAdmin =
-    chat.isAdmin ||
-    /admin|แอดมิน/i.test(chat.displayName || chat.authorName || "");
-
-  if (!isMsgAdmin) {
-    chat._cachedProxyName = null;
-    return null;
-  }
-
-  // 2. หากยังไม่มี proxyCustomerName ให้สกัดจากข้อความแอดมิน
-  if (chat.text) {
-    const extracted = extractAdminCustomerName(chat.text);
-    if (extracted) {
-      chat._cachedProxyName = extracted;
-      return extracted;
-    }
-
-    // 3. Fallback: ตรวจสอบคำแรกๆ ของข้อความแอดมินเทียบกับฐานข้อมูลลูกค้า (addressBook หรือ deliveryCustomers)
-    const text = chat.text.trim();
-    const words = text.split(/\s+/);
-    if (words.length > 0) {
-      if (words.length >= 2) {
-        const candidate2 = words.slice(0, 2).join(" ");
-        const norm2 = normalizeName(candidate2).replace(/[.#$[\]/]/g, "_");
-        if (
-          (addressBook.value && addressBook.value[norm2]) ||
-          (deliveryCustomers.value && deliveryCustomers.value[norm2])
-        ) {
-          chat._cachedProxyName = candidate2;
-          return candidate2;
-        }
-      }
-      const candidate1 = words[0];
-      const norm1 = normalizeName(candidate1).replace(/[.#$[\]/]/g, "_");
-      if (
-        (addressBook.value && addressBook.value[norm1]) ||
-        (deliveryCustomers.value && deliveryCustomers.value[norm1])
-      ) {
-        chat._cachedProxyName = candidate1;
-        return candidate1;
-      }
-    }
-  }
-  return null;
+  return resolveAdminProxyCustomerName(chat, addressBook.value, deliveryCustomers.value);
 }
 
 // 🏷️ Customer Metadata (Address, Channel, Payment, Spend Tier) Fast O(1) Memoized Lookup
-function isChatAdminSender(chat) {
-  if (!chat) return false;
-  return Boolean(
-    chat.isAdmin ||
-    isAdminUser(chat.displayName || chat.authorName || "", chat.realName || "")
-  );
-}
 
 function getChatSenderMeta(chat) {
   if (!chat) return null;
@@ -780,26 +723,11 @@ function getCustomerMeta(chat) {
 }
 
 function getCustomerMetaKey(chat) {
-  const meta = getCustomerMeta(chat);
-  const proxyName = getAdminProxyCustomerName(chat) || "";
-  const senderTier = getChatSenderTier(chat);
-  const senderTierId = senderTier ? senderTier.id : "";
-  if (!meta) return `${proxyName}_${senderTierId}`;
-  return `${proxyName}_${senderTierId}_${meta.hasAddress ? 1 : 0}_${meta.contactChannel}_${meta.paymentType}_${meta.realTotalSpent || 0}_${meta.vipTier || ""}`;
-}
-
-function formatVipSpendBadge(meta, includeEmoji = false) {
-  if (!meta || !meta.realTotalSpent) return "";
-  const amount = formatCustomerSpendAmount(meta.realTotalSpent);
-  if (!amount) return "";
-  if (!includeEmoji) return amount;
-  const tier = getCustomerTierFromMeta(meta);
-  return `${tier.emoji} ${amount}`;
-}
-
-function formatVipSpendTooltip(meta) {
-  if (!meta || !meta.realTotalSpent) return "";
-  return formatCustomerTierTooltip(meta);
+  return buildCustomerMetaKey({
+    meta: getCustomerMeta(chat),
+    proxyName: getAdminProxyCustomerName(chat) || "",
+    senderTier: getChatSenderTier(chat),
+  });
 }
 
 // 💡 Smart Seller Answer Assistant (Visual-Only, Zero Extra Firebase Queries)
@@ -816,10 +744,7 @@ const getSmartAnswer = useSmartAnswerLookup(() => ({
   }), isBannedUser);
 
 function getSmartAnswerKey(chat) {
-  const ans = getSmartAnswer(chat);
-  // Address previews and item prices can change without changing the category's
-  // concise fingerprint. Include the complete answer so v-memo cannot hide edits.
-  return ans ? JSON.stringify(ans) : "";
+  return buildSmartAnswerKey(getSmartAnswer(chat));
 }
 
 const activePinnedAnswer = computed(() => {
@@ -828,8 +753,11 @@ const activePinnedAnswer = computed(() => {
 });
 
 function isQuestionTabMessage(m) {
-  if (!m || isPriceAnnouncementMessage(m) || isBannedUser(m)) return false;
-  return m.type === "question" || Boolean(getSmartAnswer(m));
+  return isQuestionTabChatMessage(m, {
+    isPriceAnnouncement: isPriceAnnouncementMessage(m),
+    isBanned: isBannedUser(m),
+    hasSmartAnswer: Boolean(getSmartAnswer(m)),
+  });
 }
 
 const questionTabCount = computed(() => {

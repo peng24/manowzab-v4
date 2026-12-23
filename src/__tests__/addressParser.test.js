@@ -207,20 +207,24 @@ describe('Smart Address Parser Suite', () => {
 
     it('enforces high-legibility thermal label typography without TH Sarabun New or invalid @page syntax', () => {
       const modalPath = path.resolve(process.cwd(), 'src/components/ShippingLabelModal.vue');
+      const builderPath = path.resolve(process.cwd(), 'src/utils/labelHtmlBuilder.js');
       const modalSource = fs.readFileSync(modalPath, 'utf8');
+      const builderSource = fs.readFileSync(builderPath, 'utf8');
+      const combinedSource = `${modalSource}\n${builderSource}`;
 
       // Must NOT include 'TH Sarabun New' which shrinks Thai text by ~35% on Windows when webfont load races
       expect(modalSource).not.toContain('TH Sarabun New');
+      expect(builderSource).not.toContain('TH Sarabun New');
       // Must NOT combine explicit width/height with 'landscape' keyword in @page { size: ... }
-      expect(modalSource).not.toMatch(/@page\s*\{[^}]*size:\s*[^;]*mm\s+[^;]*mm\s+landscape/i);
+      expect(combinedSource).not.toMatch(/@page\s*\{[^}]*size:\s*[^;]*mm\s+[^;]*mm\s+landscape/i);
       // Must calibrate thermal print sizes to match on-screen preview (13.5pt receiver name, 11pt address, 14pt zip) with optional font scaling
-      expect(modalSource).toContain('fSize(13.5)');
-      expect(modalSource).toContain('fSize(11)');
-      expect(modalSource).toContain('fSize(14)');
+      expect(builderSource).toContain('fSize(13.5)');
+      expect(builderSource).toContain('fSize(11)');
+      expect(builderSource).toContain('fSize(14)');
       // Must include top-right manual item count blank ("สินค้า     ชิ้น") in both preview and print templates
       expect(modalSource).toContain('class="ls-item-count-note"');
-      expect(modalSource).toContain('class="item-count-note"');
-      expect(modalSource).toContain('<span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span>');
+      expect(builderSource).toContain('class="item-count-note"');
+      expect(builderSource).toContain('<span>สินค้า</span><span class="item-count-blank"></span><span>ชิ้น</span>');
     });
   });
 });

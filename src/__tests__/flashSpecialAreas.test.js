@@ -621,15 +621,17 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
   describe("ShippingLabelModal.vue & cross-view per-customer special area fee invariants", () => {
     it("renders per-customer special area badge at bottom-left for preview, thermal print, and CSV safely", () => {
       const modalPath = path.resolve(process.cwd(), "src/components/ShippingLabelModal.vue");
+      const builderPath = path.resolve(process.cwd(), "src/utils/labelHtmlBuilder.js");
       const src = fs.readFileSync(modalPath, "utf8");
+      const builderSrc = fs.readFileSync(builderPath, "utf8");
 
       // Both preview layouts include .ls-special-area-tag inside bottom-left meta with per-customer label
       expect(src.match(/class="ls-special-area-tag"/g)?.length).toBe(2);
       expect(src).toContain("getCustomerSpecialAreaLabel(customer)");
       // Both print templates inject escaped per-customer specialAreaBadgeHtml inside .ls-meta-bottom & .port-meta-bottom
-      expect(src.match(/\$\{specialAreaBadgeHtml\}/g)?.length).toBe(2);
-      expect(src).toContain("escapeHtml(getCustomerSpecialAreaLabel(customer))");
-      expect(src).toContain('class="meta-special-area"');
+      expect(builderSrc.match(/\$\{specialAreaBadgeHtml\}/g)?.length).toBe(2);
+      expect(builderSrc).toContain("escapeHtml(entry.specialAreaLabel");
+      expect(builderSrc).toContain('class="meta-special-area"');
       // Per-customer fee inline editor & modal prompt
       expect(src).toContain("SPECIAL_SHIPPING_FEE_PRESETS");
       expect(src).toContain("saveSpecialShippingFeeForCustomer");
@@ -641,6 +643,7 @@ describe("Flash Express Special Areas (Upcountry + Tourism)", () => {
       expect(src).toContain('"พื้นที่พิเศษ"');
       // Preserves thermal print & 60fps invariants
       expect(src).not.toContain("TH Sarabun New");
+      expect(builderSrc).not.toContain("TH Sarabun New");
       expect(src).not.toMatch(/animation:[^;]*\binfinite\b/);
     });
 

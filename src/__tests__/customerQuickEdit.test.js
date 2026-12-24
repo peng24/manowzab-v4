@@ -354,5 +354,24 @@ describe("CustomerQuickEditModal Logic", () => {
     expect(modalSrc).toContain("isProxyContext");
     expect(modalSrc).toContain("isYouTubeHandle(rawReal)");
   });
+
+  it("supports deleting/clearing a wrong nickname and reverting to realName safely", () => {
+    const modalSrc = readFileSync(resolve(process.cwd(), "src/components/CustomerQuickEditModal.vue"), "utf8");
+    const chatStoreSrc = readFileSync(resolve(process.cwd(), "src/stores/chat.js"), "utf8");
+
+    // Modal offers both 1-click delete button and clearing input to delete nickname
+    expect(modalSrc).toContain("canClearNickname");
+    expect(modalSrc).toContain("handleClearNickname");
+    expect(modalSrc).toContain("isClearingNickname");
+    expect(modalSrc).toContain("ลบชื่อเล่น");
+
+    // Deletes nicknames/* cleanly by setting null (respecting 6-layer identity guard)
+    expect(modalSrc).toContain("isClearingNickname\n      ? null");
+    expect(modalSrc).toContain("(!isClearingNickname || hasProfileFields)");
+
+    // Syncs chat row displayName in RTDB via _firebaseKey so reload stays reverted
+    expect(chatStoreSrc).toContain("messageData._firebaseKey = snapshot.key");
+    expect(modalSrc).toContain("chats/${targetVideoId}/${safeMsgKey}/displayName");
+  });
 });
 

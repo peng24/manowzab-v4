@@ -326,6 +326,10 @@ export const useChatStore = defineStore("chat", () => {
           return;
         }
 
+        if (snapshot.key) {
+          messageData._firebaseKey = snapshot.key;
+        }
+
         // Add message through the existing addMessage function
         // This handles deduplication and logging
         addMessage(messageData);

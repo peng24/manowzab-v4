@@ -30,18 +30,35 @@
           <div v-else class="cqe-body">
             <!-- 1. ชื่อเล่น -->
             <div class="cqe-form-group">
-              <label class="cqe-label">
-                <i class="fa-solid fa-id-badge text-info"></i>
-                <span>ชื่อเล่น (ใช้แสดงในระบบและเสียงอ่าน):</span>
-              </label>
+              <div class="cqe-label-row">
+                <label class="cqe-label">
+                  <i class="fa-solid fa-id-badge text-info"></i>
+                  <span>ชื่อเล่น (ใช้แสดงในระบบและเสียงอ่าน):</span>
+                </label>
+                <button
+                  v-if="canClearNickname"
+                  type="button"
+                  class="cqe-btn-clear-nick"
+                  @click="handleClearNickname"
+                  :disabled="isSaving"
+                  title="ลบชื่อเล่นที่ตั้งผิด แล้วกลับไปใช้ชื่อจริงจาก YouTube"
+                >
+                  <i class="fa-solid fa-trash-can"></i>
+                  <span>ลบชื่อเล่น</span>
+                </button>
+              </div>
               <input
                 ref="nicknameInputRef"
                 type="text"
                 v-model="formData.nickname"
                 class="cqe-input"
-                placeholder="เช่น เมธินี"
+                :placeholder="canClearNickname ? `เว้นว่างเพื่อกลับไปใช้ชื่อจริง (${realNameStr})` : 'เช่น เมธินี'"
                 @keydown.enter.prevent="handleNicknameEnter"
               />
+              <div v-if="isClearingNicknamePreview" class="cqe-clear-nick-hint">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span>กดบันทึกเพื่อลบชื่อเล่น และกลับไปใช้ชื่อจริง <b>{{ realNameStr }}</b></span>
+              </div>
               <div v-if="isProxyEditMode" class="cqe-safety-hint">
                 <i class="fa-solid fa-shield-halved"></i>
                 <span>โหมดแก้ชื่อจองแทน: จะไม่ผูกชื่อเล่นถาวรทับลูกค้าคนอื่น</span>
@@ -336,6 +353,39 @@ const isProxyEditMode = computed(() => {
   const uid = currentChat.value.uid || null;
   return Boolean(currentChat.value.isProxyEdit) || (uid !== null && isTemporaryOrSyntheticUid(uid));
 });
+
+const canClearNickname = computed(() => {
+  if (!currentChat.value || isProxyEditMode.value) return false;
+  const real = realNameStr.value.trim();
+  if (!real) return false;
+  const uid = currentChat.value.uid || null;
+  const hasStoredNick = Boolean(uid && !isTemporaryOrSyntheticUid(uid) && nicknameStore.hasNickname(uid, real));
+  const diffFromReal = Boolean(originalCustomerDisplayName.value.trim() && originalCustomerDisplayName.value.trim() !== real);
+  return hasStoredNick || diffFromReal;
+});
+
+const isClearingNicknamePreview = computed(() => {
+  return canClearNickname.value && !formData.value.nickname.trim();
+});
+
+async function handleClearNickname() {
+  if (!canClearNickname.value || isSaving.value) return;
+  const currentShown = (formData.value.nickname || originalCustomerDisplayName.value || "").trim();
+  const real = realNameStr.value.trim();
+  const res = await Swal.fire({
+    icon: "question",
+    titleText: currentShown ? `ลบชื่อเล่น "${currentShown}"?` : "ลบชื่อเล่นที่บันทึกไว้?",
+    text: `ระบบจะลบชื่อเล่นนี้และกลับไปแสดงชื่อจริง "${real}" แทน`,
+    showCancelButton: true,
+    confirmButtonText: "🗑️ ลบชื่อเล่น",
+    cancelButtonText: "ยกเลิก",
+    confirmButtonColor: "#ef4444",
+    cancelButtonColor: "#64748b",
+  });
+  if (!res.isConfirmed) return;
+  formData.value.nickname = "";
+  await save();
+}
 
 const nameCollisionInfo = computed(() => {
   if (!currentChat.value) {
@@ -830,13 +880,18 @@ async function save() {
     }
   }
 
-  const collision = detectCrossCustomerCollision({
-    originalName: originalDisplayName || rawReal,
-    newName: trimmedNick,
-    addressBook: customerStore.addressBook || {},
-    deliveryByNormKey: customerStore.deliveryByNormKey || {},
-    matchedCustId: matchedCustId.value,
-  });
+  const isClearingNickname =
+    !isProxyContext && !trimmedNick && Boolean(rawReal) && canClearNickname.value;
+
+  const collision = isClearingNickname
+    ? { isNameChanged: true, hasCollision: false, hasExistingAddress: false }
+    : detectCrossCustomerCollision({
+        originalName: originalDisplayName || rawReal,
+        newName: trimmedNick,
+        addressBook: customerStore.addressBook || {},
+        deliveryByNormKey: customerStore.deliveryByNormKey || {},
+        matchedCustId: matchedCustId.value,
+      });
 
   // 🛡️ If renaming collides with another existing customer, confirm & block address/delivery overwrite!
   if (collision.hasCollision) {
@@ -865,33 +920,41 @@ async function save() {
   const timestamp = Date.now();
   const multiPathUpdates = {};
 
-  // 1. Save Nickname
+  // 1. Save or Clear Nickname
   // 🛡️ Strict Identity Key Guard:
-  // - NEVER write `nicknames/` for proxy/manual edits (prevents permanent global hijacking like "กุ้ง" -> "พี่กวาง").
-  // - For real YouTube accounts, write `nicknames/${safeTargetUid}` (Channel ID) and ONLY write `nicknames/${safeReal}`
+  // - NEVER write/delete `nicknames/` for proxy/manual edits (prevents permanent global hijacking like "กุ้ง" -> "พี่กวาง").
+  // - For real YouTube accounts, update `nicknames/${safeTargetUid}` (Channel ID) and ONLY touch `nicknames/${safeReal}`
   //   when `rawReal` is a globally unique YouTube `@handle` (never plain Thai names).
   const safeTargetUid = sanitizeDbKey(targetUid);
-  if (trimmedNick && !isProxyContext && originalUid && !isTemporaryOrSyntheticUid(originalUid) && safeTargetUid !== "invalid_key") {
-    multiPathUpdates[`nicknames/${safeTargetUid}`] = {
-      nick: trimmedNick,
-      realName: rawReal,
-      updatedAt: timestamp,
-    };
+  const canTouchNickKey =
+    !isProxyContext && originalUid && !isTemporaryOrSyntheticUid(originalUid) && safeTargetUid !== "invalid_key";
 
-    if (rawReal && originalUid !== rawReal && isYouTubeHandle(rawReal)) {
-      const safeReal = sanitizeDbKey(rawReal);
-      if (safeReal !== safeTargetUid && safeReal !== "invalid_key") {
-        multiPathUpdates[`nicknames/${safeReal}`] = {
+  if (canTouchNickKey && (trimmedNick || isClearingNickname)) {
+    const nickPayload = isClearingNickname
+      ? null
+      : {
           nick: trimmedNick,
           realName: rawReal,
           updatedAt: timestamp,
         };
+    multiPathUpdates[`nicknames/${safeTargetUid}`] = nickPayload;
+
+    if (rawReal && originalUid !== rawReal && isYouTubeHandle(rawReal)) {
+      const safeReal = sanitizeDbKey(rawReal);
+      if (safeReal !== safeTargetUid && safeReal !== "invalid_key") {
+        multiPathUpdates[`nicknames/${safeReal}`] = nickPayload;
       }
+    }
+  } else if (isClearingNickname && !isProxyContext && rawReal && isYouTubeHandle(rawReal)) {
+    const safeReal = sanitizeDbKey(rawReal);
+    if (safeReal !== "invalid_key") {
+      multiPathUpdates[`nicknames/${safeReal}`] = null;
     }
   }
 
   // 2. Prepare Address, Contact Channel & Payment Type
-  const primaryName = trimmedNick || originalDisplayName || rawReal;
+  const effectiveName = isClearingNickname ? rawReal : trimmedNick;
+  const primaryName = effectiveName || originalDisplayName || rawReal;
   const normKey = normalizeName(primaryName).replace(/[.#$[\]/]/g, "_");
   const cleanAddress = formData.value.address.trim();
   let phoneVal = formData.value.phone.trim();
@@ -915,50 +978,56 @@ async function save() {
   // 3. Save to address_book
   // 🛡️ Cross-Customer Address Guard: When renaming to another existing customer (`collision.hasCollision`),
   // NEVER overwrite target customer's address_book with the old customer's loaded form fields!
+  // Also skip creating an empty ghost address_book entry when only clearing a wrong nickname.
+  const hasProfileFields = Boolean(
+    cleanAddress || phoneVal || recipientVal || contactChannelVal || paymentTypeVal
+  );
   if (normKey && !collision.hasCollision) {
-    multiPathUpdates[`address_book/${normKey}/name`] = primaryName;
-    multiPathUpdates[`address_book/${normKey}/contactChannel`] = contactChannelVal;
-    multiPathUpdates[`address_book/${normKey}/paymentType`] = paymentTypeVal;
-    if (phoneVal) multiPathUpdates[`address_book/${normKey}/phone`] = phoneVal;
-    if (recipientVal) multiPathUpdates[`address_book/${normKey}/recipientName`] = recipientVal;
-    if (cleanAddress) {
-      multiPathUpdates[`address_book/${normKey}/address`] = cleanAddress;
-      multiPathUpdates[`address_book/${normKey}/recipientName`] = recipientVal || primaryName;
-      multiPathUpdates[`address_book/${normKey}/phone`] = phoneVal || "";
-      multiPathUpdates[`address_book/${normKey}/postalCode`] = zipVal || "";
+    if (!isClearingNickname || hasProfileFields) {
+      multiPathUpdates[`address_book/${normKey}/name`] = primaryName;
+      multiPathUpdates[`address_book/${normKey}/contactChannel`] = contactChannelVal;
+      multiPathUpdates[`address_book/${normKey}/paymentType`] = paymentTypeVal;
+      if (phoneVal) multiPathUpdates[`address_book/${normKey}/phone`] = phoneVal;
+      if (recipientVal) multiPathUpdates[`address_book/${normKey}/recipientName`] = recipientVal;
+      if (cleanAddress) {
+        multiPathUpdates[`address_book/${normKey}/address`] = cleanAddress;
+        multiPathUpdates[`address_book/${normKey}/recipientName`] = recipientVal || primaryName;
+        multiPathUpdates[`address_book/${normKey}/phone`] = phoneVal || "";
+        multiPathUpdates[`address_book/${normKey}/postalCode`] = zipVal || "";
 
-      // Maintain addresses list (filter null holes safely)
-      const addrs = existingAddressList.value.filter(Boolean).map((a) => ({ ...a }));
-      const activeId = existingActiveAddrId.value || "addr_" + timestamp;
-      const addrObj = {
-        id: activeId,
-        label: "ที่อยู่หลัก",
-        recipientName: recipientVal || primaryName,
-        phone: phoneVal || "",
-        address: cleanAddress,
-        postalCode: zipVal || "",
-        contactChannel: contactChannelVal,
-        paymentType: paymentTypeVal,
-      };
-      if (addrs.length > 0) {
-        const foundIdx = addrs.findIndex((a) => a && a.id === activeId);
-        if (foundIdx >= 0) addrs[foundIdx] = { ...addrs[foundIdx], ...addrObj };
-        else addrs[0] = { ...addrs[0], ...addrObj };
-      } else {
-        addrs.push(addrObj);
+        // Maintain addresses list (filter null holes safely)
+        const addrs = existingAddressList.value.filter(Boolean).map((a) => ({ ...a }));
+        const activeId = existingActiveAddrId.value || "addr_" + timestamp;
+        const addrObj = {
+          id: activeId,
+          label: "ที่อยู่หลัก",
+          recipientName: recipientVal || primaryName,
+          phone: phoneVal || "",
+          address: cleanAddress,
+          postalCode: zipVal || "",
+          contactChannel: contactChannelVal,
+          paymentType: paymentTypeVal,
+        };
+        if (addrs.length > 0) {
+          const foundIdx = addrs.findIndex((a) => a && a.id === activeId);
+          if (foundIdx >= 0) addrs[foundIdx] = { ...addrs[foundIdx], ...addrObj };
+          else addrs[0] = { ...addrs[0], ...addrObj };
+        } else {
+          addrs.push(addrObj);
+        }
+        multiPathUpdates[`address_book/${normKey}/addresses`] = addrs;
+        multiPathUpdates[`address_book/${normKey}/selectedAddressId`] = activeId;
       }
-      multiPathUpdates[`address_book/${normKey}/addresses`] = addrs;
-      multiPathUpdates[`address_book/${normKey}/selectedAddressId`] = activeId;
+      multiPathUpdates[`address_book/${normKey}/updatedAt`] = timestamp;
     }
-    multiPathUpdates[`address_book/${normKey}/updatedAt`] = timestamp;
   }
 
   // 4. Save to delivery_customers (if customer exists in shipping manager)
   // 🛡️ Cross-Customer Delivery Guard: NEVER rename Customer A's delivery_customers record to Customer B
   // when Customer B already exists (or during proxy reassign), which would hijack Customer A's orders/address!
   if (matchedCustId.value && !collision.hasCollision && !(isProxyContext && collision.isNameChanged)) {
-    if (trimmedNick) {
-      multiPathUpdates[`delivery_customers/${matchedCustId.value}/name`] = trimmedNick;
+    if (effectiveName) {
+      multiPathUpdates[`delivery_customers/${matchedCustId.value}/name`] = effectiveName;
     }
     multiPathUpdates[`delivery_customers/${matchedCustId.value}/contactChannel`] = contactChannelVal;
     multiPathUpdates[`delivery_customers/${matchedCustId.value}/paymentType`] = paymentTypeVal;
@@ -1012,7 +1081,7 @@ async function save() {
       ? (collision.existingDeliveryId || `proxy-reassign-${timestamp}-${Math.random().toString(36).slice(2, 6)}`)
       : null;
 
-  if (trimmedNick && targetVideoId) {
+  if (effectiveName && targetVideoId) {
     let currentStockData = stockStore.stockData || {};
     try {
       const stockSnap = await get(dbRef(db, `stock/${targetVideoId}`));
@@ -1076,8 +1145,8 @@ async function save() {
 
       // Check main owner
       let ownerChanged = false;
-      if (item.owner && item.owner !== trimmedNick && isCustomerMatch(item.owner, item.uid)) {
-        multiPathUpdates[`stock/${targetVideoId}/${num}/owner`] = trimmedNick;
+      if (item.owner && item.owner !== effectiveName && isCustomerMatch(item.owner, item.uid)) {
+        multiPathUpdates[`stock/${targetVideoId}/${num}/owner`] = effectiveName;
         if (reassignedUid) {
           multiPathUpdates[`stock/${targetVideoId}/${num}/uid`] = reassignedUid;
         }
@@ -1089,9 +1158,9 @@ async function save() {
       if (Array.isArray(item.queue) && item.queue.length > 0) {
         let queueChanged = false;
         newQueue = item.queue.map((q) => {
-          if (q && q.owner && q.owner !== trimmedNick && isCustomerMatch(q.owner, q.uid)) {
+          if (q && q.owner && q.owner !== effectiveName && isCustomerMatch(q.owner, q.uid)) {
             queueChanged = true;
-            return reassignedUid ? { ...q, owner: trimmedNick, uid: reassignedUid } : { ...q, owner: trimmedNick };
+            return reassignedUid ? { ...q, owner: effectiveName, uid: reassignedUid } : { ...q, owner: effectiveName };
           }
           return q;
         });
@@ -1111,38 +1180,56 @@ async function save() {
     });
   }
 
+  // 6. Sync displayName on existing live chat messages in Firebase RTDB so page reloads reflect rename/clear
+  const matchedChatMessages = [];
+  if (effectiveName && chatStore.messages) {
+    chatStore.messages.forEach((m) => {
+      if (isProxyContext) {
+        if (originalUid && m.proxyUid && m.proxyUid === originalUid) {
+          matchedChatMessages.push(m);
+        }
+        return;
+      }
+      const matchesUid = Boolean(originalUid && m.uid && m.uid === originalUid);
+      if (isChannel(originalUid) && isChannel(m.uid) && !matchesUid) return;
+      const matchesReal = Boolean(rawReal && (m.realName === rawReal || m.authorName === rawReal));
+      const matchesDisplay = Boolean(originalDisplayName && m.displayName === originalDisplayName);
+      if (matchesUid || matchesReal || matchesDisplay) {
+        matchedChatMessages.push(m);
+        if (targetVideoId && m._firebaseKey && m.displayName !== effectiveName) {
+          const safeMsgKey = sanitizeDbKey(m._firebaseKey);
+          if (safeMsgKey !== "invalid_key") {
+            multiPathUpdates[`chats/${targetVideoId}/${safeMsgKey}/displayName`] = effectiveName;
+          }
+        }
+      }
+    });
+  }
+
   try {
     if (Object.keys(multiPathUpdates).length > 0) {
       await update(dbRef(db), multiPathUpdates);
     }
 
     // Local memory update for chat rows ONLY AFTER Firebase write succeeds
-    if (trimmedNick && chatStore.messages) {
-      chatStore.messages.forEach((m) => {
+    if (effectiveName && matchedChatMessages.length > 0) {
+      matchedChatMessages.forEach((m) => {
         if (isProxyContext) {
-          if (originalUid && m.proxyUid && m.proxyUid === originalUid) {
-            m.proxyCustomerName = trimmedNick;
-            m._cachedProxyName = trimmedNick;
-          }
-          return;
-        }
-        const matchesUid = Boolean(originalUid && m.uid && m.uid === originalUid);
-        if (isChannel(originalUid) && isChannel(m.uid) && !matchesUid) return;
-        const matchesReal = Boolean(rawReal && (m.realName === rawReal || m.authorName === rawReal));
-        const matchesDisplay = Boolean(originalDisplayName && m.displayName === originalDisplayName);
-        if (matchesUid || matchesReal || matchesDisplay) {
-          m.displayName = trimmedNick;
+          m.proxyCustomerName = effectiveName;
+          m._cachedProxyName = effectiveName;
+        } else {
+          m.displayName = effectiveName;
         }
       });
     }
 
     // Local memory update for stock items (only update owner when owner actually matched!)
-    if (trimmedNick && affectedStockItems.length > 0 && stockStore.stockData) {
+    if (effectiveName && affectedStockItems.length > 0 && stockStore.stockData) {
       affectedStockItems.forEach(({ num, ownerChanged, newQueue }) => {
         const item = stockStore.stockData[num];
         if (item) {
-          if (ownerChanged && item.owner && item.owner !== trimmedNick) {
-            item.owner = trimmedNick;
+          if (ownerChanged && item.owner && item.owner !== effectiveName) {
+            item.owner = effectiveName;
             if (reassignedUid) item.uid = reassignedUid;
           }
           if (newQueue) {
@@ -1155,11 +1242,11 @@ async function save() {
     // Auto-sync delivery customers count for this video (use separate UIDs when name changed!)
     if (updatedStockCount > 0 && targetVideoId) {
       const newSyncUid = reassignedUid || (!collision.isNameChanged ? targetUid : null);
-      syncDeliveryCustomerForOwner(trimmedNick, newSyncUid, targetVideoId).catch((e) =>
+      syncDeliveryCustomerForOwner(effectiveName, newSyncUid, targetVideoId).catch((e) =>
         console.warn("Delivery sync error for new name:", e)
       );
       const oldName = originalDisplayName;
-      if (oldName && oldName !== trimmedNick) {
+      if (oldName && oldName !== effectiveName) {
         const oldSyncUid = matchedCustId.value || (!reassignedUid ? null : originalUid);
         syncDeliveryCustomerForOwner(oldName, oldSyncUid, targetVideoId).catch((e) =>
           console.warn("Delivery sync error for old name:", e)
@@ -1168,13 +1255,16 @@ async function save() {
     }
 
     const stockMsg = updatedStockCount > 0 ? ` (อัปเดตในสินค้า ${updatedStockCount} รายการ)` : "";
+    const successTitle = isClearingNickname
+      ? `ลบชื่อเล่นแล้ว — กลับไปใช้ชื่อ "${rawReal}"${stockMsg}`
+      : `บันทึกข้อมูล "${primaryName}" สำเร็จ${stockMsg}`;
     Swal.fire({
       icon: "success",
-      title: `บันทึกข้อมูล "${primaryName}" สำเร็จ${stockMsg}`,
+      title: successTitle,
       toast: true,
       position: "top-end",
       showConfirmButton: false,
-      timer: 1800,
+      timer: 2000,
     });
     isSaving.value = false;
     close(true);
@@ -1354,7 +1444,48 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
+}
+
+.cqe-btn-clear-nick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+  font-size: 0.78em;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  font-family: inherit;
+}
+
+.cqe-btn-clear-nick:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: rgba(251, 113, 133, 0.75);
+  color: #ffffff;
+}
+
+.cqe-btn-clear-nick:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cqe-clear-nick-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 0.82em;
+  line-height: 1.4;
 }
 
 .cqe-parse-badge {

@@ -106,7 +106,7 @@
   2. `detectCrossCustomerCollision()` ป้องกันทับ `address_book`/`delivery_customers` ข้ามคน และจำกัด proxy stock edit เฉพาะ `item.uid === originalUid`
   3. `findDuplicateNicknameOwner()` + `suggestUniqueNickname()` บล็อกชื่อเล่นซ้ำข้ามบัญชีจริงทั้งใน UI และ auto-learn ใน `useChatProcessor.js`
   4. Read-side strict isolation ใน `nickname.js`: คีย์ proxy/manual/synthetic/`null` (ที่ไม่ใช่ `@handle`) คืน `realName` ตรงๆ ไม่ fallback ไป `nicknames[realName]` และห้ามใช้คีย์กลาง `"manual"`
-  5. `CustomerQuickEditModal.vue` เปิด `CustomerAddressModal.vue` (z-index `100050`) ร่วมกับหน้าส่งของ
+  5. `CustomerQuickEditModal.vue` เปิด `CustomerAddressModal.vue` (z-index `100050`) ร่วมกับหน้าส่งของ และรองรับการ **ลบชื่อเล่นที่ตั้งผิด** (ปุ่ม `ลบชื่อเล่น` หรือเว้นว่างช่องชื่อเล่นแล้วบันทึก ➔ ลบ `nicknames/{uid}`/`nicknames/{@handle}` เป็น `null`, อัปเดต `chats/{videoId}/{_firebaseKey}/displayName` + สต็อก/รอบส่งกลับเป็นชื่อจริง YouTube โดยไม่สร้าง `address_book` ว่าง)
   6. **Admin Identity Guard:** ตรวจ `isAccountAdmin` ก่อนดึง `nicknames/` เสมอ (ห้ามใช้ชื่อเป็นสิทธิ์แอดมิน), ไม่แสดงป้ายที่อยู่/OA บนแชทแอดมินปกติ, และบล็อกเปิด/บันทึก QuickEdit บนบัญชีแอดมิน
 - **Blacklist (`src/stores/blacklist.js`):** ซิงค์ที่ `settings/blacklist`, เทียบชื่อภาษาไทยแบบ space-agnostic, 0 audio leak, 0 stock stealing, แสดงแชทจาง 45% + `🚫` บนรูปโปรไฟล์, และไม่ปล่อยสต็อกเก่าอัตโนมัติ
 - **6-Tier Customer Rank Badges (`customerTierUtils.js`, `CustomerTierBadge.vue`, `src/assets/tiers/tier-*.webp`):**

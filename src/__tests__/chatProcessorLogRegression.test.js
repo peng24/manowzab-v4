@@ -361,4 +361,32 @@ describe('actual chat processor log safety', () => {
     const adminNote = await process('ขอดูฟรีไซส์ที่คู่กับสีเขียว ประนอม เปรมปรีดา', true);
     expect(adminNote.proxyCustomerName).toBe('ประนอม เปรมปรีดา');
   });
+
+  it('prevents Dec 22-23 nickname corruption ("ติดตามแล้วค่ะ") and cancels on typo "ยกเลิ17" without re-booking', async () => {
+    state.nick.hasNickname.mockReturnValue(false);
+
+    // Must NOT auto-learn any false self-names from Dec 22-23 live chat
+    state.update.mockClear();
+    for (const text of ['ติดตามแล้วค่ะ', 'กดติดตามแล้วค่ะ', 'งาม', 'คนงาม', 'เลอออค่าาา', 'เลอเริ่ด', 'ใหญ่ไปจ้า', 'ยาวไปจ้า']) {
+      await process(text);
+    }
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('nicknames/'))).toBe(false);
+
+    // Must cancel #17 (never re-book #17) when customer types "ยกเลิ17"
+    state.stock.stockData[17] = { uid: 'test-user', owner: 'ลูกค้าทดสอบ', price: 80, time: Date.now() };
+    state.stock.processOrder.mockClear();
+    state.stock.processCancel.mockClear();
+    const cancelRes = await process('ยกเลิ17');
+    expect(state.stock.processOrder).not.toHaveBeenCalled();
+    expect(state.stock.processCancel).toHaveBeenCalledTimes(1);
+    expect(state.stock.processCancel.mock.calls[0][0]).toBe(17);
+    expect(cancelRes.type).toBe('cancel');
+
+    // Colloquial "น้องนาวส่งเสื้อให้พี่ยังคะ" must NOT write deliveryDate or shipping readiness
+    state.update.mockClear();
+    const inquiryRes = await process('น้องนาวส่งเสื้อให้พี่ยังคะ');
+    expect(inquiryRes.type).toBe('question');
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(false);
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('system/shipping/'))).toBe(false);
+  });
 });

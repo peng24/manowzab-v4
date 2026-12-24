@@ -492,4 +492,46 @@ describe('reviewed chat log regressions — 2026-10-31', () => {
     expect(extractAdminCustomerName('รับคะส่งเลยสองตัวคะ')).toBeNull();
     expect(parseIntentDetails('ไปโล้ดดด 70ตัว///').type).toBe('UNKNOWN');
   });
+
+  it('fixes Dec 22-23 live chat regressions (false self-name auto-learn, cancel typo ยกเลิ17, admin polite note, shipping ยังคะ)', () => {
+    // 1. Block false-positive self-names from Dec 22-23 logs + structural Thai categories (แล้ว / <adj>ไป / 3+ repeated chars)
+    const falseSelfNames = [
+      'ติดตามแล้วค่ะ',
+      'กดติดตามแล้วค่ะ',
+      'สมัครแล้วค่ะ',
+      'งาม',
+      'คนงาม',
+      'เลอออค่าาา',
+      'เลอเริ่ด',
+      'ใหญ่ไปจ้า',
+      'ยาวไปจ้า',
+      'เล็กไปค่ะ',
+      'สวยยย',
+    ];
+    for (const msg of falseSelfNames) {
+      expect(extractCustomerSelfName(msg)).toBeNull();
+      expect(parseIntentDetails(msg).type).not.toBe('SELF_INTRO');
+    }
+
+    // Preserve genuine Dec 23 self-introduction
+    expect(extractCustomerSelfName('กำไล')).toBe('กำไล');
+    expect(parseIntentDetails('กำไล')).toMatchObject({ type: 'SELF_INTRO', customerName: 'กำไล' });
+
+    // 2. Cancel typo "ยกเลิ17" (missing ก) must CANCEL #17, never re-book as admin-proxy-name-first
+    expect(parseIntentDetails('ยกเลิ17')).toMatchObject({ type: 'CANCEL_ITEM', itemId: 17 });
+    expect(parseIntentDetails('ยกเลิ 17')).toMatchObject({ type: 'CANCEL_ITEM', itemId: 17 });
+
+    // 3. Admin short note with polite particle "วาสนา แก้วใหญ่ รับค่ะ"
+    expect(parseIntentDetails('วาสนา แก้วใหญ่ รับค่ะ')).toMatchObject({
+      type: 'ADMIN_NOTE',
+      customerName: 'วาสนา แก้วใหญ่',
+    });
+
+    // 4. Colloquial shipping inquiry ending with "ยังคะ" must be QUESTION (not SHIPPING / ready-to-ship)
+    expect(parseIntentDetails('น้องนาวส่งเสื้อให้พี่ยังคะ')).toMatchObject({
+      type: 'QUESTION',
+      method: 'shipping-inquiry',
+    });
+    expect(isReadyToShipSignal('น้องนาวส่งเสื้อให้พี่ยังคะ')).toBe(false);
+  });
 });

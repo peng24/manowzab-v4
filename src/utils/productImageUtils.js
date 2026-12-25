@@ -642,3 +642,160 @@ export function createPhotoToastCountdown({
     hasActive: (itemId) => handles.has(itemId),
   };
 }
+
+/**
+ * Builds a clean `.jpg` download filename for a product image card.
+ * @param {number|string} itemId
+ * @param {{ isTryon?: boolean, prefix?: string }} [options]
+ * @returns {string}
+ */
+export function buildProductJpgFilename(itemId, { isTryon = false, prefix = "manowzab" } = {}) {
+  const safePrefix = String(prefix || "manowzab")
+    .trim()
+    .replace(/[^A-Za-z0-9_-]+/g, "_") || "manowzab";
+  const num = parseInt(itemId, 10);
+  const safeId = Number.isFinite(num) && num > 0
+    ? String(num)
+    : String(itemId || "photo").trim().replace(/[^A-Za-z0-9_-]+/g, "_") || "photo";
+  return `${safePrefix}_${safeId}${isTryon ? "_tryon" : ""}.jpg`;
+}
+
+/**
+ * Draws an image Blob (e.g. WebP/PNG) onto a white-backed canvas and encodes as JPEG (`image/jpeg`).
+ * @param {Blob} blob
+ * @param {number} [quality=0.92]
+ * @returns {Promise<Blob>}
+ */
+async function convertBlobToJpegBlob(blob, quality = 0.92) {
+  if (blob?.type === "image/jpeg") return blob;
+  const clampedQuality = Math.min(1, Math.max(0.5, Number(quality) || 0.92));
+
+  if (typeof createImageBitmap === "function") {
+    const bmp = await createImageBitmap(blob);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = bmp.width || 600;
+      canvas.height = bmp.height || 800;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas 2D context unavailable");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, 0, 0);
+      return await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (out) => (out ? resolve(out) : reject(new Error("JPEG encode failed"))),
+          "image/jpeg",
+          clampedQuality
+        );
+      });
+    } finally {
+      if (typeof bmp.close === "function") bmp.close();
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    const objUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || 600;
+        canvas.height = img.naturalHeight || 800;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objUrl);
+          reject(new Error("Canvas 2D context unavailable"));
+          return;
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        canvas.toBlob(
+          (out) => {
+            URL.revokeObjectURL(objUrl);
+            if (out) resolve(out);
+            else reject(new Error("JPEG encode failed"));
+          },
+          "image/jpeg",
+          clampedQuality
+        );
+      } catch (err) {
+        URL.revokeObjectURL(objUrl);
+        reject(err);
+      }
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(objUrl);
+      reject(err);
+    };
+    img.src = objUrl;
+  });
+}
+
+/**
+ * Fetches a Cloudflare R2 HTTPS product image (usually `.webp`), converts it client-side
+ * to a standard `.jpg` (`image/jpeg`), and triggers an immediate file download.
+ * Falls back cleanly to opening the safe URL in a new tab if CORS/canvas is unavailable.
+ *
+ * @param {string} rawUrl
+ * @param {{ itemId?: number|string, isTryon?: boolean, filename?: string, quality?: number }} [options]
+ * @returns {Promise<{ ok: boolean, filename: string, fallback?: boolean, error?: string }>}
+ */
+export async function downloadProductImageAsJpg(
+  rawUrl,
+  { itemId = "photo", isTryon = false, filename = "", quality = 0.92 } = {}
+) {
+  const safeUrl = getSafeProductImageUrl(rawUrl);
+  const rawName = typeof filename === "string" && filename.trim()
+    ? filename.trim()
+    : buildProductJpgFilename(itemId, { isTryon });
+  const finalFilename = /\.jpe?g$/i.test(rawName)
+    ? rawName.replace(/\.jpeg$/i, ".jpg")
+    : `${rawName.replace(/\.[a-z0-9]+$/i, "")}.jpg`;
+
+  if (!safeUrl) {
+    return { ok: false, filename: finalFilename, error: "invalid_url" };
+  }
+
+  try {
+    const resp = await fetch(safeUrl, { mode: "cors" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const srcBlob = await resp.blob();
+    const jpgBlob = await convertBlobToJpegBlob(srcBlob, quality);
+
+    const downloadUrl = URL.createObjectURL(jpgBlob);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = finalFilename;
+    link.rel = "noopener noreferrer";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => {
+      try {
+        URL.revokeObjectURL(downloadUrl);
+      } catch {
+        // Ignore revoke errors
+      }
+    }, 2500);
+
+    return { ok: true, filename: finalFilename };
+  } catch (err) {
+    try {
+      if (typeof window !== "undefined" && typeof window.open === "function") {
+        window.open(safeUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch {
+      // Ignore popup blocker
+    }
+    return {
+      ok: false,
+      filename: finalFilename,
+      fallback: true,
+      error: err instanceof Error ? err.message : String(err || "download_failed"),
+    };
+  }
+}

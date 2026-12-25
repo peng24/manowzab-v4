@@ -54,16 +54,19 @@
           <i class="fa-solid" :class="isCopying ? 'fa-spinner fa-spin' : 'fa-copy'"></i>
           {{ copyLabel }}
         </button>
-        <a
+        <button
+          type="button"
           class="photo-action-btn"
-          :href="activeUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          :download="`manowzab_${itemId}.webp`"
-          title="เปิด / บันทึกรูปภาพ"
+          :disabled="isDownloading"
+          @click="downloadImageAsJpg"
+          title="ดาวน์โหลดรูปภาพเป็นไฟล์ .jpg"
         >
-          <i class="fa-solid fa-download"></i> บันทึก
-        </a>
+          <i
+            class="fa-solid"
+            :class="isDownloading ? 'fa-spinner fa-spin' : (downloadLabel === 'บันทึก .jpg แล้ว!' ? 'fa-check' : 'fa-download')"
+          ></i>
+          {{ downloadLabel }}
+        </button>
         <button
           v-if="canSendFeedback"
           type="button"
@@ -148,6 +151,18 @@
               >
                 <i class="fa-solid fa-copy"></i> {{ copyLabel }}
               </button>
+              <button
+                type="button"
+                class="photo-action-btn"
+                :disabled="isDownloading"
+                @click="downloadImageAsJpg"
+              >
+                <i
+                  class="fa-solid"
+                  :class="isDownloading ? 'fa-spinner fa-spin' : (downloadLabel === 'บันทึก .jpg แล้ว!' ? 'fa-check' : 'fa-download')"
+                ></i>
+                {{ downloadLabel }}
+              </button>
             </div>
           </div>
         </div>
@@ -161,6 +176,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   CAPTURE_FEEDBACK_REASONS,
   buildCaptureFeedbackPath,
+  downloadProductImageAsJpg,
   getSafeProductImageUrl,
 } from "../utils/productImageUtils";
 import {
@@ -184,6 +200,9 @@ const showLightbox = ref(false);
 const isCopying = ref(false);
 const copyLabel = ref("คัดลอกรูป");
 let copyResetTimer = null;
+const isDownloading = ref(false);
+const downloadLabel = ref("บันทึก");
+let downloadResetTimer = null;
 
 // 1-Click Photo Feedback state
 const showFeedbackPicker = ref(false);
@@ -331,6 +350,27 @@ async function copyImageToClipboard() {
   }
 }
 
+async function downloadImageAsJpg() {
+  if (!activeUrl.value || isDownloading.value) return;
+  isDownloading.value = true;
+  downloadLabel.value = "กำลังบันทึก...";
+  try {
+    const res = await downloadProductImageAsJpg(activeUrl.value, {
+      itemId: props.itemId,
+      isTryon: activeTab.value === "tryon",
+    });
+    downloadLabel.value = res.ok ? "บันทึก .jpg แล้ว!" : "เปิดรูปแล้ว";
+  } catch {
+    downloadLabel.value = "บันทึกไม่ได้";
+  } finally {
+    isDownloading.value = false;
+    if (downloadResetTimer) clearTimeout(downloadResetTimer);
+    downloadResetTimer = setTimeout(() => {
+      downloadLabel.value = "บันทึก";
+    }, 2000);
+  }
+}
+
 onMounted(() => {
   window.addEventListener("keydown", handleLightboxKeydown, true);
 });
@@ -338,6 +378,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleLightboxKeydown, true);
   if (copyResetTimer) clearTimeout(copyResetTimer);
+  if (downloadResetTimer) clearTimeout(downloadResetTimer);
   if (feedbackStatusTimer) clearTimeout(feedbackStatusTimer);
 });
 </script>

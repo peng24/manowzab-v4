@@ -142,7 +142,7 @@
       </div>
     </div>
 
-    <!-- 🏷️ AI Visual Tag Quick-Filter Bar (auto-populated from Marqo-FashionSigLIP visualTags) -->
+    <!-- 🏷️ AI Visual Tag Quick-Filter Bar (auto-populated & color-grouped from Marqo-FashionSigLIP visualTags) -->
     <div v-if="topVisualTags.length > 0" class="ppg-vtag-bar" role="group" aria-label="กรองตามสีและลายเสื้อ">
       <span class="ppg-vtag-bar-label">🏷️ สี/ลาย:</span>
       <button
@@ -150,9 +150,15 @@
         :key="entry.tag"
         type="button"
         class="ppg-vtag-filter-chip"
-        :class="{ active: activeVisualTag === entry.tag }"
+        :class="[entry.meta.className, { active: activeVisualTag === entry.tag }]"
         @click="toggleVisualTag(entry.tag)"
       >
+        <span
+          v-if="entry.meta.swatch"
+          class="ppg-vtag-dot"
+          :style="{ background: entry.meta.swatch }"
+          aria-hidden="true"
+        ></span>
         {{ entry.tag }} <span class="ppg-pill-num">{{ entry.count }}</span>
       </button>
       <button
@@ -285,17 +291,23 @@
             </span>
           </div>
 
-          <!-- 🏷️ AI Visual Attribute Tags -->
+          <!-- 🏷️ AI Visual Attribute Tags (distinct color per category & real color swatch) -->
           <div v-if="item.visualTags && item.visualTags.length > 0" class="ppg-card-vtags">
             <button
               v-for="tag in item.visualTags.slice(0, 4)"
               :key="tag"
               type="button"
               class="ppg-card-vtag"
-              :class="{ active: activeVisualTag === tag }"
+              :class="[getTagStyle(tag).className, { active: activeVisualTag === tag }]"
               @click.stop="toggleVisualTag(tag)"
               :title="`กรองเฉพาะเสื้อ ${tag}`"
             >
+              <span
+                v-if="getTagStyle(tag).swatch"
+                class="ppg-vtag-dot"
+                :style="{ background: getTagStyle(tag).swatch }"
+                aria-hidden="true"
+              ></span>
               {{ tag }}
             </button>
           </div>
@@ -507,15 +519,18 @@
                 <i class="fa-solid" :class="isCopyingLightbox ? 'fa-spinner fa-spin' : 'fa-copy'"></i>
                 {{ lightboxCopyLabel }}
               </button>
-              <a
+              <button
+                type="button"
                 class="ppg-lb-btn"
-                :href="getCardImageUrl(lightboxItem)"
-                target="_blank"
-                rel="noopener noreferrer"
-                :download="`manowzab_${lightboxItem.itemId}.webp`"
+                :disabled="isDownloadingLightbox"
+                @click="downloadLightboxImage"
               >
-                <i class="fa-solid fa-download"></i> บันทึก
-              </a>
+                <i
+                  class="fa-solid"
+                  :class="isDownloadingLightbox ? 'fa-spinner fa-spin' : (lightboxDownloadLabel === 'บันทึก .jpg แล้ว!' ? 'fa-check' : 'fa-download')"
+                ></i>
+                {{ lightboxDownloadLabel }}
+              </button>
             </div>
 
             <!-- Full 1-click Flagging right inside Lightbox -->
@@ -627,6 +642,7 @@ import {
   CAPTURE_FEEDBACK_REASONS,
   buildPhotoGalleryItems,
   buildSessionFeedbackPath,
+  downloadProductImageAsJpg,
   filterPhotoGalleryItems,
   formatCaptureFeedbackReport,
 } from "../utils/productImageUtils";
@@ -636,6 +652,7 @@ import {
   saveDuplicatePairFeedback,
 } from "../utils/captureFeedbackSync";
 import { formatCompactStockSize } from "../utils/stockSizeUtils";
+import { getVisualTagMeta } from "../utils/visualTagSearchUtils";
 
 const DENSITY_STORAGE_KEY = "manowzab_photo_gallery_density";
 
@@ -661,6 +678,8 @@ const highlightedItemId = ref(null);
 const lightboxItemId = ref(null);
 const isCopyingLightbox = ref(false);
 const lightboxCopyLabel = ref("คัดลอกรูป");
+const isDownloadingLightbox = ref(false);
+const lightboxDownloadLabel = ref("บันทึก");
 
 const savingMap = reactive({});
 const statusToastMap = reactive({});
@@ -675,6 +694,7 @@ let loadSeq = 0;
 let reportCopiedTimer = null;
 let highlightTimer = null;
 let lightboxCopyTimer = null;
+let lightboxDownloadTimer = null;
 const statusTimers = new Map();
 
 function loadInitialDensity() {
@@ -714,9 +734,14 @@ const topVisualTags = computed(() => {
   }
   return Array.from(counts.entries())
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "th"))
-    .slice(0, 12)
-    .map(([tag, count]) => ({ tag, count }));
+    .slice(0, 14)
+    .map(([tag, count]) => ({ tag, count, meta: getVisualTagMeta(tag) }))
+    .sort((a, b) => a.meta.order - b.meta.order || b.count - a.count || a.tag.localeCompare(b.tag, "th"));
 });
+
+function getTagStyle(tag) {
+  return getVisualTagMeta(tag);
+}
 
 const filteredItems = computed(() =>
   filterPhotoGalleryItems(allItems.value, {
@@ -1036,10 +1061,36 @@ function jumpToCard(itemId) {
 function openLightbox(itemId) {
   lightboxItemId.value = itemId;
   lightboxCopyLabel.value = "คัดลอกรูป";
+  lightboxDownloadLabel.value = "บันทึก";
 }
 
 function closeLightbox() {
   lightboxItemId.value = null;
+}
+
+async function downloadLightboxImage() {
+  const item = lightboxItem.value;
+  if (!item || isDownloadingLightbox.value) return;
+  const url = getCardImageUrl(item);
+  if (!url) return;
+
+  isDownloadingLightbox.value = true;
+  lightboxDownloadLabel.value = "กำลังบันทึก...";
+  try {
+    const res = await downloadProductImageAsJpg(url, {
+      itemId: item.itemId,
+      isTryon: Boolean(tryonModeMap[item.itemId]),
+    });
+    lightboxDownloadLabel.value = res.ok ? "บันทึก .jpg แล้ว!" : "เปิดรูปแล้ว";
+  } catch {
+    lightboxDownloadLabel.value = "บันทึกไม่ได้";
+  } finally {
+    isDownloadingLightbox.value = false;
+    if (lightboxDownloadTimer) clearTimeout(lightboxDownloadTimer);
+    lightboxDownloadTimer = setTimeout(() => {
+      lightboxDownloadLabel.value = "บันทึก";
+    }, 2000);
+  }
 }
 
 async function copyLightboxImage() {
@@ -1175,6 +1226,7 @@ onUnmounted(() => {
   if (reportCopiedTimer) clearTimeout(reportCopiedTimer);
   if (highlightTimer) clearTimeout(highlightTimer);
   if (lightboxCopyTimer) clearTimeout(lightboxCopyTimer);
+  if (lightboxDownloadTimer) clearTimeout(lightboxDownloadTimer);
   for (const t of statusTimers.values()) clearTimeout(t);
   statusTimers.clear();
 });
@@ -2135,21 +2187,174 @@ defineExpose({
 }
 
 .ppg-card-vtag {
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.82);
   color: #cbd5e1;
   font-size: 0.68rem;
   font-weight: 600;
   cursor: pointer;
   line-height: 1.4;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
+.ppg-vtag-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+/* Color-category distinct palettes (shared across quick-filter bar & card tags) */
+.ppg-vtag-filter-chip.vtag-c-black,
+.ppg-card-vtag.vtag-c-black {
+  background: rgba(39, 39, 42, 0.92);
+  border-color: rgba(161, 161, 170, 0.52);
+  color: #f4f4f5;
+}
+.ppg-vtag-filter-chip.vtag-c-white,
+.ppg-card-vtag.vtag-c-white {
+  background: rgba(248, 250, 252, 0.16);
+  border-color: rgba(248, 250, 252, 0.58);
+  color: #ffffff;
+}
+.ppg-vtag-filter-chip.vtag-c-red,
+.ppg-card-vtag.vtag-c-red {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+.ppg-vtag-filter-chip.vtag-c-navy,
+.ppg-card-vtag.vtag-c-navy {
+  background: rgba(30, 58, 138, 0.42);
+  border-color: rgba(96, 165, 250, 0.52);
+  color: #bfdbfe;
+}
+.ppg-vtag-filter-chip.vtag-c-sky,
+.ppg-card-vtag.vtag-c-sky {
+  background: rgba(14, 165, 233, 0.18);
+  border-color: rgba(56, 189, 248, 0.52);
+  color: #bae6fd;
+}
+.ppg-vtag-filter-chip.vtag-c-pink,
+.ppg-card-vtag.vtag-c-pink {
+  background: rgba(236, 72, 153, 0.18);
+  border-color: rgba(244, 114, 182, 0.55);
+  color: #fbcfe8;
+}
+.ppg-vtag-filter-chip.vtag-c-green,
+.ppg-card-vtag.vtag-c-green {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #bbf7d0;
+}
+.ppg-vtag-filter-chip.vtag-c-yellow,
+.ppg-card-vtag.vtag-c-yellow {
+  background: rgba(234, 179, 8, 0.18);
+  border-color: rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+}
+.ppg-vtag-filter-chip.vtag-c-orange,
+.ppg-card-vtag.vtag-c-orange {
+  background: rgba(249, 115, 22, 0.18);
+  border-color: rgba(251, 146, 60, 0.55);
+  color: #fed7aa;
+}
+.ppg-vtag-filter-chip.vtag-c-purple,
+.ppg-card-vtag.vtag-c-purple {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(192, 132, 252, 0.52);
+  color: #e9d5ff;
+}
+.ppg-vtag-filter-chip.vtag-c-brown,
+.ppg-card-vtag.vtag-c-brown {
+  background: rgba(180, 83, 9, 0.24);
+  border-color: rgba(217, 119, 6, 0.55);
+  color: #fde68a;
+}
+.ppg-vtag-filter-chip.vtag-c-cream,
+.ppg-card-vtag.vtag-c-cream {
+  background: rgba(245, 230, 200, 0.15);
+  border-color: rgba(245, 230, 200, 0.48);
+  color: #fef3c7;
+}
+.ppg-vtag-filter-chip.vtag-c-gray,
+.ppg-card-vtag.vtag-c-gray {
+  background: rgba(100, 116, 139, 0.26);
+  border-color: rgba(148, 163, 184, 0.5);
+  color: #e2e8f0;
+}
+.ppg-vtag-filter-chip.vtag-c-multi,
+.ppg-card-vtag.vtag-c-multi {
+  background: rgba(217, 70, 239, 0.18);
+  border-color: rgba(232, 121, 249, 0.55);
+  color: #f5d0fe;
+}
+
+/* Pattern tags (Rose / Fuchsia / Violet / Slate) */
+.ppg-vtag-filter-chip.vtag-p-lace,
+.ppg-card-vtag.vtag-p-lace {
+  background: rgba(244, 63, 94, 0.15);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+.ppg-vtag-filter-chip.vtag-p-floral,
+.ppg-card-vtag.vtag-p-floral {
+  background: rgba(192, 38, 211, 0.16);
+  border-color: rgba(232, 121, 249, 0.45);
+  color: #f5d0fe;
+}
+.ppg-vtag-filter-chip.vtag-p-geo,
+.ppg-card-vtag.vtag-p-geo {
+  background: rgba(139, 92, 246, 0.16);
+  border-color: rgba(167, 139, 250, 0.46);
+  color: #ddd6fe;
+}
+.ppg-vtag-filter-chip.vtag-p-solid,
+.ppg-card-vtag.vtag-p-solid {
+  background: rgba(71, 85, 105, 0.34);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #cbd5e1;
+}
+
+/* Style / Neckline / Sleeve tags (Sky / Teal / Indigo) */
+.ppg-vtag-filter-chip.vtag-s-neck,
+.ppg-card-vtag.vtag-s-neck {
+  background: rgba(6, 182, 212, 0.15);
+  border-color: rgba(34, 211, 238, 0.45);
+  color: #a5f3fc;
+}
+.ppg-vtag-filter-chip.vtag-s-sleeve,
+.ppg-card-vtag.vtag-s-sleeve {
+  background: rgba(20, 184, 166, 0.15);
+  border-color: rgba(45, 212, 191, 0.45);
+  color: #99f6e4;
+}
+.ppg-vtag-filter-chip.vtag-s-cut,
+.ppg-card-vtag.vtag-s-cut {
+  background: rgba(99, 102, 241, 0.17);
+  border-color: rgba(129, 140, 248, 0.48);
+  color: #c7d2fe;
+}
+
+/* Fabric tags (Warm Gold-Amber) */
+.ppg-vtag-filter-chip.vtag-fabric,
+.ppg-card-vtag.vtag-fabric {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.48);
+  color: #fde68a;
+}
+
+.ppg-vtag-filter-chip.active,
 .ppg-card-vtag.active {
-  border-color: rgba(56, 189, 248, 0.8);
-  background: rgba(14, 165, 233, 0.26);
-  color: #e0f2fe;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.78);
+  border-color: #ffffff;
+  color: #ffffff;
 }
 
 @media (max-width: 820px) {

@@ -326,3 +326,102 @@ export function matchesGalleryVisualSearch(item, rawQuery) {
   }
   return true;
 }
+
+const COLOR_TAG_META = Object.freeze({
+  สีดำ: { className: "vtag-c-black", swatch: "#18181b" },
+  สีขาว: { className: "vtag-c-white", swatch: "#ffffff" },
+  สีแดง: { className: "vtag-c-red", swatch: "#ef4444" },
+  สีกรม: { className: "vtag-c-navy", swatch: "#1e3a8a" },
+  สีฟ้า: { className: "vtag-c-sky", swatch: "#38bdf8" },
+  สีชมพู: { className: "vtag-c-pink", swatch: "#f472b6" },
+  สีเขียว: { className: "vtag-c-green", swatch: "#22c55e" },
+  สีเหลือง: { className: "vtag-c-yellow", swatch: "#facc15" },
+  สีส้ม: { className: "vtag-c-orange", swatch: "#fb923c" },
+  สีม่วง: { className: "vtag-c-purple", swatch: "#a855f7" },
+  สีน้ำตาล: { className: "vtag-c-brown", swatch: "#b45309" },
+  สีครีม: { className: "vtag-c-cream", swatch: "#f5e6c8" },
+  สีเทา: { className: "vtag-c-gray", swatch: "#94a3b8" },
+  หลากสี: {
+    className: "vtag-c-multi",
+    swatch: "conic-gradient(#f43f5e, #f59e0b, #22c55e, #38bdf8, #a855f7, #f43f5e)",
+  },
+});
+
+const PATTERN_TAG_CLASS = Object.freeze({
+  ฉลุ: "vtag-p-lace",
+  ลายลูกไม้: "vtag-p-lace",
+  ลายดอก: "vtag-p-floral",
+  ลายกราฟิก: "vtag-p-floral",
+  ลายทาง: "vtag-p-geo",
+  ลายจุด: "vtag-p-geo",
+  ลายสก็อต: "vtag-p-geo",
+  ลายเสือ: "vtag-p-geo",
+  สีพื้น: "vtag-p-solid",
+});
+
+const STYLE_TAG_CLASS = Object.freeze({
+  คอวี: "vtag-s-neck",
+  คอกลม: "vtag-s-neck",
+  คอปก: "vtag-s-neck",
+  สายเดี่ยว: "vtag-s-sleeve",
+  แขนกุด: "vtag-s-sleeve",
+  แขนสั้น: "vtag-s-sleeve",
+  แขนยาว: "vtag-s-sleeve",
+  แขนพอง: "vtag-s-sleeve",
+  เสื้อคลุม: "vtag-s-cut",
+  เดรส: "vtag-s-cut",
+  เชิ้ต: "vtag-s-cut",
+  ระบาย: "vtag-s-cut",
+  เสื้อกั๊ก: "vtag-s-cut",
+});
+
+const FABRIC_TAGS_SET = new Set(FABRIC_SYNONYMS.map((f) => f.tag));
+
+/**
+ * Returns visual styling & grouping metadata for a canonical Thai fashion tag so
+ * colors, patterns, styles, and fabrics each get a distinct color/swatch for instant scanning.
+ *
+ * @param {string} rawTag
+ * @returns {{ category: "color"|"pattern"|"style"|"fabric"|"other", order: number, className: string, swatch: string }}
+ */
+export function getVisualTagMeta(rawTag) {
+  const tag = typeof rawTag === "string" ? rawTag.trim() : "";
+  if (COLOR_TAG_META[tag]) {
+    return {
+      category: "color",
+      order: 0,
+      className: COLOR_TAG_META[tag].className,
+      swatch: COLOR_TAG_META[tag].swatch,
+    };
+  }
+  if (PATTERN_TAG_CLASS[tag]) {
+    return {
+      category: "pattern",
+      order: 1,
+      className: PATTERN_TAG_CLASS[tag],
+      swatch: "",
+    };
+  }
+  if (STYLE_TAG_CLASS[tag]) {
+    return {
+      category: "style",
+      order: 2,
+      className: STYLE_TAG_CLASS[tag],
+      swatch: "",
+    };
+  }
+  if (FABRIC_TAGS_SET.has(tag)) {
+    return {
+      category: "fabric",
+      order: 3,
+      className: "vtag-fabric",
+      swatch: "",
+    };
+  }
+  return {
+    category: "other",
+    order: 4,
+    className: "vtag-other",
+    swatch: "",
+  };
+}

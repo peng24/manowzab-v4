@@ -17,6 +17,17 @@
 
 export const changelog = [
   {
+    version: '26.12.10',
+    date: '2026-12-25',
+    changes: {
+      improved: [
+        'อัปเกรดปุ่ม **บันทึก** รูปสินค้าให้ดาวน์โหลดเป็นไฟล์ **`.jpg`** ทันที (แปลง WebP ➔ JPEG อัตโนมัติด้วย `downloadProductImageAsJpg` ไม่เปิดแท็บใหม่และไม่ติดนามสกุล `.webp`) ครบทุกหน้าจอทั้งแกลเลอรี `/photos/`, ป๊อปอัปรูปสด, และหน้าดูรายละเอียด/ประวัติย้อนหลัง (`productImageUtils.js`, `ProductPhotoGallery.vue`, `ProductPhotoToast.vue`, `ProductPhotoViewer.vue`)',
+        'แยกสีและจัดกลุ่ม **แท็กสี/ลาย/ทรง/เนื้อผ้า** ในหน้าแกลเลอรีรูปสินค้า (`/photos/`) ด้วย `getVisualTagMeta()` (`visualTagSearchUtils.js`) — แท็กสีมีจุดสีจริงตรงตามสีเสื้อ (14 สี) และจัดกลุ่มเรียง `สี ➔ ลาย ➔ ทรง ➔ เนื้อผ้า` แยกโทนสีชัดเจน (Rose/Fuchsia/Violet/Cyan/Teal/Indigo/Amber) อ่านและกรองได้ทันที',
+        'ปรับจูน **Manowzab Live Price AI (`v1.7.1`)** (`smart_frame_selector.py`) จากฟีดแบ็กไลฟ์จริง 24 ธ.ค. — เพิ่ม **Stage-B Occlusion Neighbor Rescue** กู้เฟรมนิ่ง `±1 วิ` ข้างเคียงเมื่อตัวเต็งโดนคนเดินเฉียด, เพิ่มเกราะ **Cross-Item Revisit Guard + Usable Pass-1 Protection** กันเสื้อคนละตัวช่วงวนทวน (`#10/#24`) ไม่ให้ทับรูปเดิมที่คมชัดอยู่แล้ว, และปรับเพดานความคม `sharpness_score` (`lap=48`) ให้เสื้อชูมือเปล่า (`#27`) เลือกเฟรมกลางคมชัดไร้แขนบัง (ผ่านครบ AI `179/179` tests + Web `62 ไฟล์ / 1,268 tests`)',
+      ],
+    },
+  },
+  {
     version: '26.12.9',
     date: '2026-12-25',
     changes: {
@@ -213,15 +224,6 @@ export const changelog = [
     changes: {
       fixed: [
         'แก้บั๊ก **ป๊อปอัปแจ้งเตือนรูปสินค้ามุมล่างซ้าย (`ProductPhotoToast.vue`) ค้างอยู่ที่ `1วิ`** ทั้งที่แถบนับถอยหลังหมดแล้ว — เปลี่ยนมาใช้ตัวคุมเวลาแบบไร้ Race (`createPhotoToastCountdown` ใน `productImageUtils.js`) การันตีปิดอัตโนมัติทันทีไม่ว่า `setTimeout` หรือ `setInterval` จะครบกำหนดก่อน, พร้อมล้างสถานะชี้เมาส์ค้างเมื่อเปิดขยายรูป (`Lightbox`) หรือสลับหน้าต่าง (`blur`/`mouseleave`) และซิงค์ปิดรายการที่หมดเวลาทันทีเมื่อกลับมาเปิดแท็บ (`visibilitychange`) (ผ่านครบ 56 ไฟล์ / 1,227 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.16.2',
-    date: '2026-12-20',
-    changes: {
-      improved: [
-        'ปรับตัวหนังสือบน **แบนเนอร์ไลฟ์สด CameraFi Live (`/banner/`)** ให้อ่านชัดเต็มตายิ่งขึ้น — ถอดป้ายคำว่า `วันที่` ออก, ขยายวันที่ไทย พ.ศ. เบอร์โทร `095-155-5706` และ LINE `@ManowZab` ให้ใหญ่เกือบเต็มช่องพร้อมระบบ `fitTextToSlot()` กันล้นทุกความยาวเดือน, และเปลี่ยน `@` เป็นสีดำเดียวกับตัวหนังสือ (ผ่านครบ 56 ไฟล์ / 1,225 tests)',
       ],
     },
   },

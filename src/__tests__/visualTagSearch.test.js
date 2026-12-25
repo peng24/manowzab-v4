@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   extractVisualQueryFromText,
+  getVisualTagMeta,
   isVisualGarmentInquiry,
   searchStockByVisualQuery,
   matchesGalleryVisualSearch,
@@ -133,5 +134,27 @@ describe("Visual Attribute Tag Search & Customer Description Matching", () => {
     expect(kept.visualTags).toEqual(["สีดำ", "ลายลูกไม้", "ฉลุ", "คอวี", "แขนยาว"]);
     expect(kept.price).toBe(60);
     expect(kept.imageUrl).toBe("https://cdn.example.com/8.webp");
+  });
+
+  it("assigns distinct category colors and swatches to each visual tag group", () => {
+    const white = getVisualTagMeta("สีขาว");
+    const red = getVisualTagMeta("สีแดง");
+    const eyelet = getVisualTagMeta("ฉลุ");
+    const floral = getVisualTagMeta("ลายดอก");
+    const roundNeck = getVisualTagMeta("คอกลม");
+    const sleeve = getVisualTagMeta("แขนสั้น");
+    const fabric = getVisualTagMeta("ตาข่าย");
+
+    expect(white.category).toBe("color");
+    expect(white.swatch).toBe("#ffffff");
+    expect(red.className).not.toBe(white.className);
+    expect(eyelet.category).toBe("pattern");
+    expect(floral.className).not.toBe(eyelet.className);
+    expect(roundNeck.category).toBe("style");
+    expect(sleeve.className).not.toBe(roundNeck.className);
+    expect(fabric.category).toBe("fabric");
+    expect(white.order).toBeLessThan(eyelet.order);
+    expect(eyelet.order).toBeLessThan(roundNeck.order);
+    expect(roundNeck.order).toBeLessThan(fabric.order);
   });
 });

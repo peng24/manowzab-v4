@@ -256,15 +256,18 @@
               ></i>
               {{ lightboxToast.copySuccess ? "คัดลอกแล้ว!" : "คัดลอกรูป" }}
             </button>
-            <a
+            <button
+              type="button"
               class="photo-toast-lb-btn"
-              :href="lightboxToast.displayUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              :download="`manowzab_${lightboxToast.itemId}.webp`"
+              :disabled="lightboxToast.isDownloading"
+              @click="downloadToastImage(lightboxToast.itemId)"
             >
-              <i class="fa-solid fa-download"></i> บันทึก
-            </a>
+              <i
+                class="fa-solid"
+                :class="lightboxToast.isDownloading ? 'fa-spinner fa-spin' : (lightboxToast.downloadSuccess ? 'fa-check' : 'fa-download')"
+              ></i>
+              {{ lightboxToast.downloadSuccess ? "บันทึก .jpg แล้ว!" : "บันทึก" }}
+            </button>
           </div>
         </div>
       </div>
@@ -282,6 +285,7 @@ import {
   buildProductImageMap,
   createPhotoToastCountdown,
   detectNewProductImages,
+  downloadProductImageAsJpg,
   getSafeProductImageUrl,
 } from "../utils/productImageUtils";
 import { saveCaptureFeedback } from "../utils/captureFeedbackSync";
@@ -454,6 +458,8 @@ function showPhotoToast(event) {
     flagNote: "",
     isCopying: false,
     copySuccess: false,
+    isDownloading: false,
+    downloadSuccess: false,
     remainingMs: props.durationMs,
   };
 
@@ -630,6 +636,28 @@ async function copyImageToClipboard(itemId) {
       }, 2000);
       copyResetTimers.set(itemId, timer);
     }
+  }
+}
+
+async function downloadToastImage(itemId) {
+  const toast = findToast(itemId);
+  const url = toast?.displayUrl;
+  if (!toast || !url || toast.isDownloading) return;
+  toast.isDownloading = true;
+  try {
+    const res = await downloadProductImageAsJpg(url, {
+      itemId: toast.itemId,
+      isTryon: Boolean(toast.isTryon),
+    });
+    if (res.ok) {
+      toast.downloadSuccess = true;
+      setTimeout(() => {
+        const active = findToast(itemId);
+        if (active) active.downloadSuccess = false;
+      }, 2000);
+    }
+  } finally {
+    toast.isDownloading = false;
   }
 }
 

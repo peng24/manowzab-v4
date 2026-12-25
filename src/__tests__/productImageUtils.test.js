@@ -16,6 +16,8 @@ import {
   buildPhotoGalleryItems,
   filterPhotoGalleryItems,
   formatCaptureFeedbackReport,
+  buildProductJpgFilename,
+  downloadProductImageAsJpg,
 } from "../utils/productImageUtils.js";
 
 describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)", () => {
@@ -463,6 +465,106 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
       ctrl3.clearAll();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("builds clean .jpg filenames and converts fetched WebP images to JPEG on download", async () => {
+    expect(buildProductJpgFilename(22)).toBe("manowzab_22.jpg");
+    expect(buildProductJpgFilename("22", { isTryon: true })).toBe("manowzab_22_tryon.jpg");
+    expect(buildProductJpgFilename("custom #1")).toBe("manowzab_custom_1.jpg");
+
+    // Rejects unsafe URLs without fetching
+    const badRes = await downloadProductImageAsJpg("javascript:alert(1)", { itemId: 22 });
+    expect(badRes.ok).toBe(false);
+    expect(badRes.error).toBe("invalid_url");
+
+    // Mock browser fetch + createImageBitmap + canvas + anchor download (node env safe)
+    const origFetch = globalThis.fetch;
+    const origCreateImageBitmap = globalThis.createImageBitmap;
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    const origDocument = globalThis.document;
+
+    const webpBlob = new Blob([new Uint8Array([1, 2, 3])], { type: "image/webp" });
+    const fakeJpgBlob = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" });
+    const bmpClose = vi.fn();
+    const fillRect = vi.fn();
+    const drawImage = vi.fn();
+    let capturedMime = "";
+    let capturedQuality = 0;
+
+    const fakeCanvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => ({
+        fillStyle: "",
+        fillRect,
+        drawImage,
+      })),
+      toBlob: vi.fn((cb, mime, quality) => {
+        capturedMime = mime;
+        capturedQuality = quality;
+        cb(fakeJpgBlob);
+      }),
+    };
+
+    const clickedAnchors = [];
+    const fakeBody = {
+      appendChild: vi.fn(),
+    };
+    const fakeDocument = {
+      body: fakeBody,
+      createElement: vi.fn((tag) => {
+        if (tag === "canvas") return fakeCanvas;
+        const anchor = {
+          href: "",
+          download: "",
+          rel: "",
+          style: {},
+          click: vi.fn(() => {
+            clickedAnchors.push({ href: anchor.href, download: anchor.download });
+          }),
+          remove: vi.fn(),
+        };
+        return anchor;
+      }),
+    };
+
+    try {
+      globalThis.document = fakeDocument;
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        blob: vi.fn().mockResolvedValue(webpBlob),
+      });
+      globalThis.createImageBitmap = vi.fn().mockResolvedValue({
+        width: 600,
+        height: 800,
+        close: bmpClose,
+      });
+      URL.createObjectURL = vi.fn(() => "blob:https://manowzab.test/fake-jpg-22");
+      URL.revokeObjectURL = vi.fn();
+
+      const res = await downloadProductImageAsJpg(
+        "https://pub-123.r2.dev/products/vid/22.webp",
+        { itemId: 22 }
+      );
+
+      expect(res).toEqual({ ok: true, filename: "manowzab_22.jpg" });
+      expect(capturedMime).toBe("image/jpeg");
+      expect(capturedQuality).toBe(0.92);
+      expect(fillRect).toHaveBeenCalledWith(0, 0, 600, 800);
+      expect(drawImage).toHaveBeenCalled();
+      expect(bmpClose).toHaveBeenCalled();
+      expect(fakeBody.appendChild).toHaveBeenCalledTimes(1);
+      expect(clickedAnchors).toEqual([
+        { href: "blob:https://manowzab.test/fake-jpg-22", download: "manowzab_22.jpg" },
+      ]);
+    } finally {
+      globalThis.document = origDocument;
+      globalThis.fetch = origFetch;
+      globalThis.createImageBitmap = origCreateImageBitmap;
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
     }
   });
 });

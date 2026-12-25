@@ -504,6 +504,8 @@
             :item-id="editingId"
             :image-url="getStockItem(editingId).imageUrl || ''"
             :tryon-image-url="getStockItem(editingId).tryonImageUrl || ''"
+            :date-label="selectedItem?.timestamp ? formatDate(selectedItem.timestamp) : ''"
+            :session-title="selectedItem?.title || ''"
           />
 
           <div class="price-input-section">

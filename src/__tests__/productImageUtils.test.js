@@ -16,6 +16,7 @@ import {
   buildPhotoGalleryItems,
   filterPhotoGalleryItems,
   formatCaptureFeedbackReport,
+  formatProductDateSlug,
   buildProductJpgFilename,
   downloadProductImageAsJpg,
 } from "../utils/productImageUtils.js";
@@ -468,13 +469,27 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
     }
   });
 
-  it("builds clean .jpg filenames and converts fetched WebP images to JPEG on download", async () => {
-    expect(buildProductJpgFilename(22)).toBe("manowzab_22.jpg");
-    expect(buildProductJpgFilename("22", { isTryon: true })).toBe("manowzab_22_tryon.jpg");
-    expect(buildProductJpgFilename("custom #1")).toBe("manowzab_custom_1.jpg");
+  it("builds clean .jpg filenames with live Thai date and converts fetched WebP images to JPEG on download", async () => {
+    expect(formatProductDateSlug("24 ธ.ค. 69")).toBe("24-12-69");
+    expect(formatProductDateSlug("🔴ไลฟ์สด 24 ธันวาคม 69  มะนาวแซ่บ | เสื้อ")).toBe("24-12-69");
+    expect(formatProductDateSlug("5 ม.ค. 2570")).toBe("05-01-70");
+    expect(formatProductDateSlug("2026-12-24")).toBe("24-12-69");
+    expect(formatProductDateSlug("24/12/69")).toBe("24-12-69");
+
+    const fixedFallback = new Date(2026, 11, 25); // 25 Dec 2026 -> 25-12-69
+    expect(buildProductJpgFilename(22, { dateLabel: "24 ธ.ค. 69" })).toBe("manowzab_24-12-69_22.jpg");
+    expect(buildProductJpgFilename("22", { sessionTitle: "🔴ไลฟ์สด 24 ธันวาคม 69 มะนาวแซ่บ", isTryon: true })).toBe(
+      "manowzab_24-12-69_22_tryon.jpg"
+    );
+    expect(buildProductJpgFilename("custom #1", { fallbackNow: fixedFallback })).toBe(
+      "manowzab_25-12-69_custom_1.jpg"
+    );
 
     // Rejects unsafe URLs without fetching
-    const badRes = await downloadProductImageAsJpg("javascript:alert(1)", { itemId: 22 });
+    const badRes = await downloadProductImageAsJpg("javascript:alert(1)", {
+      itemId: 22,
+      dateLabel: "24 ธ.ค. 69",
+    });
     expect(badRes.ok).toBe(false);
     expect(badRes.error).toBe("invalid_url");
 
@@ -546,10 +561,10 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
 
       const res = await downloadProductImageAsJpg(
         "https://pub-123.r2.dev/products/vid/22.webp",
-        { itemId: 22 }
+        { itemId: 22, dateLabel: "24 ธ.ค. 69" }
       );
 
-      expect(res).toEqual({ ok: true, filename: "manowzab_22.jpg" });
+      expect(res).toEqual({ ok: true, filename: "manowzab_24-12-69_22.jpg" });
       expect(capturedMime).toBe("image/jpeg");
       expect(capturedQuality).toBe(0.92);
       expect(fillRect).toHaveBeenCalledWith(0, 0, 600, 800);
@@ -557,7 +572,7 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
       expect(bmpClose).toHaveBeenCalled();
       expect(fakeBody.appendChild).toHaveBeenCalledTimes(1);
       expect(clickedAnchors).toEqual([
-        { href: "blob:https://manowzab.test/fake-jpg-22", download: "manowzab_22.jpg" },
+        { href: "blob:https://manowzab.test/fake-jpg-22", download: "manowzab_24-12-69_22.jpg" },
       ]);
     } finally {
       globalThis.document = origDocument;

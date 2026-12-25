@@ -243,6 +243,7 @@
               :item-id="editingId"
               :image-url="getStockItem(editingId).imageUrl || ''"
               :tryon-image-url="getStockItem(editingId).tryonImageUrl || ''"
+              :session-title="systemStore.liveTitle || ''"
             />
 
             <!-- 🏷️ Price Section (แสดงและแก้ไขราคาสินค้า) -->

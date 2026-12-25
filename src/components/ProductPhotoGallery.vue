@@ -1080,6 +1080,8 @@ async function downloadLightboxImage() {
     const res = await downloadProductImageAsJpg(url, {
       itemId: item.itemId,
       isTryon: Boolean(tryonModeMap[item.itemId]),
+      dateLabel: props.sessionDateLabel,
+      sessionTitle: props.sessionTitle,
     });
     lightboxDownloadLabel.value = res.ok ? "บันทึก .jpg แล้ว!" : "เปิดรูปแล้ว";
   } catch {

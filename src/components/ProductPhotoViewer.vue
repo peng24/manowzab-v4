@@ -189,6 +189,8 @@ const props = defineProps({
   imageUrl: { type: String, default: "" },
   tryonImageUrl: { type: String, default: "" },
   videoId: { type: String, default: "" },
+  dateLabel: { type: String, default: "" },
+  sessionTitle: { type: String, default: "" },
 });
 
 const mainUrl = computed(() => getSafeProductImageUrl(props.imageUrl));
@@ -358,6 +360,8 @@ async function downloadImageAsJpg() {
     const res = await downloadProductImageAsJpg(activeUrl.value, {
       itemId: props.itemId,
       isTryon: activeTab.value === "tryon",
+      dateLabel: props.dateLabel,
+      sessionTitle: props.sessionTitle,
     });
     downloadLabel.value = res.ok ? "บันทึก .jpg แล้ว!" : "เปิดรูปแล้ว";
   } catch {

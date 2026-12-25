@@ -643,13 +643,132 @@ export function createPhotoToastCountdown({
   };
 }
 
+const THAI_MONTH_MAP_FOR_FILENAME = Object.freeze({
+  มค: 1,
+  มกราคม: 1,
+  กพ: 2,
+  กุมภาพันธ์: 2,
+  มีค: 3,
+  มีนาคม: 3,
+  เมย: 4,
+  เมษายน: 4,
+  พค: 5,
+  พฤษภาคม: 5,
+  มิย: 6,
+  มิถุนายน: 6,
+  กค: 7,
+  กรกฎาคม: 7,
+  สค: 8,
+  สิงหาคม: 8,
+  กย: 9,
+  กันยายน: 9,
+  ตค: 10,
+  ตุลาคม: 10,
+  พย: 11,
+  พฤศจิกายน: 11,
+  ธค: 12,
+  ธันวาคม: 12,
+});
+
+function toTwoDigitThaiBeYear(rawYear) {
+  const y = Number(rawYear);
+  if (!Number.isFinite(y) || y <= 0) return "";
+  let beYear;
+  if (y >= 2400) beYear = Math.trunc(y);
+  else if (y >= 1900) beYear = Math.trunc(y) + 543;
+  else if (y >= 40 && y < 100) beYear = 2500 + Math.trunc(y);
+  else beYear = 2000 + Math.trunc(y) + 543;
+  return String(beYear % 100).padStart(2, "0");
+}
+
 /**
- * Builds a clean `.jpg` download filename for a product image card.
- * @param {number|string} itemId
- * @param {{ isTryon?: boolean, prefix?: string }} [options]
+ * Formats a Thai date label, livestream title, ISO date, or timestamp into `DD-MM-YY` (BE)
+ * for product download filenames (e.g. "24 ธ.ค. 69" -> "24-12-69").
+ *
+ * @param {string|number|Date|null|undefined} input
+ * @param {Date} [fallbackDate]
  * @returns {string}
  */
-export function buildProductJpgFilename(itemId, { isTryon = false, prefix = "manowzab" } = {}) {
+export function formatProductDateSlug(input, fallbackDate = null) {
+  if (input instanceof Date && !Number.isNaN(input.getTime())) {
+    const dd = String(input.getDate()).padStart(2, "0");
+    const mm = String(input.getMonth() + 1).padStart(2, "0");
+    const yy = String((input.getFullYear() + 543) % 100).padStart(2, "0");
+    return `${dd}-${mm}-${yy}`;
+  }
+
+  if (typeof input === "number" && Number.isFinite(input) && input > 0) {
+    const d = new Date(input);
+    if (!Number.isNaN(d.getTime())) {
+      return formatProductDateSlug(d);
+    }
+  }
+
+  if (typeof input === "string" && input.trim()) {
+    const str = input.trim();
+
+    // 1) Thai date inside label or live title: "24 ธ.ค. 69", "24 ธันวาคม 2569", "🔴ไลฟ์สด 24 ธันวาคม 69 ..."
+    const thaiMatch = str.match(
+      /(\d{1,2})\s*(ม\.?ค\.?|มกราคม|ก\.?พ\.?|กุมภาพันธ์|มี\.?ค\.?|มีนาคม|เม\.?ย\.?|เมษายน|พ\.?ค\.?|พฤษภาคม|มิ\.?ย\.?|มิถุนายน|ก\.?ค\.?|กรกฎาคม|ส\.?ค\.?|สิงหาคม|ก\.?ย\.?|กันยายน|ต\.?ค\.?|ตุลาคม|พ\.?ย\.?|พฤศจิกายน|ธ\.?ค\.?|ธันวาคม)\s*(\d{2,4})/
+    );
+    if (thaiMatch) {
+      const day = Number(thaiMatch[1]);
+      const monthKey = thaiMatch[2].replace(/\./g, "");
+      const month = THAI_MONTH_MAP_FOR_FILENAME[monthKey];
+      const yy = toTwoDigitThaiBeYear(thaiMatch[3]);
+      if (day >= 1 && day <= 31 && month >= 1 && month <= 12 && yy) {
+        return `${String(day).padStart(2, "0")}-${String(month).padStart(2, "0")}-${yy}`;
+      }
+    }
+
+    // 2) ISO date: "2026-12-24"
+    const isoMatch = str.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      const yy = toTwoDigitThaiBeYear(isoMatch[1]);
+      const month = Number(isoMatch[2]);
+      const day = Number(isoMatch[3]);
+      if (day >= 1 && day <= 31 && month >= 1 && month <= 12 && yy) {
+        return `${String(day).padStart(2, "0")}-${String(month).padStart(2, "0")}-${yy}`;
+      }
+    }
+
+    // 3) Numeric DD/MM/YY(YY) or DD-MM-YY(YY): "24/12/69", "24-12-2569"
+    const dmyMatch = str.match(/(?:^|\D)(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:\D|$)/);
+    if (dmyMatch) {
+      const day = Number(dmyMatch[1]);
+      const month = Number(dmyMatch[2]);
+      const yy = toTwoDigitThaiBeYear(dmyMatch[3]);
+      if (day >= 1 && day <= 31 && month >= 1 && month <= 12 && yy) {
+        return `${String(day).padStart(2, "0")}-${String(month).padStart(2, "0")}-${yy}`;
+      }
+    }
+  }
+
+  if (fallbackDate instanceof Date && !Number.isNaN(fallbackDate.getTime())) {
+    return formatProductDateSlug(fallbackDate);
+  }
+  return "";
+}
+
+/**
+ * Builds a clean `.jpg` download filename for a product image card:
+ * `manowzab_<DD-MM-YY>_<itemId>[_tryon].jpg` (e.g. `manowzab_24-12-69_22.jpg`).
+ *
+ * @param {number|string} itemId
+ * @param {{ isTryon?: boolean, prefix?: string, dateLabel?: string, sessionTitle?: string, timestamp?: number|Date|null, fallbackNow?: Date }} [options]
+ * @returns {string}
+ */
+export function buildProductJpgFilename(
+  itemId,
+  {
+    isTryon = false,
+    prefix = "manowzab",
+    dateLabel = "",
+    sessionTitle = "",
+    timestamp = null,
+    fallbackNow = new Date(),
+  } = {}
+) {
   const safePrefix = String(prefix || "manowzab")
     .trim()
     .replace(/[^A-Za-z0-9_-]+/g, "_") || "manowzab";
@@ -657,7 +776,15 @@ export function buildProductJpgFilename(itemId, { isTryon = false, prefix = "man
   const safeId = Number.isFinite(num) && num > 0
     ? String(num)
     : String(itemId || "photo").trim().replace(/[^A-Za-z0-9_-]+/g, "_") || "photo";
-  return `${safePrefix}_${safeId}${isTryon ? "_tryon" : ""}.jpg`;
+
+  const dateSlug =
+    formatProductDateSlug(dateLabel) ||
+    formatProductDateSlug(sessionTitle) ||
+    formatProductDateSlug(timestamp) ||
+    formatProductDateSlug(fallbackNow);
+
+  const datePart = dateSlug ? `_${dateSlug}` : "";
+  return `${safePrefix}${datePart}_${safeId}${isTryon ? "_tryon" : ""}.jpg`;
 }
 
 /**
@@ -744,12 +871,20 @@ async function convertBlobToJpegBlob(blob, quality = 0.92) {
  */
 export async function downloadProductImageAsJpg(
   rawUrl,
-  { itemId = "photo", isTryon = false, filename = "", quality = 0.92 } = {}
+  {
+    itemId = "photo",
+    isTryon = false,
+    dateLabel = "",
+    sessionTitle = "",
+    timestamp = null,
+    filename = "",
+    quality = 0.92,
+  } = {}
 ) {
   const safeUrl = getSafeProductImageUrl(rawUrl);
   const rawName = typeof filename === "string" && filename.trim()
     ? filename.trim()
-    : buildProductJpgFilename(itemId, { isTryon });
+    : buildProductJpgFilename(itemId, { isTryon, dateLabel, sessionTitle, timestamp });
   const finalFilename = /\.jpe?g$/i.test(rawName)
     ? rawName.replace(/\.jpeg$/i, ".jpg")
     : `${rawName.replace(/\.[a-z0-9]+$/i, "")}.jpg`;

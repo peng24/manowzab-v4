@@ -648,6 +648,7 @@ async function downloadToastImage(itemId) {
     const res = await downloadProductImageAsJpg(url, {
       itemId: toast.itemId,
       isTryon: Boolean(toast.isTryon),
+      sessionTitle: systemStore.liveTitle || "",
     });
     if (res.ok) {
       toast.downloadSuccess = true;

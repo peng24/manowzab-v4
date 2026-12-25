@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.11',
+    date: '2026-12-25',
+    changes: {
+      improved: [
+        'ตั้งชื่อไฟล์ดาวน์โหลดรูปสินค้า `.jpg` เป็นรูปแบบ **`manowzab_<วันที่ พ.ศ.>_<รหัส>.jpg`** (เช่น `manowzab_24-12-69_22.jpg`) โดยดึงวันที่ตรงตามรอบไลฟ์นั้นอัตโนมัติครบทุกจุด (`productImageUtils.js`, `ProductPhotoGallery.vue`, `ProductPhotoToast.vue`, `ProductPhotoViewer.vue`, `StockGrid.vue`, `HistoryModal.vue` — ผ่านครบ **62 ไฟล์ / 1,268 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.10',
     date: '2026-12-25',
     changes: {
@@ -215,15 +224,6 @@ export const changelog = [
     changes: {
       added: [
         'รองรับ **ป้าย VIP ยอดซื้อจริงสะสม (เชื่อมจาก SalesPilot เฟส 3)** (`stores/customer.js`, `ChatPanel.vue`, `AddressPage.vue`, `ShippingManager.vue`) — อ่าน `address_book/{key}/salesStats` แบบ O(1) Memoized ไม่เพิ่ม Firebase Listener พร้อมโชว์ป้าย **💎/👑/⭐ ยอดซื้อจริง (฿)** ข้างชื่อลูกค้าในแชทไลฟ์สด (GPU-safe ไร้ blur/infinite animation), หน้ารายการจัดส่ง, และหน้าสมุดที่อยู่พร้อมตัวเลือกเรียงตาม **💰 ยอดซื้อจริงสูงสุด (SalesPilot)**',
-      ],
-    },
-  },
-  {
-    version: '5.16.3',
-    date: '2026-12-20',
-    changes: {
-      fixed: [
-        'แก้บั๊ก **ป๊อปอัปแจ้งเตือนรูปสินค้ามุมล่างซ้าย (`ProductPhotoToast.vue`) ค้างอยู่ที่ `1วิ`** ทั้งที่แถบนับถอยหลังหมดแล้ว — เปลี่ยนมาใช้ตัวคุมเวลาแบบไร้ Race (`createPhotoToastCountdown` ใน `productImageUtils.js`) การันตีปิดอัตโนมัติทันทีไม่ว่า `setTimeout` หรือ `setInterval` จะครบกำหนดก่อน, พร้อมล้างสถานะชี้เมาส์ค้างเมื่อเปิดขยายรูป (`Lightbox`) หรือสลับหน้าต่าง (`blur`/`mouseleave`) และซิงค์ปิดรายการที่หมดเวลาทันทีเมื่อกลับมาเปิดแท็บ (`visibilitychange`) (ผ่านครบ 56 ไฟล์ / 1,227 tests)',
       ],
     },
   },

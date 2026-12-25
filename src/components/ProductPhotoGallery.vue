@@ -56,6 +56,15 @@
           ✅ ปกติ
           <span class="ppg-pill-num">{{ galleryStats.clean }}</span>
         </button>
+        <button
+          type="button"
+          class="ppg-filter-pill pill-vacant"
+          :class="{ active: activeFilter === 'vacant' }"
+          @click="activeFilter = 'vacant'"
+        >
+          ✨ ว่าง
+          <span class="ppg-pill-num">{{ galleryStats.vacant }}</span>
+        </button>
       </div>
 
       <div class="ppg-tools-right">
@@ -65,7 +74,7 @@
             v-model="searchQuery"
             type="text"
             class="ppg-search-input"
-            placeholder="ค้นหา #เบอร์, ชื่อ, ไซส์, รูปซ้ำ..."
+            placeholder="ค้นหา #เบอร์, สี/ลาย (ฉลุ ดำ), ไซส์, ชื่อ..."
             @keydown.esc="searchQuery = ''"
           />
           <button
@@ -133,6 +142,29 @@
       </div>
     </div>
 
+    <!-- 🏷️ AI Visual Tag Quick-Filter Bar (auto-populated from Marqo-FashionSigLIP visualTags) -->
+    <div v-if="topVisualTags.length > 0" class="ppg-vtag-bar" role="group" aria-label="กรองตามสีและลายเสื้อ">
+      <span class="ppg-vtag-bar-label">🏷️ สี/ลาย:</span>
+      <button
+        v-for="entry in topVisualTags"
+        :key="entry.tag"
+        type="button"
+        class="ppg-vtag-filter-chip"
+        :class="{ active: activeVisualTag === entry.tag }"
+        @click="toggleVisualTag(entry.tag)"
+      >
+        {{ entry.tag }} <span class="ppg-pill-num">{{ entry.count }}</span>
+      </button>
+      <button
+        v-if="activeVisualTag"
+        type="button"
+        class="ppg-vtag-filter-clear"
+        @click="activeVisualTag = ''"
+      >
+        ล้างแท็ก
+      </button>
+    </div>
+
     <!-- Banner when session ID cannot save feedback (e.g. demo or empty) -->
     <div v-if="!canSaveFeedback" class="ppg-info-banner">
       <i class="fa-solid fa-circle-info"></i>
@@ -156,7 +188,7 @@
         }}
       </div>
       <button
-        v-if="activeFilter !== 'all' || searchQuery"
+        v-if="activeFilter !== 'all' || searchQuery || activeVisualTag"
         type="button"
         class="ppg-reset-btn"
         @click="resetFilters"
@@ -251,6 +283,21 @@
             >
               {{ item.owner || "ว่าง" }}
             </span>
+          </div>
+
+          <!-- 🏷️ AI Visual Attribute Tags -->
+          <div v-if="item.visualTags && item.visualTags.length > 0" class="ppg-card-vtags">
+            <button
+              v-for="tag in item.visualTags.slice(0, 4)"
+              :key="tag"
+              type="button"
+              class="ppg-card-vtag"
+              :class="{ active: activeVisualTag === tag }"
+              @click.stop="toggleVisualTag(tag)"
+              :title="`กรองเฉพาะเสื้อ ${tag}`"
+            >
+              {{ tag }}
+            </button>
           </div>
 
           <!-- Duplicate Cross-Link Pill (click to jump directly to the paired card!) -->
@@ -606,6 +653,7 @@ const emit = defineEmits(["feedback-change", "refresh"]);
 const feedbackMap = ref({});
 const isLoadingFeedback = ref(false);
 const activeFilter = ref("all");
+const activeVisualTag = ref("");
 const searchQuery = ref("");
 const density = ref(loadInitialDensity());
 const reportCopied = ref(false);
@@ -656,12 +704,31 @@ const galleryData = computed(() =>
 const allItems = computed(() => galleryData.value.items);
 const galleryStats = computed(() => galleryData.value.stats);
 
+const topVisualTags = computed(() => {
+  const counts = new Map();
+  for (const item of allItems.value) {
+    if (!Array.isArray(item.visualTags)) continue;
+    for (const tag of item.visualTags) {
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "th"))
+    .slice(0, 12)
+    .map(([tag, count]) => ({ tag, count }));
+});
+
 const filteredItems = computed(() =>
   filterPhotoGalleryItems(allItems.value, {
     filter: activeFilter.value,
     query: searchQuery.value,
+    visualTag: activeVisualTag.value,
   })
 );
+
+function toggleVisualTag(tag) {
+  activeVisualTag.value = activeVisualTag.value === tag ? "" : tag;
+}
 
 const itemsWithPhotoInFilter = computed(() =>
   filteredItems.value.filter((it) => it.hasPhoto)
@@ -762,6 +829,7 @@ async function handleRefresh() {
 
 function resetFilters() {
   activeFilter.value = "all";
+  activeVisualTag.value = "";
   searchQuery.value = "";
 }
 
@@ -1996,6 +2064,92 @@ defineExpose({
   margin-top: auto;
   font-size: 0.74rem;
   color: #64748b;
+}
+
+.ppg-filter-pill.pill-vacant.active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+
+.ppg-vtag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.ppg-vtag-bar-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-right: 2px;
+}
+
+.ppg-vtag-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.82);
+  color: #e2e8f0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ppg-vtag-filter-chip:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 116, 144, 0.28);
+}
+
+.ppg-vtag-filter-chip.active {
+  background: rgba(14, 165, 233, 0.28);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #e0f2fe;
+}
+
+.ppg-vtag-filter-clear {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  background: rgba(127, 29, 29, 0.3);
+  color: #fecaca;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ppg-card-vtags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.ppg-card-vtag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.78);
+  color: #cbd5e1;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.ppg-card-vtag.active {
+  border-color: rgba(56, 189, 248, 0.8);
+  background: rgba(14, 165, 233, 0.26);
+  color: #e0f2fe;
 }
 
 @media (max-width: 820px) {

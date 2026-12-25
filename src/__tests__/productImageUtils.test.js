@@ -290,6 +290,7 @@ describe("productImageUtils (Cloudflare R2 HTTPS safety & cancel preservation)",
       flagged: 3,
       duplicate: 2,
       clean: 1,
+      vacant: 4,
     });
 
     expect(filterPhotoGalleryItems(items, { filter: "flagged" }).map((i) => i.itemId)).toEqual([1, 3, 4]);

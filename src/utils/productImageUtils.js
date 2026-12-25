@@ -6,6 +6,8 @@
  * whenever a customer cancels or is cleared from a stock slot.
  */
 
+import { matchesGalleryVisualSearch } from "./visualTagSearchUtils";
+
 /**
  * Validates and returns a safe HTTPS image URL, or "" if invalid/unsafe.
  * @param {unknown} rawUrl
@@ -65,6 +67,15 @@ export function extractPreservedProductFields(item) {
   const updatedAt = Number(item.imageUpdatedAt);
   if ((safeImg || safeTryon) && Number.isFinite(updatedAt) && updatedAt > 0) {
     kept.imageUpdatedAt = updatedAt;
+  }
+  if (Array.isArray(item.visualTags)) {
+    const cleanTags = item.visualTags
+      .filter((t) => typeof t === "string" && t.trim())
+      .map((t) => t.trim())
+      .slice(0, 8);
+    if (cleanTags.length > 0) {
+      kept.visualTags = cleanTags;
+    }
   }
   return kept;
 }
@@ -359,6 +370,7 @@ export function buildPhotoGalleryItems(stockData, stockSize = 50, feedbackMap = 
     flagged: 0,
     duplicate: 0,
     clean: 0,
+    vacant: 0,
   };
 
   for (let id = 1; id <= effectiveSize; id++) {
@@ -366,6 +378,7 @@ export function buildPhotoGalleryItems(stockData, stockSize = 50, feedbackMap = 
     const imageUrl = getSafeProductImageUrl(raw.imageUrl);
     const tryonImageUrl = getSafeProductImageUrl(raw.tryonImageUrl);
     const hasPhoto = Boolean(imageUrl || tryonImageUrl);
+    const owner = typeof raw.owner === "string" ? raw.owner.trim() : "";
     const fb = fbMap[String(id)] || null;
     const isFlagged = Boolean(fb && Array.isArray(fb.reasons) && fb.reasons.length > 0);
     const isDuplicate = Boolean(isFlagged && fb.reasons.includes("duplicate"));
@@ -375,17 +388,22 @@ export function buildPhotoGalleryItems(stockData, stockSize = 50, feedbackMap = 
     if (isFlagged) stats.flagged++;
     else if (hasPhoto) stats.clean++;
     if (isDuplicate) stats.duplicate++;
+    if (!owner) stats.vacant++;
 
     const priceNum = Number(raw.price);
     const updatedNum = Number(raw.imageUpdatedAt);
+    const visualTags = Array.isArray(raw.visualTags)
+      ? raw.visualTags.filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim())
+      : [];
     items.push({
       itemId: id,
       imageUrl,
       tryonImageUrl,
       hasPhoto,
-      owner: typeof raw.owner === "string" ? raw.owner.trim() : "",
+      owner,
       price: Number.isFinite(priceNum) && priceNum > 0 ? priceNum : 0,
       details: typeof raw.details === "string" ? raw.details.trim() : "",
+      visualTags,
       queueCount: Array.isArray(raw.queue) ? raw.queue.length : 0,
       imageUpdatedAt: Number.isFinite(updatedNum) && updatedNum > 0 ? updatedNum : 0,
       feedback: fb,
@@ -403,10 +421,11 @@ export function buildPhotoGalleryItems(stockData, stockSize = 50, feedbackMap = 
  * @param {Array<Record<string, any>>} items
  * @param {{ filter?: string, query?: string }} options
  */
-export function filterPhotoGalleryItems(items, { filter = "all", query = "" } = {}) {
+export function filterPhotoGalleryItems(items, { filter = "all", query = "", visualTag = "" } = {}) {
   if (!Array.isArray(items)) return [];
   const q = typeof query === "string" ? query.trim().toLowerCase() : "";
   const numOnly = q.replace(/^#/, "");
+  const activeTag = typeof visualTag === "string" ? visualTag.trim() : "";
 
   return items.filter((item) => {
     if (filter === "with_photo" && !item.hasPhoto) return false;
@@ -414,6 +433,17 @@ export function filterPhotoGalleryItems(items, { filter = "all", query = "" } = 
     if (filter === "flagged" && !item.isFlagged) return false;
     if (filter === "duplicate" && !item.isDuplicate) return false;
     if (filter === "clean" && (!item.hasPhoto || item.isFlagged)) return false;
+    if (filter === "vacant" && Boolean(item.owner)) return false;
+
+    if (activeTag) {
+      const tags = Array.isArray(item.visualTags) ? item.visualTags : [];
+      const hasTag =
+        tags.includes(activeTag) ||
+        (activeTag === "ฉลุ" && tags.includes("ลายลูกไม้")) ||
+        (activeTag === "ลายลูกไม้" && tags.includes("ฉลุ")) ||
+        Boolean(item.details && item.details.includes(activeTag));
+      if (!hasTag) return false;
+    }
 
     if (!q) return true;
     const idStr = String(item.itemId);
@@ -424,10 +454,7 @@ export function filterPhotoGalleryItems(items, { filter = "all", query = "" } = 
       return false;
     }
 
-    if (idStr === numOnly || idStr.includes(numOnly)) return true;
-    if (item.owner && item.owner.toLowerCase().includes(q)) return true;
-    if (item.details && item.details.toLowerCase().includes(q)) return true;
-    if (item.price && String(item.price) === numOnly) return true;
+    if (matchesGalleryVisualSearch(item, q)) return true;
 
     const fb = item.feedback;
     if (fb) {

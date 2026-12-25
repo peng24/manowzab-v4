@@ -17,6 +17,7 @@ import {
 } from "./chatParserUtils";
 import { normalizeCustomerName, isProxyUid } from "./deliverySync";
 import { isOutstandingBooking } from "./deliveryState";
+import { isVisualGarmentInquiry, searchStockByVisualQuery } from "./visualTagSearchUtils";
 
 // ── Pre-compiled Module-Scope Regexes (Zero Catastrophic Backtracking) ──
 
@@ -198,6 +199,7 @@ export function isSmartQuestionText(rawText) {
   if (YESTERDAY_INQUIRY_REGEX.test(text) && (/\?|ไหม|มั้ย|อะไร|กี่|เท่าไหร่|เท่าไร|\d+/.test(text))) {
     return true;
   }
+  if (isVisualGarmentInquiry(text)) return true;
   return false;
 }
 
@@ -843,6 +845,47 @@ export function resolveSmartAnswer(chat, context = {}) {
       pills: profilePills,
       fingerprint: `profile:${customerName}:${portfolio.hasAddress ? 1 : 0}:${portfolio.paymentType || ""}:${portfolio.contactChannel || ""}:${portfolio.totalAccumulatedCount}`,
     };
+  }
+
+  // ── Category 6: Visual Attribute Search ("ตัวฉลุดำอก44ยังอยู่ไหมค่ะ", "มะระ เอาสีแดง 20บาท") ──
+  if (isVisualGarmentInquiry(normalizedText)) {
+    const matches = searchStockByVisualQuery(stockData, normalizedText, { limit: 3, minScore: 3.0 });
+    if (matches.length > 0) {
+      const top = matches[0];
+      const topStatus = top.isVacant ? "✅ ยังว่าง" : `❌ ${top.owner}จองแล้ว`;
+      const headline =
+        matches.length === 1
+          ? `🔍 เจอเสื้อตรงลักษณะ: #${top.itemId} (${topStatus})`
+          : `🔍 เจอเสื้อคล้าย ${matches.length} ตัว • ตรงสุด #${top.itemId} (${topStatus})`;
+
+      const subParts = [];
+      if (top.price > 0) subParts.push(`฿${top.price}`);
+      if (top.details) subParts.push(top.details);
+      if (top.matchedTags.length > 0) subParts.push(`🏷️ ${top.matchedTags.join(" · ")}`);
+
+      const visualPills = matches.map((m) => ({
+        text: m.isVacant
+          ? `#${m.itemId} ✅ ว่าง${m.price > 0 ? ` (${m.price}฿)` : ""}`
+          : `#${m.itemId} ❌ ${m.owner}${m.price > 0 ? ` (${m.price}฿)` : ""}`,
+        tone: m.isVacant ? "emerald" : "rose",
+        action: "jump-to-item",
+        itemId: m.itemId,
+      }));
+
+      return {
+        category: "visual-search",
+        categoryLabel: "ค้นจากลักษณะเสื้อ",
+        icon: "🔍",
+        tone: top.isVacant ? "emerald" : "amber",
+        customerName,
+        customerUid,
+        itemId: top.itemId,
+        headline,
+        subline: subParts.join(" • "),
+        pills: visualPills,
+        fingerprint: `visual:${matches.map((m) => `${m.itemId}-${m.owner || "free"}-${m.price}`).join(",")}`,
+      };
+    }
   }
 
   return null;

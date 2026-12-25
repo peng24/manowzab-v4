@@ -1,6 +1,6 @@
 {
-  "version": "26.12.7",
+  "version": "26.12.8",
   "date": "2026-12-25",
-  "summary": "อัปเกรด Manowzab Live Price AI (v1.6.8) ระบบทวนสินค้าอัจฉริยะ 4 เสาหลัก (Recap Reconciliation + DINOv2-Small…",
-  "builtAt": "2026-12-25T04:43:15.414Z"
+  "summary": "อัปเกรด Manowzab Live Price AI (v1.6.9) สลับโมเดลจำหน้าตาเสื้อผ้าเป็น Marqo-FashionSigLIP INT8 ONNX (768 มิติ…",
+  "builtAt": "2026-12-25T05:18:38.853Z"
 }

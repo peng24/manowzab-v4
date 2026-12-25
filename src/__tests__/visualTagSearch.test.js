@@ -97,6 +97,30 @@ describe("Visual Attribute Tag Search & Customer Description Matching", () => {
     expect(answer.tone).toBe("emerald");
   });
 
+  it("shows green checkmark (NOT ❌) when the matched item is already booked by the SAME customer", () => {
+    const stockOwnedByMara = {
+      ...DEC24_SAMPLE_STOCK,
+      "15": { ...DEC24_SAMPLE_STOCK["15"], owner: "มะระ" },
+    };
+    const answer = resolveSmartAnswer(
+      {
+        text: "มะระ เอาสีแดง 20บาท",
+        displayName: "Manowzab",
+        proxyCustomerName: "มะระ",
+        isAdmin: true,
+      },
+      { stockData: stockOwnedByMara }
+    );
+    expect(answer).not.toBeNull();
+    expect(answer.itemId).toBe(15);
+    expect(answer.tone).toBe("emerald");
+    expect(answer.headline).toContain("✅ มะระได้แล้ว");
+    expect(answer.headline).not.toContain("❌");
+    expect(answer.pills[0].tone).toBe("emerald");
+    expect(answer.pills[0].text).toContain("✅ มะระ");
+    expect(answer.pills[0].text).not.toContain("❌");
+  });
+
   it("matches 'เสื้อแขนกุดสีดำยังว่างไหม' to #25 (vacant black sleeveless)", () => {
     const matches = searchStockByVisualQuery(DEC24_SAMPLE_STOCK, "เสื้อแขนกุดสีดำยังว่างไหม");
     expect(matches[0].itemId).toBe(25);

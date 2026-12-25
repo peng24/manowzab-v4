@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.12',
+    date: '2026-12-25',
+    changes: {
+      fixed: [
+        'แก้การ์ด **Smart Answer ค้นจากลักษณะเสื้อ** (`smartAnswerUtils.js`) เมื่อเจ้าของสินค้าเป็น **ลูกค้าคนเดียวกันกับคนในแชท/โน้ต** (เช่น `มะระ`) ให้แสดง **`✅ มะระได้แล้ว`** และป้ายสีเขียวแทน `❌` สีแดง (ยังคงแสดง `❌` เฉพาะตอนเป็นคนอื่นจอง — ผ่านครบ **62 ไฟล์ / 1,269 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.11',
     date: '2026-12-25',
     changes: {
@@ -215,15 +224,6 @@ export const changelog = [
       ],
       improved: [
         'ติด Emoji ระดับลูกค้าหน้าชื่อครบทุกหน้าจอหลัก (`ChatPanel.vue`, `StockItemCard.vue`, `StockGrid.vue`, `ShippingManager.vue`, `AddressPage.vue`, `HistoryModal.vue`, `Dashboard.vue`, `LiveSummaryModal.vue`) พร้อมปรับป้ายยอดซื้อหลังชื่อให้กระชับไม่ซ้ำ Emoji และคง `v-memo` + สไตล์ GPU-safe 60fps (ผ่านครบ 57 ไฟล์ / 1,233 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.17.0',
-    date: '2026-12-21',
-    changes: {
-      added: [
-        'รองรับ **ป้าย VIP ยอดซื้อจริงสะสม (เชื่อมจาก SalesPilot เฟส 3)** (`stores/customer.js`, `ChatPanel.vue`, `AddressPage.vue`, `ShippingManager.vue`) — อ่าน `address_book/{key}/salesStats` แบบ O(1) Memoized ไม่เพิ่ม Firebase Listener พร้อมโชว์ป้าย **💎/👑/⭐ ยอดซื้อจริง (฿)** ข้างชื่อลูกค้าในแชทไลฟ์สด (GPU-safe ไร้ blur/infinite animation), หน้ารายการจัดส่ง, และหน้าสมุดที่อยู่พร้อมตัวเลือกเรียงตาม **💰 ยอดซื้อจริงสูงสุด (SalesPilot)**',
       ],
     },
   },

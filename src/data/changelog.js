@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.7',
+    date: '2026-12-25',
+    changes: {
+      added: [
+        'อัปเกรด **Manowzab Live Price AI (`v1.6.8`) ระบบทวนสินค้าอัจฉริยะ 4 เสาหลัก (Recap Reconciliation + DINOv2-Small INT8 ONNX Garment Re-ID)** — ซิงค์รายการที่ลูกค้าจองแล้วจาก Firebase แบบ Real-Time เพื่อล็อกราคา/สเปก/รูปของตัวที่จองแล้วและข้ามตัวจองไปหาตัวว่างถัดไปอัตโนมัติ, ตรวจสอบราคา-ไซส์เทียบระหว่างรอบแรกกับรอบทวนด้วย **Multi-Pass Evidence Scoring + Voting** (แยกลดราคาจริงออกจากซับเพี้ยน และซ่อมสเปกรอบแรกที่ความมั่นใจต่ำด้วยรอบทวนที่ชัดกว่า), เพิ่ม **Cross-Modal Visual Gate** ใช้ภาพช่วยเช็กซับก่อนแก้ราคา/ไซส์, และเสริม **DINOv2-Small INT8 ONNX** (`garment_reid.py`, 24.4 MB, crash-isolated) แยกเสื้อตัวเดียวกันที่แขวนเอียงออกจากเสื้อคนละตัวได้แม่นยำกว่าเดิมมาก (ผ่านครบ AI `175/175` tests + Web `61 ไฟล์ / 1,260 tests`)',
+      ],
+    },
+  },
+  {
     version: '26.12.6',
     date: '2026-12-25',
     changes: {
@@ -210,15 +219,6 @@ export const changelog = [
     changes: {
       added: [
         'เพิ่ม **หน้าแบนเนอร์รายละเอียดไลฟ์สดพื้นหลังโปร่งใสสำหรับ CameraFi Live (`/banner/`)** (`banner/index.html`, `src/banner-main.js`, `src/assets/banner.css`, `src/utils/bannerDateUtils.js`, `src/assets/line-qr-manowzab.png`) — ดีไซน์การ์ดบูติกโมเดิร์นคมชัดสูง พื้นหลังโปร่งใส 100% ไร้การล็อกอินและปรับสเกลอัตโนมัติตามกรอบ Web Overlay ทุกขนาด ครบทั้ง **วันที่ไทย พ.ศ. เปลี่ยนอัตโนมัติตามเวลาประเทศไทย (`Asia/Bangkok`)**, เบอร์โทร **`095-155-5706`**, LINE Official **`@ManowZab`** และ **QR Code แอดไลน์ขนาดใหญ่สแกนง่าย** พร้อมรองรับพารามิเตอร์เสริม `?date=`, `?theme=dark`, `?preview=dark|checker` และปกป้องเส้นทางใน `vite.config.js` (`navigateFallbackDenylist`) ครบ **56 ไฟล์ / 1,225 tests**',
-      ],
-    },
-  },
-  {
-    version: '5.15.5',
-    date: '2026-12-19',
-    changes: {
-      improved: [
-        'เปิดใช้งาน **การจับรูปสินค้า 3:4 แบบ Crash-Isolated เป็นค่าเริ่มต้น** ใน **Manowzab Live Price AI (`v1.6.6`)** (`run_live_launcher.py`, `run_live_realtime.bat`) พร้อมคงหน้า Clean Dashboard 1-Enter Quick Start, แสดงสถานะ **`☁️ Cloudflare R2`** ตั้งแต่หน้าแรก, วางลิงก์/วันที่ตรงหน้าเมนูหลัก และเลือกไลฟ์ล่าสุด 1–5 ในโหมดย้อนหลัง (ยังปิดแคปรูปชั่วคราวได้ทันทีด้วยปุ่ม `c` หรือแฟล็ก `--no-capture-images`)',
       ],
     },
   },

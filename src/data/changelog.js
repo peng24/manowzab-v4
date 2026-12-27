@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.14',
+    date: '2026-12-27',
+    changes: {
+      improved: [
+        'เสริมเกราะ **Zero Dropped Live Chat** (`src/composables/useChatProcessor.js`) — บังคับ `await` หน้า `sendMessageToFirebase()` ครบทุกเส้นทางแชทแอดมิน (`admin-ban`, `admin-unban`, `admin-stopword`, `admin-yesterday-note`, `admin-note`) เพื่อให้ระบบ Retry ลองส่งซ้ำอัตโนมัติหากเน็ตสะดุด พร้อมเพิ่ม Unit Test คุมครบทุกประเภทข้อความ (**62 ไฟล์ / 1,272 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.13',
     date: '2026-12-27',
     changes: {

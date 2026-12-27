@@ -520,7 +520,7 @@ export function useChatProcessor() {
           bannedBy: displayName || realName || "Admin",
         });
 
-        chatStore.sendMessageToFirebase(sessionVideoId, {
+        await chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id || `ban-cmd-${Date.now()}`,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -549,7 +549,7 @@ export function useChatProcessor() {
         const targetName = unbanMatch[1].trim().replace(/^@/, "");
         await blacklistStore.unbanUser(targetName);
 
-        chatStore.sendMessageToFirebase(sessionVideoId, {
+        await chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id || `unban-cmd-${Date.now()}`,
           text: msg,
           messageRuns: getMessageRuns(),
@@ -580,7 +580,7 @@ export function useChatProcessor() {
       !isCancellationRequest(normalizedMsg) &&
       !/\d/.test(normalizedMsg)
     ) {
-      chatStore.sendMessageToFirebase(sessionVideoId, {
+      await chatStore.sendMessageToFirebase(sessionVideoId, {
         id: item.id,
         text: msg,
         messageRuns: getMessageRuns(),
@@ -617,7 +617,7 @@ export function useChatProcessor() {
         ? nicknameStore.getPhoneticName(null, customerName)
         : phoneticName;
 
-      chatStore.sendMessageToFirebase(sessionVideoId, {
+      await chatStore.sendMessageToFirebase(sessionVideoId, {
         id: item.id,
         text: msg,
         messageRuns: getMessageRuns(),
@@ -645,7 +645,7 @@ export function useChatProcessor() {
     if (isAdmin && isAdminSizeSelectionNote(normalizedMsg)) {
       const customerName = extractAdminCustomerName(normalizedMsg);
       if (customerName) {
-        chatStore.sendMessageToFirebase(sessionVideoId, {
+        await chatStore.sendMessageToFirebase(sessionVideoId, {
           id: item.id,
           text: msg,
           messageRuns: getMessageRuns(),

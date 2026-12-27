@@ -17,6 +17,7 @@
 9. **No `'TH Sarabun New'`:** ห้ามใส่ในใบปะหน้า (`labelHtmlBuilder.js` / `ShippingLabelModal.vue`) ใช้ `'Sarabun', 'Kanit', 'Leelawadee UI', 'Tahoma', sans-serif`
 10. **LINE OA Free-Only & Rich Menu OFF:** ใช้ Reply Token ฟรี 100% (ห้าม Push/Broadcast), คง Rich Menu ปิดไว้ตามคำสั่งแม่ค้า, ส่ง Auto-CF เข้าแชท YouTube เฉพาะลูกค้าที่จับคู่ชื่อแล้วเท่านั้น
 11. **60fps GPU Guards:** ห้าม `backdrop-filter: blur(...)` บน overlay/modal/header, ห้าม CSS `infinite` animation, ใช้ Lenis `autoRaf: false` และห้าม `watch(stockData, ..., { deep: true })`
+12. **Zero Dropped Live Chat:** แชทสดทุกข้อความจาก YouTube (ยกเว้น AI ตั้งราคาและไลฟ์ที่สลับไปแล้ว) ต้องผ่าน `await chatStore.sendMessageToFirebase()` และแสดงบนหน้าจอ 100% ห้าม `return` ข้ามก่อนส่งแชทเด็ดขาด
 
 ---
 

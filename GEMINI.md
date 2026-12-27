@@ -17,6 +17,7 @@
 9. **No `'TH Sarabun New'`:** Never include `'TH Sarabun New'` in thermal label CSS (`labelHtmlBuilder.js` / `ShippingLabelModal.vue`); use `'Sarabun', 'Kanit', 'Leelawadee UI', 'Tahoma', sans-serif`.
 10. **LINE OA Free-Only & Rich Menu OFF:** Reply Token only (zero Push/Broadcast); keep Rich Menu **disabled** per shop owner request; never auto-post unmatched LINE users to YouTube live chat.
 11. **60fps GPU Guardrails:** Zero `backdrop-filter: blur(...)` on overlays/modals/headers, zero `infinite` CSS animations, Lenis `autoRaf: false` on-demand rAF, no `watch(stockData, ..., { deep: true })`.
+12. **Zero Dropped Live Chat:** Every real YouTube live chat message (except silent AI price updates and switched-session stale items) MUST reach `await chatStore.sendMessageToFirebase()` and display in Live Chat — NEVER `return` early before dispatching chat.
 
 ---
 

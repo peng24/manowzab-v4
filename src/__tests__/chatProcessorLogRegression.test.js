@@ -427,4 +427,25 @@ describe('actual chat processor log safety', () => {
     expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(false);
     state.nick.nicknames = {};
   });
+
+  it('guarantees EVERY live chat message (customer & admin across all intents) is dispatched to Firebase chat without silent drops', async () => {
+    const samples = [
+      ['ทักทาย', false],
+      ['สมฤทธิ์ สีเหลืองคอจีน', true],
+      ['สมฤทธิ์ ส่งเลย', true],
+      ['12 สมฤทธิ์', true],
+      ['รอแปป', true],
+      ['มะระ เมื่อวาน 39', true],
+      ['ยกเลิก 999', false],
+      ['จอง 15 ไม่เอา 12', false],
+      ['ส่งเลยนาว', false],
+      ['วันที่ 1 ม.ค. 69 12', false],
+    ];
+    for (const [text, isAdmin] of samples) {
+      state.chat.sendMessageToFirebase.mockClear();
+      await process(text, isAdmin);
+      expect(state.chat.sendMessageToFirebase).toHaveBeenCalledTimes(1);
+      expect(state.chat.sendMessageToFirebase.mock.calls[0][1].text).toBe(text);
+    }
+  });
 });

@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v26.12.13 — แก้คำสั่งแอดมินแจ้งส่งแทนลูกค้า (`"สมฤทธิ์ ส่งเลย"`) หายจากแชทสดและไม่ตั้งรอบส่ง (`useChatProcessor.js`: รวมคีย์ `UC...` + `@handle` ใน `nameToUidMap`, ห้าม early `return` ก่อน `sendMessageToFirebase`) — 2026-12-27 (Web 62 Files / 1,271 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v26.12.14 — เสริมเกราะ Zero Dropped Live Chat (`await sendMessageToFirebase` ครบทุก branch ใน `useChatProcessor.js` + กฎเหล็กทุกไฟล์กฎ + เทสคุม 10 ประเภทแชท) — 2026-12-27 (Web 62 Files / 1,272 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 

@@ -20,6 +20,7 @@
 10. **No `'TH Sarabun New'` in Thermal Labels:** ห้ามใส่ `'TH Sarabun New'` ใน `font-family` ของใบปะหน้า (ทำให้สระไทยหดเล็กลง 35% บน Windows) ให้ใช้ `'Sarabun', 'Kanit', 'Leelawadee UI', 'Tahoma', sans-serif`
 11. **LINE OA Rich Menu Stays OFF:** ปิด Rich Menu ของ LINE OA ไว้ตามคำสั่งแม่ค้า (ลูกค้าหาช่องพิมพ์ไม่เจอ) — ห้ามเปิดกลับเองโดยไม่สั่ง และห้ามใช้ LINE Push/Broadcast API (ใช้ Reply Token ฟรี 100% เท่านั้น)
 12. **Zero GPU Bottlenecks:** ห้ามใช้ `backdrop-filter: blur(...)` บน Modal overlay/SweetAlert2/แถบลอย/sticky header และ **ห้ามใช้แอนิเมชัน CSS `infinite`** ที่วิ่งค้างตลอดเวลา (คุมโดย `gpuCompositingGuards.test.js`)
+13. **Zero Dropped Live Chat:** แชทสดทุกข้อความจาก YouTube Live Chat (ยกเว้นเสียง AI ตั้งราคา `isVoiceChat`/`isPriceAnnouncementMessage` และข้อความค้างจากไลฟ์ที่สลับไปแล้ว) **ต้องแสดงบนช่องแชทสด 100%** — ห้าม `return;` ก่อน `await chatStore.sendMessageToFirebase()` และต้อง `await` ทุกจุดใน `useChatProcessor.js` เพื่อให้ระบบ Retry ทำงานครบทุกข้อความ
 
 ---
 

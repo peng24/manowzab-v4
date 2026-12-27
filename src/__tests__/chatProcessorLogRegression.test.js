@@ -389,4 +389,42 @@ describe('actual chat processor log safety', () => {
     expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(false);
     expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('system/shipping/'))).toBe(false);
   });
+
+  it('never drops admin proxy shipping ("สมฤทธิ์ ส่งเลย") when nicknames has both UC... and @handle for the same customer', async () => {
+    state.nick.nicknames = {
+      UC_somrit_123456: { nick: 'สมฤทธิ์', realName: '@somrit_handle' },
+      '@somrit_handle': { nick: 'สมฤทธิ์', realName: '@somrit_handle' },
+    };
+    processor = useChatProcessor();
+    state.update.mockClear();
+    state.chat.sendMessageToFirebase.mockClear();
+
+    const sameCustomerMsg = await process('สมฤทธิ์ ส่งเลย', true);
+    expect(sameCustomerMsg).toMatchObject({
+      text: 'สมฤทธิ์ ส่งเลย',
+      type: 'shipping',
+      proxyCustomerName: 'สมฤทธิ์',
+    });
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(true);
+    state.nick.nicknames = {};
+  });
+
+  it('skips auto-ship on genuine duplicate UC... channels for "สมฤทธิ์ ส่งเลย" while STILL displaying the chat message', async () => {
+    state.nick.nicknames = {
+      UC_somrit_111111: { nick: 'สมฤทธิ์', realName: '@somrit_one' },
+      UC_somrit_222222: { nick: 'สมฤทธิ์', realName: '@somrit_two' },
+    };
+    processor = useChatProcessor();
+    state.update.mockClear();
+    state.chat.sendMessageToFirebase.mockClear();
+
+    const dupCustomerMsg = await process('สมฤทธิ์ ส่งเลย', true);
+    expect(dupCustomerMsg).toMatchObject({
+      text: 'สมฤทธิ์ ส่งเลย',
+      type: 'shipping',
+      proxyCustomerName: 'สมฤทธิ์',
+    });
+    expect(state.update.mock.calls.some(([ref]) => ref.path.startsWith('delivery_customers/'))).toBe(false);
+    state.nick.nicknames = {};
+  });
 });

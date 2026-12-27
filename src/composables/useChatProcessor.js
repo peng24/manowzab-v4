@@ -1,4 +1,4 @@
-import { sameBuyer } from "../utils/bookingIdentity";
+import { isChannel, sameBuyer } from "../utils/bookingIdentity";
 import { useStockStore } from "../stores/stock";
 import { useChatStore } from "../stores/chat";
 import { useSystemStore } from "../stores/system";
@@ -172,15 +172,58 @@ export function useChatProcessor() {
 
   // 🚀 Phase 1.3: Memoized name→uid reverse lookup (computed — recomputes only when nicknames change)
   // แทนที่ getNameToUidMap() ที่ O(n) ทุกครั้งที่มี shipping message
+  // 🛡️ Same-Person Alias Guard: CustomerQuickEditModal writes BOTH `nicknames/{UC...}` and `nicknames/{@handle}`
+  // for the same customer. Collapse same-person aliases to their canonical `UC...` Channel ID instead of marking
+  // them `null` (duplicate), and only mark `null` when two genuinely distinct YouTube accounts share a nickname.
   const nameToUidMap = computed(() => {
-    const map = Object.create(null);
+    const grouped = Object.create(null);
     const data = nicknameStore.nicknames || {};
     Object.keys(data).forEach((uid) => {
       const entry = data[uid];
       const nick = typeof entry === "object" ? entry?.nick : entry;
-      if (nick) {
-        const key = String(nick).trim().toLowerCase();
-        map[key] = key in map ? null : uid;
+      if (!nick) return;
+      const key = String(nick).trim().toLowerCase();
+      const realName = typeof entry === "object" ? String(entry?.realName || "").trim() : "";
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push({ uid, realName });
+    });
+
+    const map = Object.create(null);
+    Object.keys(grouped).forEach((key) => {
+      const entries = grouped[key];
+      const channelEntries = entries.filter((e) => isChannel(e.uid));
+      const otherEntries = entries.filter((e) => !isChannel(e.uid));
+
+      if (channelEntries.length > 1) {
+        // Two genuinely distinct YouTube Channel IDs share this nickname
+        map[key] = null;
+        return;
+      }
+
+      if (channelEntries.length === 1) {
+        const primary = channelEntries[0];
+        const primaryReal = primary.realName.toLowerCase();
+        const hasConflictingHandle = otherEntries.some((other) => {
+          if (!other.uid.startsWith("@") || !primaryReal) return false;
+          const otherUidNorm = other.uid.toLowerCase();
+          const otherRealNorm = other.realName.toLowerCase();
+          return otherUidNorm !== primaryReal && otherRealNorm !== primaryReal;
+        });
+        map[key] = hasConflictingHandle ? null : primary.uid;
+        return;
+      }
+
+      // No UC... Channel IDs: check if distinct @handles conflict
+      const handles = new Set();
+      otherEntries.forEach((e) => {
+        if (e.uid.startsWith("@")) handles.add(e.uid.toLowerCase());
+        else if (e.realName.startsWith("@")) handles.add(e.realName.toLowerCase());
+      });
+      if (handles.size > 1) {
+        map[key] = null;
+      } else {
+        const preferred = otherEntries.find((e) => e.uid.startsWith("@")) || otherEntries[0];
+        map[key] = preferred ? preferred.uid : undefined;
       }
     });
     return map;
@@ -1177,16 +1220,18 @@ export function useChatProcessor() {
           let foundUid = nameToUidMap.value[autoShipName.toLowerCase()];
           if (foundUid === null) {
             Toast.fire({ icon: "warning", title: "ชื่อซ้ำ กรุณาเลือกลูกค้าจากหน้าจัดส่ง" });
-            return;
+            // 🛡️ Never return early before sendMessageToFirebase — live chat MUST still display and voice this message!
+            autoShipName = "";
+          } else {
+            if (!foundUid) {
+              foundUid =
+                "manual-" +
+                Date.now() +
+                "-" +
+                Math.random().toString(36).substring(2, 5);
+            }
+            autoShipUid = foundUid;
           }
-          if (!foundUid) {
-            foundUid =
-              "manual-" +
-              Date.now() +
-              "-" +
-              Math.random().toString(36).substring(2, 5);
-          }
-          autoShipUid = foundUid;
         } else {
           // Admin typed a shipping keyword without a valid customer name → never create fake customer!
           autoShipName = "";

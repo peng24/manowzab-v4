@@ -925,3 +925,18 @@ description: Mandatory verification checklist after every code change
   3. แยกตัวเลข `#banner-phone` เป็น `<span>` ย่อยตามเครื่องหมาย `-` ใน `src/banner-main.js` เพื่อกัน `WKWebView` native phone detector ไม่ให้หุ้มแท็ก `<a>` ซ้ำ
   4. ขยายและเพิ่มคอนทราสต์ QR Code LINE บนแถวที่ 3 (`banner/index.html`, `src/assets/banner.css`, `src/banner-main.js`, `src/assets/line-qr-manowzab.png`): ขยายจาก `132×132` ➔ ป้ายสติกเกอร์ขอบมิ้นต์+ขาว `210×210` (รูป QR `196×196` พื้นที่ใหญ่ขึ้น `2.2×`) และปรับสีจุด QR จากเขียวอ่อน `#12CA5D` ➔ เขียวมรกตเข้ม `#0A381B` บนพื้นขาว `#FFFFFF` (คงพิกัดจุด QR เดิม 100%) เพื่อกันการบีบอัดภาพ H.264 4:2:0 ของ YouTube Live และสแกนผ่านจอมือถือได้ง่ายขึ้น
 - **ผลตรวจ Automated**: `bannerOverlay.test.js` + `benchmark.test.js` + Full Vitest suite (61/61 files, 1,257 tests) **✓ ผ่านครบ** และ `npm run build` **✓ ผ่าน**
+
+## 📸 ผลตรวจแก้ระบบจับภาพไลฟ์แนวตั้ง 1080p (`live-product-capture-ai v1.7.2`, 2026-12-28)
+
+- **ปัญหาที่วิเคราะห์จากไลฟ์สด 27 ธ.ค. 69 (`GACOlp6MsQY`, แจ้งปัญหา 17 รายการ / 70 ตัว)**:
+  1. ราวว่างแนวตั้ง (`#27, #48, #50, #70`) เล็ดลอดเพราะเสาไม้บังตรงกลางราวและราวแขวนด้านหลังมีสี/เส้นตั้งเยอะ
+  2. แม่ค้าใส่เสื้อยืดแขนสั้นยืนเขียนป้ายหน้ากล้อง (`#7, #39, #42, #65, #68`) ทำให้ `skin_ratio` ต่ำกว่าเกณฑ์เสื้อกล้าม และเฟรมคนยืนนิ่งแย่งที่ใน Stage-B shortlist หมด
+  3. รูปซ้ำตัวเก่าข้ามรายการ (`#22` ซ้ำ `#21`, `#32` ซ้ำ `#30`) และขยับเบลอ (`#14, #17, #59, #63`)
+- **สิ่งที่แก้ไข (`smart_frame_selector.py`, `video_frame_buffer.py`, `tests/test_recap_reconciliation_and_reid.py`, `src/version.py`)**:
+  1. เพิ่ม `vertical_empty_wood_stand` ใน `is_empty_rack` (ยืนยัน 4/4 TP, 0/116 FP บนชุดภาพจริง 24 + 27 ธ.ค.)
+  2. แก้ `YoloPoseAnalyzer` ทั้ง 2 ด้าน: ข้ามสติกเกอร์บนแบนเนอร์, แยก `real_front_face` จากหูหลอกบนไม้แขวน (`0/102` FP), และเพิ่ม `vertical_clothed_seller` (`5/5` TP)
+  3. เพิ่ม Stage-B Occlusion Starvation Rescue Sweep + ผ่อนคลาย `is_steady_closeup` สำหรับเสื้อตัวใหญ่นิ่ง
+  4. เพิ่ม Catalog-Aware Semantic Duplicate Suppression (`recent_catalog_fps` `#N-1..#N-5` + `reid_encoder`) และ Duplicate-Starvation Rescue ที่เทียบกับ `catalog_refs` ตรงๆ พร้อม `has_distinct_clean` ไร้ dead-zone (`m_hyb < 0.76 & m_sem < 0.84`)
+- **ผลตรวจ Automated & Repair**:
+  - `python -m unittest discover -s tests -q`: **✓ 180/180 Tests ผ่าน (OK, skipped=1)**
+  - ซ่อมรูปจริงทั้ง 16 รายการของ 27 ธ.ค. 69 + ตรวจด้วยตาครบทุกใบ + อัปขึ้น R2/Firebase (`21/21` รายการจองไม่ถูกกระทบ) + เคลียร์ `capture_feedback` ครบ `17/17` รายการ

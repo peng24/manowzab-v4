@@ -118,6 +118,12 @@ import { useAutoCleanup } from "./composables/useAutoCleanup"; // ✅ Import Aut
 
 import { usePullToRefresh } from "./composables/usePullToRefresh"; // ✅ Import Pull to Refresh
 import { ttsService } from "./services/TextToSpeech"; // ✅ Import TTS Service
+import {
+  BRIDGE_EXT_SOURCE,
+  BRIDGE_WEB_SOURCE,
+  shouldAcceptBridgeMessage,
+  normalizeBridgeChatPayload,
+} from "./utils/chatBridgeUtils";
 import { useAudio } from "./composables/useAudio"; // ✅ Import useAudio
 import Header from "./components/Header.vue";
 import StockGrid from "./components/StockGrid.vue";
@@ -188,7 +194,7 @@ provide("openShippingManager", () => (showShippingManager.value = true));
 provide("openPhoneticManager", () => (showPhoneticManager.value = true));
 
 // ✅ Active Price Detector Voice Listener Watcher
-const { initManowPriceVoiceListener } = useChatProcessor();
+const { initManowPriceVoiceListener, processMessage } = useChatProcessor();
 let voiceListenerUnsub = null;
 
 watch(
@@ -433,14 +439,94 @@ function startAppListeners() {
 
 }
 
+function postBridgeAck(extra = {}) {
+  try {
+    window.postMessage(
+      {
+        source: BRIDGE_WEB_SOURCE,
+        type: "BRIDGE_ACK",
+        payload: {
+          currentVideoId: systemStore.currentVideoId || "",
+          liveTitle: systemStore.liveTitle || "",
+          isConnected: systemStore.isConnected === true,
+          isAuthenticated: authStore.isAuthenticated === true,
+          needsBoard: !systemStore.currentVideoId || systemStore.currentVideoId === "demo",
+          ...extra,
+        },
+      },
+      window.location.origin,
+    );
+  } catch {
+    // ignore postMessage restrictions
+  }
+}
+
+async function handleChatBridgeMessage(event) {
+  if (event.source !== window) return;
+  const msg = event.data;
+  if (!msg || msg.source !== BRIDGE_EXT_SOURCE) return;
+
+  if (msg.type === "BRIDGE_STATUS" || msg.type === "BRIDGE_PING") {
+    const p = msg.payload || {};
+    systemStore.updateChatBridgeStatus({
+      connected: p.connected !== false,
+      mode: p.mode || systemStore.chatBridge.mode || "auto",
+      ytTabCount: Number(p.ytTabCount) || 0,
+    });
+    postBridgeAck();
+    return;
+  }
+
+  if (msg.type === "YT_CHAT_MESSAGE") {
+    const payload = msg.payload || {};
+    const decision = shouldAcceptBridgeMessage({
+      payload,
+      currentVideoId: systemStore.currentVideoId,
+      isYouTubeApiConnected: systemStore.isConnected,
+      isAuthenticated: authStore.isAuthenticated,
+    });
+
+    if (!decision.ok) {
+      postBridgeAck({ lastRejectReason: decision.reason, lastMessageId: payload.id || "" });
+      return;
+    }
+
+    const item = normalizeBridgeChatPayload(payload);
+    if (!item) return;
+
+    try {
+      await processMessage(item, systemStore.currentVideoId);
+      systemStore.updateChatBridgeStatus({
+        connected: true,
+        mode: payload.mode || systemStore.chatBridge.mode,
+        receivedCount: (systemStore.chatBridge.receivedCount || 0) + 1,
+      });
+      postBridgeAck({ acceptedMessageId: item.id });
+    } catch (err) {
+      logger.error("Chat bridge processing error:", err);
+      postBridgeAck({ lastRejectReason: "process_error", lastMessageId: item.id });
+    }
+  }
+}
+
 onMounted(() => {
   window.addEventListener("keydown", handleGlobalHotkeys);
+  window.addEventListener("message", handleChatBridgeMessage);
+  postBridgeAck();
   const stopAuthWatch = watch(() => authStore.isAuthenticated, allowed => {
     if (allowed) startAppListeners();
     else stopAppListeners();
+    postBridgeAck();
   }, { immediate: true });
+  const stopBoardWatch = watch(
+    () => [systemStore.currentVideoId, systemStore.isConnected, systemStore.liveTitle],
+    () => postBridgeAck(),
+  );
   // Keep the auth watcher outside the protected-listener cleanup list.
-  stopAuthWatchOnUnmount = stopAuthWatch;
+  stopAuthWatchOnUnmount = () => {
+    stopAuthWatch?.();
+    stopBoardWatch?.();
+  };
 });
 let stopAuthWatchOnUnmount = null;
 
@@ -504,6 +590,7 @@ function handleGlobalHotkeys(e) {
 onUnmounted(() => {
   logger.info("♻️ Cleaning up App.vue listeners...");
   window.removeEventListener("keydown", handleGlobalHotkeys);
+  window.removeEventListener("message", handleChatBridgeMessage);
   if (voiceListenerUnsub) {
     voiceListenerUnsub();
     voiceListenerUnsub = null;

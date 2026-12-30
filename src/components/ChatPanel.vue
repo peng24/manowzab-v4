@@ -11,6 +11,31 @@
           <span class="pulse-dot"></span>
           <span class="live-text">LIVE</span>
         </span>
+        <span
+          v-if="systemStore.chatBridge?.connected"
+          class="chat-bridge-pill"
+          :class="{
+            'is-auto': systemStore.chatBridge.mode === 'auto',
+            'is-click': systemStore.chatBridge.mode === 'click',
+            'is-paused': systemStore.chatBridge.mode === 'paused',
+          }"
+          :title="`Chrome Extension Chat Bridge เชื่อมต่อแล้ว (โหมด: ${
+            systemStore.chatBridge.mode === 'auto'
+              ? 'อัตโนมัติ'
+              : systemStore.chatBridge.mode === 'click'
+                ? 'คลิกส่ง'
+                : 'พัก'
+          } | รับแล้ว ${systemStore.chatBridge.receivedCount || 0} ข้อความ)`"
+        >
+          <i class="fa-solid fa-plug"></i>
+          <span>{{
+            systemStore.chatBridge.mode === "auto"
+              ? "Bridge Auto"
+              : systemStore.chatBridge.mode === "click"
+                ? "Bridge คลิกส่ง"
+                : "Bridge พัก"
+          }}</span>
+        </span>
       </div>
 
       <div class="chat-header-actions">
@@ -293,6 +318,63 @@
       ข้อความใหม่ ⬇
     </button>
 
+    <!-- ⌨️ Admin Quick Command Bar + Customer Autocomplete (Manual Backup / Instant Admin Proxy) -->
+    <div class="chat-quick-cmd-wrap">
+      <div
+        v-if="showQuickSuggestions"
+        class="quick-cmd-suggest-list"
+        role="listbox"
+        aria-label="รายชื่อลูกค้าแนะนำ"
+      >
+        <button
+          v-for="(cust, idx) in quickSuggestions"
+          :key="cust.name + '|' + cust.primaryHandle"
+          type="button"
+          class="quick-cmd-suggest-item"
+          :class="{ active: idx === selectedSuggestionIdx }"
+          @mousedown.prevent="selectQuickSuggestion(cust)"
+        >
+          <span class="suggest-name">{{ cust.name }}</span>
+          <span v-if="cust.primaryHandle" class="suggest-handle">{{ cust.primaryHandle }}</span>
+        </button>
+      </div>
+
+      <form class="chat-quick-cmd-bar" @submit.prevent="submitQuickCommand">
+        <span class="quick-cmd-icon" title="พิมพ์คีย์ด่วนแอดมิน (เช่น 12 พี่กวาง, ยกเลิก 8, สมฤทธิ์ ส่งเลย)">
+          <i class="fa-solid fa-bolt"></i>
+        </span>
+        <input
+          ref="quickCmdInputRef"
+          v-model="quickCommandText"
+          type="text"
+          class="quick-cmd-input"
+          :placeholder="
+            systemStore.currentVideoId && systemStore.currentVideoId !== 'demo'
+              ? 'คีย์ด่วนแอดมิน: 12 กว / 14 15 @handle / ยกเลิก 8'
+              : 'เชื่อมต่อไลฟ์หรือเปิดกระดานสำรองก่อนพิมพ์คีย์ด่วน...'
+          "
+          :disabled="isSendingQuickCmd || !systemStore.currentVideoId || systemStore.currentVideoId === 'demo'"
+          autocomplete="off"
+          @focus="isQuickCmdFocused = true"
+          @blur="handleQuickCmdBlur"
+          @keydown="handleQuickCmdKeydown"
+        />
+        <button
+          type="submit"
+          class="quick-cmd-send"
+          :disabled="
+            isSendingQuickCmd ||
+            !quickCommandText.trim() ||
+            !systemStore.currentVideoId ||
+            systemStore.currentVideoId === 'demo'
+          "
+          title="ส่งคำสั่งเข้ากระดาน & ออกเสียง"
+        >
+          <i :class="isSendingQuickCmd ? 'fa-solid fa-hourglass-half' : 'fa-solid fa-paper-plane'"></i>
+        </button>
+      </form>
+    </div>
+
     <!-- ✏️ Modal แก้ไขข้อมูลลูกค้า (ชื่อเล่น, ที่อยู่, ช่องทางติดต่อ) -->
     <CustomerQuickEditModal ref="quickEditModalRef" />
   </div>
@@ -304,6 +386,7 @@ import { useStockStore } from "../stores/stock";
 import { useSystemStore } from "../stores/system";
 import { useCustomerStore } from "../stores/customer";
 import { useBlacklistStore } from "../stores/blacklist";
+import { useNicknameStore } from "../stores/nickname";
 import {
   resolveAdminProxyCustomerName,
   isChatAdminSender,
@@ -314,6 +397,14 @@ import {
   isQuestionTabChatMessage,
 } from "../utils/chatRowUtils";
 import { useAudio } from "../composables/useAudio";
+import { useChatProcessor } from "../composables/useChatProcessor";
+import { buildAdminCommandChatItem } from "../utils/manualLiveMode";
+import {
+  buildCustomerDirectory,
+  extractQuickCommandQuery,
+  filterCustomerSuggestions,
+  applyCustomerSuggestion,
+} from "../utils/quickCommandAutocomplete";
 
 // 🚀 Performance: Lazy load CustomerQuickEditModal on demand
 const CustomerQuickEditModal = defineAsyncComponent(() => import("./CustomerQuickEditModal.vue"));
@@ -354,12 +445,123 @@ const stockStore = useStockStore();
 const systemStore = useSystemStore();
 const customerStore = useCustomerStore();
 const blacklistStore = useBlacklistStore();
+const nicknameStore = useNicknameStore();
 const { resetVoice, playSfx } = useAudio();
+const { processMessage } = useChatProcessor();
 let chatUnsubscribe = null;
 
 const chatViewport = ref(null);
 const quickEditModalRef = ref(null);
+const quickCmdInputRef = ref(null);
+const quickCommandText = ref("");
+const isSendingQuickCmd = ref(false);
+const isQuickCmdFocused = ref(false);
+const selectedSuggestionIdx = ref(0);
+const dismissedSuggestionForInput = ref("");
 const showScrollButton = ref(false);
+
+const quickCustomerDirectory = computed(() =>
+  buildCustomerDirectory({
+    nicknames: nicknameStore.nicknames,
+    addressBook: customerStore.addressBook,
+    deliveryByNormKey: customerStore.deliveryByNormKey,
+  }),
+);
+
+const quickSuggestions = computed(() => {
+  if (!isQuickCmdFocused.value) return [];
+  if (dismissedSuggestionForInput.value === quickCommandText.value) return [];
+  const { query } = extractQuickCommandQuery(quickCommandText.value);
+  if (!query) return [];
+  return filterCustomerSuggestions(quickCustomerDirectory.value, query, 6);
+});
+
+const showQuickSuggestions = computed(() => quickSuggestions.value.length > 0);
+
+watch(quickSuggestions, () => {
+  selectedSuggestionIdx.value = 0;
+});
+
+function selectQuickSuggestion(cust) {
+  if (!cust?.name) return;
+  const updated = applyCustomerSuggestion(quickCommandText.value, cust.name);
+  quickCommandText.value = updated;
+  dismissedSuggestionForInput.value = updated;
+  selectedSuggestionIdx.value = 0;
+  nextTick(() => quickCmdInputRef.value?.focus());
+}
+
+function handleQuickCmdBlur() {
+  setTimeout(() => {
+    isQuickCmdFocused.value = false;
+  }, 120);
+}
+
+function handleQuickCmdKeydown(e) {
+  if (!showQuickSuggestions.value) return;
+  const len = quickSuggestions.value.length;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    selectedSuggestionIdx.value = (selectedSuggestionIdx.value + 1) % len;
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    selectedSuggestionIdx.value = (selectedSuggestionIdx.value - 1 + len) % len;
+  } else if (e.key === "Tab" || (e.key === "Enter" && selectedSuggestionIdx.value >= 0)) {
+    const chosen = quickSuggestions.value[selectedSuggestionIdx.value];
+    // On Enter, if exact name is already typed, let form submit normally!
+    const { query } = extractQuickCommandQuery(quickCommandText.value);
+    if (chosen && query.toLowerCase() !== chosen.name.toLowerCase()) {
+      e.preventDefault();
+      selectQuickSuggestion(chosen);
+    }
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    dismissedSuggestionForInput.value = quickCommandText.value;
+  }
+}
+
+async function submitQuickCommand() {
+  const raw = quickCommandText.value.trim();
+  const targetVideoId = systemStore.currentVideoId;
+  if (!raw || isSendingQuickCmd.value) return;
+  if (!targetVideoId || targetVideoId === "demo") {
+    Swal.fire({
+      toast: true,
+      position: "top",
+      icon: "warning",
+      title: "กรุณาเชื่อมต่อไลฟ์ หรือเปิดกระดานสำรองก่อนพิมพ์คีย์ด่วน",
+      showConfirmButton: false,
+      timer: 2600,
+    });
+    return;
+  }
+
+  const item = buildAdminCommandChatItem(raw);
+  if (!item) return;
+
+  isSendingQuickCmd.value = true;
+  quickCommandText.value = "";
+  try {
+    await processMessage(item, targetVideoId);
+    await nextTick();
+    scrollToBottom(false);
+  } catch (err) {
+    logger.error("Quick admin command error:", err);
+    quickCommandText.value = raw;
+    Swal.fire({
+      toast: true,
+      position: "top",
+      icon: "error",
+      title: "ส่งคำสั่งไม่สำเร็จ กรุณาลองใหม่",
+      showConfirmButton: false,
+      timer: 2500,
+    });
+  } finally {
+    isSendingQuickCmd.value = false;
+    await nextTick();
+    quickCmdInputRef.value?.focus();
+  }
+}
 const displayLimit = ref(200); // ✅ Pagination: Start with last 200 messages
 let isUserScrolling = false;
 let isProgrammaticScroll = false;
@@ -1695,7 +1897,7 @@ async function refreshChat() {
 
 .new-msg-btn {
   position: absolute;
-  bottom: 20px; /* ✅ Adjusted position */
+  bottom: 66px; /* ✅ Cleared above docked Quick Command Bar */
   left: 0; /* ✅ Center alignment start */
   right: 0; /* ✅ Center alignment end */
   margin: 0 auto; /* ✅ Center alignment magic */
@@ -1755,11 +1957,185 @@ async function refreshChat() {
   }
 
   .new-msg-btn {
-    bottom: 20px;
+    bottom: 66px;
     /* right removed - using centered positioning */
     padding: 8px 14px;
     font-size: 0.9em;
   }
+}
+
+/* ⌨️ Docked Admin Quick Command Bar + Autocomplete (GPU-Safe: Zero blur / Zero infinite animations) */
+.chat-bridge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid rgba(163, 230, 53, 0.45);
+  background: rgba(163, 230, 53, 0.14);
+  color: #bef264;
+  white-space: nowrap;
+}
+
+.chat-bridge-pill.is-click {
+  border-color: rgba(250, 204, 21, 0.48);
+  background: rgba(250, 204, 21, 0.14);
+  color: #fde047;
+}
+
+.chat-bridge-pill.is-paused {
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.chat-quick-cmd-wrap {
+  position: relative;
+  flex-shrink: 0;
+  z-index: 35;
+}
+
+.quick-cmd-suggest-list {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(100% + 4px);
+  background: #0f172a;
+  border: 1px solid rgba(163, 230, 53, 0.42);
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 60;
+}
+
+.quick-cmd-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #f8fafc;
+  font-family: "Kanit", sans-serif;
+  font-size: 0.88em;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.quick-cmd-suggest-item:hover,
+.quick-cmd-suggest-item.active {
+  background: rgba(163, 230, 53, 0.16);
+  border-color: rgba(163, 230, 53, 0.45);
+}
+
+.suggest-name {
+  font-weight: 700;
+  color: #ecfccb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.suggest-handle {
+  font-size: 0.82em;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 55%;
+}
+
+.chat-quick-cmd-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #111827;
+  border-top: 1px solid rgba(163, 230, 53, 0.24);
+  z-index: 30;
+}
+
+.quick-cmd-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(163, 230, 53, 0.14);
+  border: 1px solid rgba(163, 230, 53, 0.32);
+  color: #a3e635;
+  font-size: 0.85em;
+  flex-shrink: 0;
+}
+
+.quick-cmd-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  background: #0b0f17;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  font-family: "Kanit", sans-serif;
+  font-size: 0.9em;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.quick-cmd-input::placeholder {
+  color: #64748b;
+  font-size: 0.88em;
+}
+
+.quick-cmd-input:focus {
+  border-color: #a3e635;
+  box-shadow: 0 0 0 2px rgba(163, 230, 53, 0.18);
+}
+
+.quick-cmd-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.quick-cmd-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 34px;
+  border: 1px solid rgba(190, 242, 100, 0.6);
+  border-radius: 8px;
+  background: linear-gradient(135deg, #84cc16 0%, #65a30d 100%);
+  color: #0b0f17;
+  font-size: 0.92em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.quick-cmd-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.quick-cmd-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Scrollbar */

@@ -21,8 +21,36 @@ export const useNicknameStore = defineStore("nickname", () => {
   const TITLES_LIST = ["คุณ", "พี่", "น้อง", "เฮีย", "เจ๊", "ป้า", "น้า", "อา", "ลุง", "ตา", "ยาย", "แม่", "พ่อ", "ดร.", "หมอ", "ครู", "ซ้อ", "เสี่ย"];
   const EMOJI_REGEX = /([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|\uD83E[\uDD10-\uDDFF]|\uD83F[\uDC00-\uDFFF]|[\u2000-\u26FF])/g;
 
-  // 🚀 Performance: Memoization Cache for resolved phonetic customer names
+  // 🚀 Performance: Memoization Cache for resolved phonetic customer names & @handle reverse-index
   const phoneticCache = new Map();
+  let handleIndex = new Map();
+
+  function rebuildHandleIndex(data) {
+    const map = new Map();
+    if (!data || typeof data !== "object") {
+      handleIndex = map;
+      return;
+    }
+    for (const [key, entry] of Object.entries(data)) {
+      if (isYouTubeHandle(key)) {
+        const normKey = key.trim().toLowerCase();
+        if (!map.has(normKey)) map.set(normKey, entry);
+      }
+      if (entry && typeof entry === "object" && isYouTubeHandle(entry.realName)) {
+        const normReal = entry.realName.trim().toLowerCase();
+        // Prefer UC... channel entries when multiple entries share the same @handle
+        if (!map.has(normReal) || key.startsWith("UC")) {
+          map.set(normReal, entry);
+        }
+      }
+    }
+    handleIndex = map;
+  }
+
+  function lookupByHandle(candidate) {
+    if (!isYouTubeHandle(candidate)) return null;
+    return handleIndex.get(String(candidate).trim().toLowerCase()) || null;
+  }
 
   function clearPhoneticCache() {
     phoneticCache.clear();
@@ -39,6 +67,7 @@ export const useNicknameStore = defineStore("nickname", () => {
     const unsub = onValue(dbRef(db, "nicknames"), (snapshot) => {
       const data = snapshot.val() || {};
       nicknames.value = data;
+      rebuildHandleIndex(data);
       clearPhoneticCache(); // Invalidate memoized cache when nicknames change
       logger.debug("📝 Nicknames updated:", Object.keys(data).length);
     });
@@ -55,6 +84,9 @@ export const useNicknameStore = defineStore("nickname", () => {
     const isTempUid = isTemporaryOrSyntheticUid(uid);
     const safeUid = uid && uid !== "manual" ? sanitizeDbKey(uid) : null;
     if ((safeUid && nicknames.value[safeUid]) || (uid && uid !== "manual" && nicknames.value[uid])) {
+      return true;
+    }
+    if (lookupByHandle(uid) || lookupByHandle(realName)) {
       return true;
     }
     // 🛡️ Strict Read-Side Isolation:
@@ -83,6 +115,10 @@ export const useNicknameStore = defineStore("nickname", () => {
     if (uid && uid !== "manual" && nicknames.value[uid]) {
       const entry = nicknames.value[uid];
       return typeof entry === "object" ? entry.nick : entry;
+    }
+    const handleEntry = lookupByHandle(uid) || lookupByHandle(realName);
+    if (handleEntry) {
+      return typeof handleEntry === "object" ? handleEntry.nick : handleEntry;
     }
     // 🛡️ Strict Read-Side Isolation:
     // Manual/proxy/uid-less lookups with plain names MUST return the entered name as-is.
@@ -133,10 +169,13 @@ export const useNicknameStore = defineStore("nickname", () => {
     // 2. ถ้าไม่มีในรายการพิเศษ ค่อยไปดูใน Firebase
     let nameToRead = displayName != null ? String(displayName) : "";
     const safeUid = uid ? sanitizeDbKey(uid) : null;
+    const handleEntry = lookupByHandle(uid) || lookupByHandle(displayName);
     if (safeUid && nicknames.value[safeUid]?.phonetic) {
       nameToRead = String(nicknames.value[safeUid].phonetic);
     } else if (uid && nicknames.value[uid]?.phonetic) {
       nameToRead = String(nicknames.value[uid].phonetic);
+    } else if (handleEntry && typeof handleEntry === "object" && handleEntry.phonetic) {
+      nameToRead = String(handleEntry.phonetic);
     }
     
     // 3. ป้องกัน Google Cloud TTS อ่านสะกดคำ (เช่น "ปอ" -> "ปอ ออ", "เอ" -> "ออ เอ")
@@ -159,6 +198,7 @@ export const useNicknameStore = defineStore("nickname", () => {
   return {
     nicknames,
     initNicknameListener,
+    rebuildHandleIndex,
     hasNickname,
     getNickname,
     getPhoneticName,

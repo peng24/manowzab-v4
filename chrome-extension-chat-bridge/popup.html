@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Manowzab Live Chat Bridge</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="card">
+      <header class="hdr">
+        <div class="brand">
+          <span class="logo">🍋</span>
+          <div>
+            <div class="title">Manowzab Chat Bridge</div>
+            <div class="sub">ไม่ใช้โควตา YouTube API</div>
+          </div>
+        </div>
+        <span id="status-badge" class="badge badge-warn">กำลังตรวจ...</span>
+      </header>
+
+      <section class="status-grid">
+        <div class="stat-box">
+          <div class="stat-label">กระดาน Manowzab</div>
+          <div id="board-status" class="stat-value">-</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">แท็บ YouTube</div>
+          <div id="yt-status" class="stat-value">-</div>
+        </div>
+      </section>
+
+      <section class="mode-section">
+        <div class="sec-label">เลือกโหมดส่งแชท</div>
+        <div class="mode-group">
+          <button type="button" class="mode-btn" data-mode="auto">
+            <span class="m-icon">🟢</span>
+            <span class="m-title">อัตโนมัติ (Auto)</span>
+            <span class="m-desc">แชทใหม่ไหลเข้ากระดานทันที</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="click">
+            <span class="m-icon">🟡</span>
+            <span class="m-title">กึ่งอัตโนมัติ (คลิกส่ง)</span>
+            <span class="m-desc">กดปุ่มข้างแชท YouTube เพื่อส่งทีละข้อความ</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="paused">
+            <span class="m-icon">⏸️</span>
+            <span class="m-title">พักการส่งชั่วคราว</span>
+            <span class="m-desc">หยุดส่งแชทจาก Extension ชั่วคราว</span>
+          </button>
+        </div>
+      </section>
+
+      <footer class="ftr">
+        <div class="counter">
+          ส่งเข้ากระดานแล้ว: <strong id="sent-count">0</strong> ข้อความ
+        </div>
+        <button type="button" id="reset-btn" class="reset-btn">รีเซ็ตเลข</button>
+      </footer>
+
+      <div class="tip">
+        💡 <strong>ใช้ข้ามคนละโปรไฟล์ได้:</strong> โหลด Extension นี้ในทั้ง 2 โปรไฟล์ แล้วดับเบิลคลิกไฟล์ <strong>start-chat-bridge-relay.bat</strong> ก่อนไลฟ์ครับ (ถ้าอยู่โปรไฟล์เดียวกันไม่ต้องรัน Relay)
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

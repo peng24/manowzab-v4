@@ -17,6 +17,20 @@
 
 export const changelog = [
   {
+    version: '26.12.20',
+    date: '2026-12-30',
+    changes: {
+      added: [
+        'เพิ่ม **โหมดกระดานสำรองไม่ใช้ YouTube API (`เปิดกระดานสำรอง`)** (`Header.vue`, `manualLiveMode.js`) — เปิดได้ทั้งจากเมนู `⚡ เครื่องมือ` และปุ่มทางลัดเมื่อกด `CONNECT` แล้ว YouTube API ขัดข้อง ช่วยเปิด/ซิงค์กระดานข้ามทุกเครื่อง (จอแม่ค้า + AI แคปรูป/จับราคา) แบบไม่ทับยอดขายเดิม',
+        'เพิ่ม **แถบคีย์ด่วนแอดมิน + Autocomplete ชื่อลูกค้าและ `@handle`** ใต้ช่อง Live Chat (`ChatPanel.vue`, `quickCommandAutocomplete.js`) — พิมพ์บางส่วนของชื่อเล่นหรือ `@handle` (เช่น `12 กว`, `14 15 @som`, `ยกเลิก 8`, `สมฤทธิ์ ส่งเลย`) กดเลือกด้วยคีย์บอร์ดแล้วสั่งจอง/ยกเลิก/แจ้งส่งพร้อมออกเสียง TTS บนเครื่องแม่ค้าทันที',
+        'สร้างส่วนขยาย **Chrome Extension `Manowzab Live Chat Bridge` + Cross-Profile Local Relay** (`chrome-extension-chat-bridge/*`, `chatBridgeUtils.js`, `App.vue`, `system.js`) — ดึงแชทสดจากหน้าต่าง YouTube Live Chat (`UC...` Channel ID + `@handle` + รูปโปรไฟล์ + อีโมจิ) ส่งเข้ากระดานโดยตรง **ไม่ใช้โควตา YouTube API** รองรับทั้งโหมด **Auto** / **คลิกส่งทีละบรรทัด** และใช้ข้าม **คนละโปรไฟล์ Chrome** (โปรไฟล์ YouTube Studio ➔ โปรไฟล์ Manowzab) ผ่าน `start-chat-bridge-relay.bat` ใน `< 5ms`',
+      ],
+      improved: [
+        'เพิ่ม `@handle` reverse-lookup แบบ case-insensitive ใน `nicknameStore` (`nickname.js`) ให้จับคู่ชื่อเล่นและเสียงอ่านเก่าจาก `@handle` ได้ 100% โดยคงเกราะป้องกันชื่อธรรมดา (Read-Side Isolation) ครบถ้วน (ผ่านครบ **65 ไฟล์ / 1,300 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.19',
     date: '2026-12-30',
     changes: {
@@ -202,26 +216,6 @@ export const changelog = [
         'แยกตัวสร้าง HTML/CSS สลิปพิมพ์ความร้อนจาก `ShippingLabelModal.vue` (`3,371` → `3,035` บรรทัด) ออกเป็นฟังก์ชันกลาง `src/utils/labelHtmlBuilder.js` (คงฟอนต์ `Sarabun`/`Kanit`, `escapeHtml`, พื้นที่พิเศษ พร้อม Unit Test ใหม่)',
         'แยกองค์ประกอบหน้าประวัติใน `HistoryModal.vue` (`5,161` → `3,939` บรรทัด) ออกเป็น `HistorySessionSidebar.vue`, `HistoryListTab.vue` และ `HistoryChatTab.vue`',
         'แยกตัวช่วยแถวแชทและแถวข้อความใน `ChatPanel.vue` (`3,564` → `2,299` บรรทัด) ออกเป็น `src/utils/chatRowUtils.js` และ `src/components/chat/ChatMessageRow.vue` โดยคง `v-memo` 13 keys, `#chat-viewport`, การเลื่อนแชท, Admin Proxy Guard และความลื่น 60fps GPU-Safe ครบ 100%',
-      ],
-    },
-  },
-  {
-    version: '26.12.0',
-    date: '2026-12-22',
-    changes: {
-      improved: [
-        'เปลี่ยนระบบเลขเวอร์ชันเป็น **CalVer สไตล์ปี-เดือน (`YY.M.PATCH`)** แบบ iOS (`26.12.0` = ปี 2026 เดือน 12 ครั้งที่ 0, ขึ้นปีใหม่เป็น `27.1.0`) เพื่อดูความสดใหม่ของแต่ละเครื่องได้ทันที โดยยังคงรองรับการเทียบเวอร์ชันและแจ้งอัปเดต PWA อัตโนมัติจาก `v5.20.4` เดิมได้ครบ 100% (`package.json`, `package-lock.json`, `pwaUpdate.test.js`)',
-      ],
-    },
-  },
-  {
-    version: '5.20.4',
-    date: '2026-12-22',
-    changes: {
-      improved: [
-        'ประหยัดโควต้าฟรีทุกส่วน: **LINE OA Worker** จำกัดการยิง Cron เช็ก YouTube นอกเวลาไลฟ์ (01:00–16:59 น.) เหลือทุก 30 นาที (ช่วง 17:00–01:00 น. หรือตอนกำลังไลฟ์ยังเช็กทุก 3 นาทีเหมือนเดิม) ลดการใช้ YouTube API และ Cloudflare KV ลง ~60%',
-        'ประหยัด **Firebase Bandwidth (10 GB/เดือน)** (`src/utils/historyCleanup.js`, `src/composables/useAutoCleanup.js`, `src/config/constants.js`) — ล้างเฉพาะแชทเก่า (`chats/`, `voice_chats/`) ที่เกิน **45 วัน** อัตโนมัติ (ยังคงยอดขาย สต็อก และประวัติไว้ครบ 90 วัน และไม่แตะออเดอร์ค้างส่ง)',
-        'ลดความถี่ดึงยอดผู้ติดตาม (`SUBSCRIBER_POLL_INTERVAL_MS`) จาก 45 วินาทีเป็น **120 วินาที** ลดการเรียก YouTube Data API ลงกว่าครึ่งระหว่างไลฟ์',
       ],
     },
   },

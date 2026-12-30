@@ -210,6 +210,10 @@
               <div class="dropdown-group-title">
                 <i class="fa-solid fa-tower-broadcast"></i> แชท & ไลฟ์สตรีม
               </div>
+              <a @click="openManualBoardPrompt()" class="menu-manual-board">
+                <i class="fa-solid fa-clipboard-list" style="background: linear-gradient(135deg, #84cc16, #65a30d);"></i>
+                <span>เปิดกระดานสำรอง (ไม่ใช้ YT API)</span>
+              </a>
               <a @click="systemStore.toggleChatCollapse" class="menu-chat-toggle">
                 <i :class="systemStore.isChatCollapsed ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash'"></i>
                 <span>{{ systemStore.isChatCollapsed ? "แสดงแชทสด (เปิดข้าง)" : "ซ่อนแชทสด (เต็มจอ)" }}</span>
@@ -380,7 +384,7 @@ import { useAudio } from "../composables/useAudio";
 import { useAppUpdate } from "../composables/useAppUpdate";
 import { formatUpdateBannerCopy } from "../utils/pwaUpdateUtils";
 import { ttsService } from "../services/TextToSpeech";
-import { ref as dbRef, onValue, update, set, onDisconnect } from "firebase/database";
+import { ref as dbRef, onValue, update, set, get, onDisconnect } from "firebase/database";
 import { db } from "../composables/useFirebase"; // เช็ค path ให้ตรงกับเครื่องคุณ
 import Swal from "sweetalert2";
 import NoteEditor from "./NoteEditor.vue"; // ✅ Import Note Editor
@@ -397,7 +401,13 @@ import { CONSTANTS } from "../config/constants";
 import { formatShippingCycleLabel } from "../utils/chatParserUtils";
 import { formatCompactChars } from "../utils/ttsQuota";
 import { formatEstimatedLiveTime } from "../utils/youtubeQuota";
+import { escapeHtml } from "../utils/dbUtils";
 import { formatViewerBadgeDisplay } from "../utils/viewerStatsUtils";
+import {
+  sanitizeManualVideoId,
+  buildDefaultManualLiveTitle,
+  buildManualHistoryPatch,
+} from "../utils/manualLiveMode";
 
 // Logger Configuration (คงเดิม)
 const DEBUG_MODE = false;
@@ -722,6 +732,116 @@ function extractVideoId(input) {
   return match && match[2].length === 11 ? match[2] : trimmed;
 }
 
+async function activateManualBoard(rawVideoId, customTitle = "") {
+  const cleanVid = sanitizeManualVideoId(rawVideoId);
+  if (!cleanVid) {
+    Swal.fire({
+      icon: "error",
+      title: "รหัสไลฟ์ไม่ถูกต้อง",
+      text: "กรุณาวางลิงก์ YouTube Live หรือใส่ Video ID ที่ไม่มีอักขระพิเศษ (. # $ [ ] /)",
+      timer: 2800,
+      toast: true,
+      position: "top-end",
+      showConfirmButton: false,
+    });
+    return false;
+  }
+
+  disconnect();
+  videoId.value = cleanVid;
+  const fallbackTitle = String(customTitle || "").trim() || buildDefaultManualLiveTitle();
+
+  // Preserve existing history title/timestamp/totalSales when re-opening a board
+  let existingHistory = null;
+  try {
+    const snap = await get(dbRef(db, `history/${cleanVid}`));
+    if (snap.exists()) existingHistory = snap.val();
+  } catch (e) {
+    logger.warn("Manual board history check failed:", e);
+  }
+
+  const finalTitle = existingHistory?.title || fallbackTitle;
+  const historyPatch = buildManualHistoryPatch(existingHistory, {
+    title: finalTitle,
+    stockSize: stockStore.stockSize || 50,
+  });
+
+  systemStore.isConnected = false;
+  systemStore.isLiveFinished = false;
+  systemStore.currentVideoId = cleanVid;
+  systemStore.liveTitle = finalTitle;
+  systemStore.statusApi = "warn";
+  systemStore.statusChat = "ok";
+
+  stockStore.connectToStock(cleanVid);
+
+  try {
+    const updates = {
+      "system/activeVideo": cleanVid,
+      "system/isLiveFinished": false,
+    };
+    Object.entries(historyPatch).forEach(([k, v]) => {
+      updates[`history/${cleanVid}/${k}`] = v;
+    });
+    await update(dbRef(db), updates);
+  } catch (err) {
+    logger.error("Manual board Firebase sync error:", err);
+  }
+
+  queueAudio(null, "", "เปิดกระดานโหมดสำรองพร้อมรับออเดอร์แล้วค่ะ");
+  Swal.fire({
+    icon: "success",
+    title: "เปิดกระดานโหมดสำรองแล้ว",
+    html: `รหัสไลฟ์: <b>${cleanVid}</b><br/>AI จับราคา/แคปรูป + เครื่องแม่ค้า + ช่องพิมพ์คำสั่งด่วน ใช้งานได้ครบ 100%`,
+    timer: 3500,
+    toast: true,
+    position: "top-end",
+    showConfirmButton: false,
+  });
+  return true;
+}
+
+async function openManualBoardPrompt(prefillId = "") {
+  showDropdown.value = false;
+  const initialId = sanitizeManualVideoId(prefillId || videoId.value || "");
+  const defaultTitle = buildDefaultManualLiveTitle();
+
+  const { value: formValues } = await Swal.fire({
+    title: "📋 เปิดกระดานโหมดสำรอง",
+    html: `
+      <div style="text-align:left; font-size:0.9rem; color:#cbd5e1; margin-bottom:10px;">
+        เปิดกระดานไลฟ์สดใหม่โดย<b>ไม่ใช้ YouTube API</b> — เครื่องแม่ค้า, AI จับราคา/แคปรูป และช่องพิมพ์คำสั่งแอดมินด้านล่างแชทจะทำงานได้ครบ 100%
+      </div>
+      <label style="display:block; text-align:left; font-size:0.82rem; color:#94a3b8; margin-bottom:4px;">ลิงก์ YouTube Live หรือ Video ID</label>
+      <input id="manual-vid-input" class="swal2-input" style="margin:0 0 10px; width:100%; box-sizing:border-box;" placeholder="เช่น GACOlp6MsQY หรือวางลิงก์ไลฟ์สด" value="${escapeHtml(initialId)}" />
+      <label style="display:block; text-align:left; font-size:0.82rem; color:#94a3b8; margin-bottom:4px;">หัวข้อไลฟ์ (เว้นว่างเพื่อใช้ค่าเริ่มต้น)</label>
+      <input id="manual-title-input" class="swal2-input" style="margin:0; width:100%; box-sizing:border-box;" placeholder="${escapeHtml(defaultTitle)}" value="${escapeHtml(defaultTitle)}" />
+    `,
+    focusConfirm: false,
+    showCancelButton: true,
+    confirmButtonText: "📋 เปิดกระดานทันที",
+    cancelButtonText: "ยกเลิก",
+    confirmButtonColor: "#84cc16",
+    preConfirm: () => {
+      const vidEl = document.getElementById("manual-vid-input");
+      const titleEl = document.getElementById("manual-title-input");
+      const clean = sanitizeManualVideoId(vidEl?.value || "");
+      if (!clean) {
+        Swal.showValidationMessage("กรุณาวางลิงก์ YouTube Live หรือใส่ Video ID ให้ถูกต้อง");
+        return false;
+      }
+      return {
+        videoId: clean,
+        title: (titleEl?.value || "").trim(),
+      };
+    },
+  });
+
+  if (formValues?.videoId) {
+    await activateManualBoard(formValues.videoId, formValues.title);
+  }
+}
+
 async function toggleConnection() {
   if (systemStore.isConnected) {
     disconnect();
@@ -822,15 +942,21 @@ async function toggleConnection() {
     systemStore.isConnected = false;
     systemStore.statusApi = "err";
     systemStore.statusChat = "err";
-    Swal.fire({
-      icon: "error",
-      title: "เชื่อมต่อไม่สำเร็จ",
-      text: error?.message || "ไม่พบวิดีโอหรือ YouTube API ไม่ตอบสนอง",
-      timer: 3000,
-      toast: true,
-      position: "top-end",
-      showConfirmButton: false,
+    const errMsg = error?.message || "ไม่พบวิดีโอหรือ YouTube API ไม่ตอบสนอง";
+    const cleanFallbackVid = sanitizeManualVideoId(videoId.value);
+    const res = await Swal.fire({
+      icon: "warning",
+      title: "เชื่อมต่อ YouTube API ไม่สำเร็จ",
+      html: `<div style="font-size:0.92rem; color:#cbd5e1; margin-bottom:8px;">${escapeHtml(errMsg)}</div>
+             <div style="font-size:0.86rem; color:#bef264;">หาก YouTube API ยังอยู่ระหว่างรอปลดล็อก สามารถเปิดกระดาน<b>โหมดสำรอง</b>เพื่อไลฟ์คืนนี้ได้ทันที (AI จับราคา/แคปรูป + เสียงอ่านเครื่องแม่ค้า + คีย์คำสั่งด่วนทำงานครบ 100%)</div>`,
+      showCancelButton: true,
+      confirmButtonText: "📋 เปิดกระดานโหมดสำรอง",
+      cancelButtonText: "ปิด",
+      confirmButtonColor: "#84cc16",
     });
+    if (res.isConfirmed && cleanFallbackVid) {
+      await openManualBoardPrompt(cleanFallbackVid);
+    }
   } finally {
     isConnecting.value = false;
   }

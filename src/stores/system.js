@@ -92,6 +92,23 @@ export const useSystemStore = defineStore("system", () => {
   // ✅ Live Chat Panel Collapsible State (Saved to localStorage)
   const isChatCollapsed = ref(localStorage.getItem("manowzab_chat_collapsed") === "true");
 
+  // 🔌 Chrome Extension Live Chat Bridge State (Local-only, zero Firebase writes)
+  const chatBridge = ref({
+    connected: false,
+    mode: "auto", // 'auto' | 'click' | 'paused'
+    ytTabCount: 0,
+    receivedCount: 0,
+    lastSeenAt: 0,
+  });
+
+  function updateChatBridgeStatus(patch = {}) {
+    chatBridge.value = {
+      ...chatBridge.value,
+      ...patch,
+      lastSeenAt: Date.now(),
+    };
+  }
+
   function toggleChatCollapse() {
     isChatCollapsed.value = !isChatCollapsed.value;
     localStorage.setItem("manowzab_chat_collapsed", isChatCollapsed.value ? "true" : "false");
@@ -929,6 +946,8 @@ export const useSystemStore = defineStore("system", () => {
     isChatCollapsed, // ✅ Export
     toggleChatCollapse, // ✅ Export
     setChatCollapsed, // ✅ Export
+    chatBridge, // ✅ Export
+    updateChatBridgeStatus, // ✅ Export
   };
 });
 

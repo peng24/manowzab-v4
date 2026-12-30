@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.19',
+    date: '2026-12-30',
+    changes: {
+      improved: [
+        'ปรับสีการ์ดรายการที่จองแล้ว (`StockItemCard.vue`, `style.css`) เป็น **เขียวมรกตจัด (Vivid Emerald)** (`#166534 ➔ #14532d ➔ #0c3b22` + ขอบ `#4ade80` + แถบซ้ายเขียวมะนาว `3.5px`) พร้อมเพิ่มคอนทราสต์ป้าย `×จำนวน` และไซส์ `อก...` ให้แยกช่องจองแล้วออกจากช่องว่างได้ทันทีจากระยะไกล (ผ่านครบ **63 ไฟล์ / 1,283 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.18',
     date: '2026-12-30',
     changes: {
@@ -213,19 +222,6 @@ export const changelog = [
         'ประหยัดโควต้าฟรีทุกส่วน: **LINE OA Worker** จำกัดการยิง Cron เช็ก YouTube นอกเวลาไลฟ์ (01:00–16:59 น.) เหลือทุก 30 นาที (ช่วง 17:00–01:00 น. หรือตอนกำลังไลฟ์ยังเช็กทุก 3 นาทีเหมือนเดิม) ลดการใช้ YouTube API และ Cloudflare KV ลง ~60%',
         'ประหยัด **Firebase Bandwidth (10 GB/เดือน)** (`src/utils/historyCleanup.js`, `src/composables/useAutoCleanup.js`, `src/config/constants.js`) — ล้างเฉพาะแชทเก่า (`chats/`, `voice_chats/`) ที่เกิน **45 วัน** อัตโนมัติ (ยังคงยอดขาย สต็อก และประวัติไว้ครบ 90 วัน และไม่แตะออเดอร์ค้างส่ง)',
         'ลดความถี่ดึงยอดผู้ติดตาม (`SUBSCRIBER_POLL_INTERVAL_MS`) จาก 45 วินาทีเป็น **120 วินาที** ลดการเรียก YouTube Data API ลงกว่าครึ่งระหว่างไลฟ์',
-      ],
-    },
-  },
-  {
-    version: '5.20.3',
-    date: '2026-12-22',
-    changes: {
-      fixed: [
-        'แก้บั๊ก **จำนวนคนดูไลฟ์สดไม่แสดง / ขึ้น 0** (`src/utils/viewerStatsUtils.js`, `src/composables/useYouTube.js`, `src/stores/system.js`, `src/App.vue`) — แก้ race condition ตอนกด CONNECT, ซิงค์ยอดคนดูสด/คนดูสูงสุด (`peakViewers`)/ยอดดูรวม (`viewCount`) ขึ้น Firebase `system/viewerStats` และ `history/{videoId}` ทุกเครื่อง และดึงยอดดูรวมจาก YouTube API อัตโนมัติสำหรับไลฟ์ล่าสุดที่จบแล้ว',
-        'แก้บั๊ก **จำนวนรายการสินค้าเด้งเป็น 70 เอง** (`src/stores/stock.js`, `src/composables/useChatProcessor.js`, `src/composables/useHistory.js`, `HistoryModal.vue`, `LiveSummaryModal.vue` และฝั่ง `live-product-capture-ai/src/services/session_resolver.py`) — แยกการขยายสต็อกอัตโนมัติ (`updateDefault: false`) ไม่ให้เขียนทับค่าเริ่มต้น, ไม่ทับ `lastStockSize` เมื่อเปิดดูไลฟ์เก่า และให้ระบบจำค่าเดิมที่แม่ค้าใส่ไว้ทุกครั้ง',
-      ],
-      improved: [
-        'ปรับดีไซน์ **ป้ายจำนวนคนดูไลฟ์สด** (`Header.vue`, `style.css`) เป็นทรงแคปซูล (`pill`) เข้าชุดกับแถบสถานะ แยกสีชัดเจนระหว่างโหมดไลฟ์สด (เขียวมรกต + ยอดสูงสุดสีทอง), โหมดไลฟ์จบแล้ว/ย้อนหลัง (ฟ้า-คราม แสดงสูงสุดและยอดดูรวม), และโหมดรอเชื่อมต่อ (`—`) โดยคงความลื่น 60fps ไร้ `infinite` animation / ไร้ `blur`',
       ],
     },
   },

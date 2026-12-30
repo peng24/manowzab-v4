@@ -219,10 +219,10 @@ function isUnsavedOwner(name) {
   }
 
   .stock-item.sold:hover {
-    background: linear-gradient(155deg, #193824 0%, #12291c 100%);
+    background: linear-gradient(155deg, #15803d 0%, #166534 55%, #114b2b 100%);
     border-color: #a3e635;
     box-shadow:
-      inset 3px 0 0 #bef264,
+      inset 3.5px 0 0 #d9f99d,
       0 8px 20px rgba(0, 0, 0, 0.38);
   }
 }
@@ -233,11 +233,11 @@ function isUnsavedOwner(name) {
 }
 
 .stock-item.sold {
-  background: linear-gradient(155deg, #13281b 0%, #0f1f16 100%);
-  border: 1.5px solid rgba(132, 204, 22, 0.52);
+  background: linear-gradient(155deg, #166534 0%, #14532d 55%, #0c3b22 100%);
+  border: 1.5px solid #4ade80;
   box-shadow:
-    inset 3px 0 0 #a3e635,
-    0 4px 12px rgba(0, 0, 0, 0.26);
+    inset 3.5px 0 0 #a3e635,
+    0 4px 12px rgba(0, 0, 0, 0.3);
 }
 
 /* 🔎 Search / Jump Highlight (do not override active new-order animation) */
@@ -688,12 +688,12 @@ function isUnsavedOwner(name) {
 
 .stock-item.sold .owner-count-badge {
   color: #bef264;
-  background: rgba(132, 204, 22, 0.14);
-  border-color: rgba(163, 230, 53, 0.34);
+  background: rgba(10, 32, 18, 0.55);
+  border-color: rgba(163, 230, 53, 0.55);
 }
 
 .stock-item.sold .owner-count-badge:hover {
-  background: rgba(132, 204, 22, 0.28);
+  background: rgba(10, 32, 18, 0.85);
   color: #ffffff;
 }
 
@@ -728,7 +728,7 @@ function isUnsavedOwner(name) {
 }
 
 .stock-item.sold .stock-size-meta {
-  color: #bae6fd;
+  color: #e0f2fe;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
 }
 

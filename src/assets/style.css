@@ -46,9 +46,9 @@
   --accent-rose: #fb7185;
   --accent-purple: #8b5cf6;
 
-  /* ── Status Colors (Calm Forest-Lime Sold vs Distinct Coral Cancelled) ── */
-  --status-sold-bg: linear-gradient(155deg, rgba(20, 42, 28, 0.94) 0%, rgba(16, 33, 24, 0.97) 100%);
-  --status-sold-border: rgba(132, 204, 22, 0.52);
+  /* ── Status Colors (Vivid Emerald Sold vs Distinct Coral Cancelled) ── */
+  --status-sold-bg: linear-gradient(155deg, #166534 0%, #14532d 55%, #0c3b22 100%);
+  --status-sold-border: #4ade80;
   --status-empty-color: #475569;
   --vacant-price: #94a3b8;
 

@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v26.12.18 — ปรับโฉม UI ธีม Manowzab Lime Dark Command System ครบทุกหน้าจอ (Stock Grid 100 ช่อง Forest-Lime + แยก `● รอที่อยู่` บรรทัดล่างสุด + แผงแชทสด 6 สถานะ + การ์ดแจ้งส่งพื้นม่วงเข้มหรู + Modals & หน้าย่อย) — 2026-12-30 (Web 63 Files / 1,283 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v26.12.19 — ปรับการ์ดรายการที่จองแล้วเป็นสีเขียวมรกตจัด (Vivid Emerald) ในธีม Manowzab Lime Dark Command System — 2026-12-30 (Web 63 Files / 1,283 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 

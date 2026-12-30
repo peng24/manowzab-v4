@@ -1,6 +1,6 @@
 {
-  "version": "26.12.14",
-  "date": "2026-12-27",
-  "summary": "เสริมเกราะ Zero Dropped Live Chat — บังคับ await หน้า sendMessageToFirebase() ครบทุกเส้นทางแชทแอดมิน (admin-b…",
-  "builtAt": "2026-12-27T14:13:03.941Z"
+  "version": "26.12.15",
+  "date": "2026-12-30",
+  "summary": "ปรับระบบเชื่อมต่อ YouTube Data API v3 ให้ใช้ 1 โปรเจกต์หลักเดียว (MyChatApp) ตามกฎ YouTube API Services Polic…",
+  "builtAt": "2026-12-30T03:15:55.422Z"
 }

@@ -8,7 +8,10 @@ export const CONSTANTS = {
 
     // YouTube & Connection Configuration
     YOUTUBE: {
-        VIEWER_POLL_INTERVAL_MS: 60000, // 1 minute (60 seconds) - Optimized for API quota
+        CHAT_MIN_POLL_INTERVAL_MS: 6000,    // 6s minimum floor — keeps 2h live well within 10,000 daily quota of 1 single Google Cloud project
+        CHAT_IDLE_POLL_INTERVAL_MS: 8000,   // 8s during quiet stretches (snaps back to 6s immediately when chat arrives)
+        CHAT_IDLE_EMPTY_POLLS: 2,           // Consecutive empty polls before stepping up to idle interval
+        VIEWER_POLL_INTERVAL_MS: 60000,     // 1 minute (60 seconds) - Optimized for API quota
         SUBSCRIBER_POLL_INTERVAL_MS: 120000, // 2 minutes (120 seconds) - Optimized for API quota
         ANNOUNCE_SHIPPING_DELAY_MS: 5000,   // 5 seconds - delay before announcing shipping list
         DISCONNECT_DELAY_MS: 60000,         // 1 minute (60 seconds) - delay before disconnecting

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   YouTubeLiveChat,
+  computeNextChatPollDelay,
   extractMessageRuns,
   isLiveChatEndedError,
 } from "../services/YouTubeLiveChat";
@@ -203,5 +204,46 @@ describe("YouTubeLiveChat - Fast Stream End Detection (offlineAt / liveChatEnded
 
     expect(events).toEqual(["message", "ended:offlineAt"]);
     expect(chat.onChatEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("enforces single-project 6s/8s adaptive polling floor and resets immediately when chat arrives", async () => {
+    expect(computeNextChatPollDelay(2000, 0)).toBe(6000);
+    expect(computeNextChatPollDelay(5000, 1)).toBe(6000);
+    expect(computeNextChatPollDelay(5000, 2)).toBe(8000);
+    expect(computeNextChatPollDelay(12000, 2)).toBe(12000);
+
+    const chat = new YouTubeLiveChat(["single-project-key"], 0);
+    chat.liveChatId = "chat-quota";
+    chat.isPolling = true;
+    chat.pollGeneration = 1;
+    chat.onMessage = vi.fn().mockResolvedValue(undefined);
+
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ json: async () => ({ pollingIntervalMillis: 3000, items: [] }) })
+      .mockResolvedValueOnce({ json: async () => ({ pollingIntervalMillis: 3000, items: [] }) })
+      .mockResolvedValueOnce({
+        json: async () => ({
+          pollingIntervalMillis: 3000,
+          items: [{ id: "m1", snippet: { publishedAt: "2026-12-30T10:00:00Z", displayMessage: "12" } }],
+        }),
+      });
+
+    try {
+      await chat.loadChat(0, 1);
+      clearTimeout(chat.timeoutId);
+      expect(timeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 6000);
+
+      await chat.loadChat(0, 1);
+      clearTimeout(chat.timeoutId);
+      expect(timeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 8000);
+
+      await chat.loadChat(0, 1);
+      clearTimeout(chat.timeoutId);
+      expect(timeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 6000);
+    } finally {
+      chat.stopPolling();
+    }
   });
 });

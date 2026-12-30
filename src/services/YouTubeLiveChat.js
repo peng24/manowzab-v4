@@ -1,5 +1,27 @@
 import { logger } from "../utils/logger";
+import { CONSTANTS } from "../config/constants";
 import { parseYouTubeEmotesToRuns, hasYouTubeEmotes } from "../data/youtubeEmotes";
+
+/**
+ * Computes the next liveChatMessages poll delay in milliseconds to keep a single
+ * Google Cloud project comfortably within YouTube Data API v3's 10,000 units/day free quota.
+ * - Active chat: at least CHAT_MIN_POLL_INTERVAL_MS (6s)
+ * - Quiet chat (>= CHAT_IDLE_EMPTY_POLLS consecutive empty polls): at least CHAT_IDLE_POLL_INTERVAL_MS (8s)
+ * - Always respects larger pollingIntervalMillis values returned by YouTube.
+ *
+ * @param {number} apiPollingIntervalMillis
+ * @param {number} [consecutiveEmptyPolls=0]
+ * @returns {number}
+ */
+export function computeNextChatPollDelay(apiPollingIntervalMillis, consecutiveEmptyPolls = 0) {
+  const apiDelay = Number.isFinite(apiPollingIntervalMillis) && apiPollingIntervalMillis > 0
+    ? apiPollingIntervalMillis
+    : 0;
+  const floor = consecutiveEmptyPolls >= CONSTANTS.YOUTUBE.CHAT_IDLE_EMPTY_POLLS
+    ? CONSTANTS.YOUTUBE.CHAT_IDLE_POLL_INTERVAL_MS
+    : CONSTANTS.YOUTUBE.CHAT_MIN_POLL_INTERVAL_MS;
+  return Math.max(apiDelay, floor);
+}
 
 /**
  * Detects YouTube Data API errors indicating the live chat has permanently ended
@@ -27,7 +49,8 @@ export class YouTubeLiveChat {
     this.currentKeyIndex = this.apiKeys.length > 0 ? safeInitial % this.apiKeys.length : 0;
     this.liveChatId = null;
     this.nextPageToken = null;
-    this.pollingInterval = 5000;
+    this.pollingInterval = CONSTANTS.YOUTUBE.CHAT_MIN_POLL_INTERVAL_MS;
+    this.consecutiveEmptyPolls = 0;
     this.isPolling = false;
     this.pollGeneration = 0;
     this.seenIds = new Set();
@@ -43,6 +66,7 @@ export class YouTubeLiveChat {
 
     // ✅ Exponential backoff state
     this.retryCount = 0;
+    this.consecutiveEmptyPolls = 0;
     this.maxRetries = 10; // Stop retrying after 10 consecutive failures
     this.baseRetryDelay = 10000; // 10 seconds base
     this.maxRetryDelay = 120000; // 2 minutes cap
@@ -119,6 +143,7 @@ export class YouTubeLiveChat {
     const gen = ++this.pollGeneration;
     this.nextPageToken = null;
     this.retryCount = 0;
+    this.consecutiveEmptyPolls = 0;
     this.wasInErrorState = false;
     this.chatEndedNotified = false;
 
@@ -149,6 +174,7 @@ export class YouTubeLiveChat {
     this.liveChatId = null;
     this.nextPageToken = null;
     this.retryCount = 0;
+    this.consecutiveEmptyPolls = 0;
     this.wasInErrorState = false;
     this.chatEndedNotified = false;
     if (this.timeoutId) {
@@ -265,8 +291,10 @@ export class YouTubeLiveChat {
 
       // Retry only unacknowledged deliveries. The application handles post-commit
       // failures separately (retry the failed Firebase write, never a cancel).
+      const incomingItems = data.items || [];
+      this.consecutiveEmptyPolls = incomingItems.length > 0 ? 0 : this.consecutiveEmptyPolls + 1;
       const pending = new Map(this.failedDeliveries);
-      for (const item of data.items || []) {
+      for (const item of incomingItems) {
         if (!this.seenIds.has(item.id) && !pending.has(item.id)) pending.set(item.id, { item, attempts: 0 });
       }
       if (this.onMessage && pending.size) {
@@ -329,11 +357,12 @@ export class YouTubeLiveChat {
       return;
     }
 
-    // Schedule next poll
+    // Schedule next poll (respects YouTube pollingIntervalMillis + 6s/8s single-project quota floor)
     if (this.isPolling && _gen === this.pollGeneration) {
+      const nextDelay = computeNextChatPollDelay(this.pollingInterval, this.consecutiveEmptyPolls);
       this.timeoutId = setTimeout(
         () => this.loadChat(0, _gen),
-        Math.max(this.pollingInterval, 1000),
+        nextDelay,
       );
     }
   }

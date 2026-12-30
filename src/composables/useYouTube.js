@@ -21,16 +21,19 @@ if (API_KEYS.length === 0) {
   logger.error("Missing VITE_YOUTUBE_API_KEYS in .env — YouTube features disabled");
 }
 
-// ✅ Round-Robin: โหลด key index ล่าสุดจาก localStorage แล้วเริ่มจาก key ถัดไป
+// ✅ โหลด key index (รองรับโหมด 1 โปรเจกต์หลักตามกฎ YouTube API Policy)
 const STORAGE_KEY = "ytApiKeyIndex";
 function getNextKeyIndex() {
-  if (API_KEYS.length === 0) return 0;
+  if (API_KEYS.length <= 1) {
+    localStorage.setItem(STORAGE_KEY, "0");
+    return 0;
+  }
   const parsed = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
   const lastIndex = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
   const nextIndex = (lastIndex + 1) % API_KEYS.length;
   localStorage.setItem(STORAGE_KEY, String(nextIndex));
   logger.auth(
-    `Round-Robin: เริ่มจาก Key #${nextIndex + 1}/${API_KEYS.length} (ครั้งก่อนใช้ #${lastIndex + 1})`,
+    `Key index: #${nextIndex + 1}/${API_KEYS.length} (previous #${lastIndex + 1})`,
   );
   return nextIndex;
 }

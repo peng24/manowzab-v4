@@ -172,7 +172,7 @@
   - ใช้ `sanitizeDbKey()` ก่อนเขียนทุก path Firebase, กัน root-write/delete, คง `".indexOn": ["timestamp"]` บน `/history`, และใช้ `configureSwal(Swal)` + `thaiDateUtils.js` (Local Time, พ.ศ. 2 หลัก `69 ➔ 2026`)
 - **Free-Tier Quota Hygiene (`constants.js`, `historyCleanup.js`, `useAutoCleanup.js`, `vite.config.js`):**
   - ล้างเฉพาะแชทดิบเก่า (`chats/`, `voice_chats/`) เกิน **45 วัน** ขณะคงยอดขาย/สต็อก/ประวัติ **90 วัน** และข้ามไลฟ์ที่เปิดอยู่หรือรายการที่ยังมีของค้างส่งเสมอ
-  - Viewer polling `>= 60s`, `SUBSCRIBER_POLL_INTERVAL_MS = 120000` (2 นาที), API Key Rotation แยก YouTube `currentKeyIndex` กับ TTS `activeKeyIndex` (bounded by `keys.length`)
+  - **Single-Project YouTube API Compliance (`YouTubeLiveChat.js`, `useYouTube.js`, `constants.js`):** ห้ามใส่คีย์ YouTube Data API ข้ามหลายโปรเจกต์ Google Cloud เพื่อรวมโควตา (ผิดกฎ YouTube API Services ToS — ใช้ 1 โปรเจกต์หลัก `MyChatApp` เท่านั้น); บังคับระยะดึงแชทสดขั้นต่ำ `CHAT_MIN_POLL_INTERVAL_MS = 6000` (ผ่อนเป็น `CHAT_IDLE_POLL_INTERVAL_MS = 8000` หลังว่างติดกัน `2` รอบ, กลับ 6 วิทันทีที่มีแชท), Viewer polling `>= 60s`, `SUBSCRIBER_POLL_INTERVAL_MS = 120000` (2 นาที) เพื่อให้ไลฟ์ 2 ชม. อยู่ในโควตาฟรี `10,000 units/วัน` ของโปรเจกต์เดียว
   - Workbox Service Worker ต้องยกเว้น `/liveChat/messages` และ `texttospeech.googleapis.com`
 
 ---

@@ -1,19 +1,37 @@
 /**
  * Runs in ISOLATED world on youtube.com/live_chat* frames.
- * Watches incoming YouTube Live Chat messages via MutationObserver and relays them
- * to Manowzab Command Center (either automatically in Auto mode, or on 1-click in Click mode).
+ * Ultra-lightweight YouTube Live Chat observer:
+ * - Observes `#items` with `subtree: false` (direct children only)
+ * - Zero DOM button injection in `auto` / `paused` modes (only in `click` mode)
+ * - Zero IPC/sendMessage in `auto` mode when no Manowzab board is connected
+ * - Single batched 80ms flush timer instead of 1 setTimeout per message
  */
 (function () {
   if (window.__manowzabChatReaderLoaded) return;
   window.__manowzabChatReaderLoaded = true;
 
-  const RENDERER_SELECTOR =
-    "yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-membership-item-renderer";
+  const RENDERER_TAGS = new Set([
+    "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER",
+    "YT-LIVE-CHAT-PAID-MESSAGE-RENDERER",
+    "YT-LIVE-CHAT-MEMBERSHIP-ITEM-RENDERER",
+  ]);
 
   let currentMode = "auto"; // "auto" | "click" | "paused"
   let currentStatus = null;
+  let itemsContainer = null;
+
   const sentIds = new Set();
   const MAX_SENT_IDS = 2000;
+
+  const pendingAutoBatch = [];
+  let batchTimer = null;
+
+  function isTargetBoardReady() {
+    if (!currentStatus) return false;
+    const hasTab = (currentStatus.manowzabTabCount || 0) > 0;
+    const ack = currentStatus.lastWebappAck;
+    return hasTab && Boolean(ack) && !ack.needsBoard;
+  }
 
   function injectStyles() {
     if (document.getElementById("mz-bridge-styles")) return;
@@ -108,22 +126,8 @@
         background: rgba(22, 101, 52, 0.45);
         color: #86efac;
       }
-      body.mz-mode-auto .mz-send-btn:not(.sent) {
-        opacity: 0.45;
-      }
-      body.mz-mode-auto .mz-send-btn:hover {
-        opacity: 1;
-      }
-      body.mz-mode-paused .mz-send-btn {
-        display: none;
-      }
     `;
     document.head.appendChild(style);
-  }
-
-  function applyBodyModeClass() {
-    document.body.classList.remove("mz-mode-auto", "mz-mode-click", "mz-mode-paused");
-    document.body.classList.add(`mz-mode-${currentMode}`);
   }
 
   function renderFloatingBar() {
@@ -167,7 +171,7 @@
       dot.classList.add("warn");
       dot.title = "Relay เปิดอยู่แล้ว — กรุณาเปิดแท็บ Manowzab ในอีกโปรไฟล์";
     } else {
-      dot.title = "ไม่พบแท็บ Manowzab (หากเปิดคนละโปรไฟล์ กรุณารัน start-chat-bridge-relay.bat)";
+      dot.title = "ไม่พบแท็บ Manowzab (หยุดส่งชั่วคราวเพื่อไม่ให้เครื่องช้า — เปิด Relay หากคนละโปรไฟล์)";
     }
 
     bar.querySelectorAll("button[data-mode]").forEach((btn) => {
@@ -184,12 +188,29 @@
     }
   }
 
+  function syncClickButtonsForMode() {
+    if (!itemsContainer) return;
+    if (currentMode === "click") {
+      // Attach buttons only to visible existing rows
+      for (let i = 0; i < itemsContainer.children.length; i++) {
+        const el = itemsContainer.children[i];
+        if (RENDERER_TAGS.has(el.tagName)) attachRowButton(el);
+      }
+    } else {
+      // Cleanly remove injected buttons in auto/paused modes (0 extra DOM nodes!)
+      itemsContainer.querySelectorAll(".mz-send-btn").forEach((b) => b.remove());
+    }
+  }
+
   function updateFromStatus(status) {
     if (!status) return;
+    const prevMode = currentMode;
     currentStatus = status;
     if (status.mode) currentMode = status.mode;
-    applyBodyModeClass();
     renderFloatingBar();
+    if (prevMode !== currentMode) {
+      syncClickButtonsForMode();
+    }
   }
 
   function extractMessageTextAndRuns(msgEl) {
@@ -197,7 +218,9 @@
     const runs = [];
     let fullText = "";
 
-    msgEl.childNodes.forEach((node) => {
+    const children = msgEl.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const node = children[i];
       if (node.nodeType === Node.TEXT_NODE) {
         const val = node.textContent || "";
         if (val) {
@@ -225,7 +248,7 @@
           }
         }
       }
-    });
+    }
 
     return { text: fullText.trim(), runs };
   }
@@ -256,12 +279,6 @@
     };
   }
 
-  function markButtonSent(btn, label = "✓ ส่งแล้ว") {
-    if (!btn) return;
-    btn.classList.add("sent");
-    btn.textContent = label;
-  }
-
   function sendRendererMessage(el, mode, btnEl) {
     const payload = extractChatPayload(el, mode);
     if (!payload) return;
@@ -276,7 +293,10 @@
     chrome.runtime.sendMessage({ type: "YT_CHAT_MESSAGE", payload }, (res) => {
       if (chrome.runtime.lastError) return;
       if (res && res.delivered > 0) {
-        markButtonSent(btnEl, mode === "auto" ? "✓" : "✓ ส่งแล้ว");
+        if (btnEl) {
+          btnEl.classList.add("sent");
+          btnEl.textContent = "✓ ส่งแล้ว";
+        }
       } else if (mode === "click" && btnEl) {
         btnEl.textContent = "ไม่พบแท็บ!";
         setTimeout(() => {
@@ -287,7 +307,7 @@
   }
 
   function attachRowButton(el) {
-    if (el.querySelector(".mz-send-btn")) return el.querySelector(".mz-send-btn");
+    if (el.querySelector(".mz-send-btn")) return;
     const contentHost = el.querySelector("#content") || el;
     const btn = document.createElement("button");
     btn.type = "button";
@@ -300,58 +320,72 @@
       sendRendererMessage(el, "click", btn);
     });
     contentHost.appendChild(btn);
-    return btn;
   }
 
-  function handleRenderer(el, isInitialBacklog) {
-    if (!el || el.nodeType !== 1 || el.getAttribute("data-mz-seen") === "1") return;
-    el.setAttribute("data-mz-seen", "1");
+  function flushPendingAutoBatch() {
+    batchTimer = null;
+    if (pendingAutoBatch.length === 0) return;
+    const batch = pendingAutoBatch.splice(0, pendingAutoBatch.length);
+    if (currentMode !== "auto" || !isTargetBoardReady()) return;
 
-    // Allow Polymer + youtube-main-hook.js a tiny tick to hydrate #message & data-mz-channel-id
-    setTimeout(() => {
-      const btn = attachRowButton(el);
-      if (isInitialBacklog) {
-        el.setAttribute("data-mz-initial", "1");
-        return;
-      }
-      if (currentMode === "auto") {
-        sendRendererMessage(el, "auto", btn);
-      }
-    }, 60);
+    for (let i = 0; i < batch.length; i++) {
+      const el = batch[i];
+      if (!el.isConnected) continue;
+      sendRendererMessage(el, "auto", null);
+    }
   }
 
-  function scanExistingBacklog(container) {
-    container.querySelectorAll(RENDERER_SELECTOR).forEach((el) => handleRenderer(el, true));
+  function queueAutoRenderer(el) {
+    pendingAutoBatch.push(el);
+    if (!batchTimer) {
+      batchTimer = setTimeout(flushPendingAutoBatch, 80);
+    }
+  }
+
+  function handleIncomingNode(node) {
+    if (!node || node.nodeType !== 1 || !RENDERER_TAGS.has(node.tagName)) return;
+
+    // Fast path: paused or Auto-without-board -> literally zero work!
+    if (currentMode === "paused") return;
+    if (currentMode === "click") {
+      attachRowButton(node);
+      return;
+    }
+    if (currentMode === "auto") {
+      if (!isTargetBoardReady()) return;
+      queueAutoRenderer(node);
+    }
   }
 
   function startObserver() {
-    const container =
+    const items =
       document.querySelector("#items.yt-live-chat-item-list-renderer") ||
-      document.querySelector("yt-live-chat-item-list-renderer #items") ||
-      document.querySelector("#item-scroller");
+      document.querySelector("yt-live-chat-item-list-renderer #items");
 
-    if (!container) {
-      setTimeout(startObserver, 1000);
+    if (!items) {
+      setTimeout(startObserver, 1200);
       return;
     }
 
-    scanExistingBacklog(container);
+    itemsContainer = items;
+    if (currentMode === "click") {
+      syncClickButtonsForMode();
+    }
 
+    // Direct children only (subtree: false) -> 0 inner mutation overhead
     const observer = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.type !== "childList") continue;
-        m.addedNodes.forEach((node) => {
-          if (node.nodeType !== 1) return;
-          if (node.matches && node.matches(RENDERER_SELECTOR)) {
-            handleRenderer(node, false);
-          } else if (node.querySelectorAll) {
-            node.querySelectorAll(RENDERER_SELECTOR).forEach((el) => handleRenderer(el, false));
-          }
-        });
+      if (currentMode === "paused") return;
+      if (currentMode === "auto" && !isTargetBoardReady()) return;
+
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          handleIncomingNode(added[j]);
+        }
       }
     });
 
-    observer.observe(container, { childList: true, subtree: true });
+    observer.observe(items, { childList: true, subtree: false });
   }
 
   chrome.runtime.onMessage.addListener((message) => {
@@ -362,15 +396,15 @@
 
   function init() {
     injectStyles();
-    applyBodyModeClass();
     renderFloatingBar();
     chrome.runtime.sendMessage({ type: "GET_STATUS" }, (status) => {
       if (!chrome.runtime.lastError && status) {
         updateFromStatus(status);
       }
     });
-    // Periodically refresh status dot when bridging across Chrome profiles
+    // Gentle status refresh every 15s (skipped when tab is hidden)
     setInterval(() => {
+      if (document.hidden) return;
       try {
         chrome.runtime.sendMessage({ type: "GET_STATUS" }, (status) => {
           if (!chrome.runtime.lastError && status) {

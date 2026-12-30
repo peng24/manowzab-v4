@@ -10,6 +10,8 @@ const YOUTUBE_TAB_PATTERNS = [
 ];
 
 const RELAY_BASE_URL = "http://127.0.0.1:17899";
+const RELAY_COOLDOWN_MS = 10000;
+const STATUS_BROADCAST_DEBOUNCE_MS = 800;
 
 const DEFAULT_STATE = {
   mode: "auto", // "auto" | "click" | "paused"
@@ -17,6 +19,7 @@ const DEFAULT_STATE = {
   lastWebappAck: null,
 };
 
+let cachedState = null;
 const recentRoutedIds = new Set();
 const MAX_ROUTED_IDS = 1500;
 
@@ -24,6 +27,8 @@ const activeManowzabPorts = new Set();
 let relayPollRunning = false;
 let lastRelaySeq = -1;
 let lastKnownRelayStatus = null;
+let relayBackoffUntil = 0;
+let broadcastTimer = null;
 
 function rememberId(key) {
   if (!key) return;
@@ -35,12 +40,23 @@ function rememberId(key) {
 }
 
 async function getState() {
+  if (cachedState) return cachedState;
   const stored = await chrome.storage.local.get(["mode", "sentCount", "lastWebappAck"]);
-  return {
+  cachedState = {
     mode: stored.mode || DEFAULT_STATE.mode,
     sentCount: Number(stored.sentCount) || 0,
     lastWebappAck: stored.lastWebappAck || null,
   };
+  return cachedState;
+}
+
+function patchState(patch) {
+  cachedState = {
+    ...(cachedState || DEFAULT_STATE),
+    ...patch,
+  };
+  chrome.storage.local.set(patch).catch(() => {});
+  return cachedState;
 }
 
 async function queryTabsSafe(patterns) {
@@ -60,7 +76,14 @@ function pickPrimaryManowzabTab(manowzabTabs) {
   return mainTabs.length > 0 ? mainTabs[0] : manowzabTabs[0];
 }
 
-async function relayFetch(path, { method = "GET", body = null, timeoutMs = 1500 } = {}) {
+async function relayFetch(
+  path,
+  { method = "GET", body = null, timeoutMs = 1500, bypassCooldown = false } = {},
+) {
+  if (!bypassCooldown && Date.now() < relayBackoffUntil) {
+    return null;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -71,10 +94,13 @@ async function relayFetch(path, { method = "GET", body = null, timeoutMs = 1500 
       signal: controller.signal,
     });
     if (!res.ok) return null;
+    relayBackoffUntil = 0;
     const data = await res.json();
     lastKnownRelayStatus = data?.status || (data?.relayOnline ? data : lastKnownRelayStatus);
     return data;
   } catch {
+    relayBackoffUntil = Date.now() + RELAY_COOLDOWN_MS;
+    lastKnownRelayStatus = null;
     return null;
   } finally {
     clearTimeout(timer);
@@ -97,7 +123,7 @@ async function deliverToLocalManowzab(payload, msgMode) {
   }
 }
 
-async function buildStatusSnapshot({ probeRelay = true } = {}) {
+async function buildStatusSnapshot({ probeRelay = true, bypassCooldown = false } = {}) {
   const [state, manowzabTabs, ytTabs] = await Promise.all([
     getState(),
     queryTabsSafe(MANOWZAB_TAB_PATTERNS),
@@ -107,7 +133,10 @@ async function buildStatusSnapshot({ probeRelay = true } = {}) {
   let relayStatus = null;
   if (probeRelay) {
     const role = manowzabTabs.length > 0 ? "manowzab" : ytTabs.length > 0 ? "yt" : "";
-    relayStatus = await relayFetch(role ? `/status?role=${role}` : "/status", { timeoutMs: 1200 });
+    relayStatus = await relayFetch(role ? `/status?role=${role}` : "/status", {
+      timeoutMs: 1000,
+      bypassCooldown,
+    });
   } else {
     relayStatus = lastKnownRelayStatus;
   }
@@ -131,7 +160,7 @@ async function buildStatusSnapshot({ probeRelay = true } = {}) {
     ytTabs.length > 0 ? ytTabs.length : relayOnline && relayStatus?.ytOnline ? 1 : 0;
 
   if (effectiveMode !== state.mode) {
-    chrome.storage.local.set({ mode: effectiveMode }).catch(() => {});
+    patchState({ mode: effectiveMode });
   }
 
   return {
@@ -146,7 +175,7 @@ async function buildStatusSnapshot({ probeRelay = true } = {}) {
   };
 }
 
-async function broadcastStatus({ probeRelay = false } = {}) {
+async function broadcastStatusNow({ probeRelay = false } = {}) {
   const status = await buildStatusSnapshot({ probeRelay });
   const [manowzabTabs, ytTabs] = await Promise.all([
     queryTabsSafe(MANOWZAB_TAB_PATTERNS),
@@ -159,6 +188,14 @@ async function broadcastStatus({ probeRelay = false } = {}) {
     chrome.tabs.sendMessage(tab.id, msg).catch(() => {});
   }
   return status;
+}
+
+function scheduleStatusBroadcast() {
+  if (broadcastTimer) return;
+  broadcastTimer = setTimeout(() => {
+    broadcastTimer = null;
+    broadcastStatusNow({ probeRelay: false }).catch(() => {});
+  }, STATUS_BROADCAST_DEBOUNCE_MS);
 }
 
 async function routeChatToManowzab(payload) {
@@ -179,24 +216,25 @@ async function routeChatToManowzab(payload) {
   if (localDelivered > 0) {
     rememberId(dedupeKey);
     const nextCount = state.sentCount + 1;
-    await chrome.storage.local.set({ sentCount: nextCount });
-    broadcastStatus({ probeRelay: false }).catch(() => {});
+    patchState({ sentCount: nextCount });
+    scheduleStatusBroadcast();
     return { delivered: localDelivered, via: "local", sentCount: nextCount };
   }
 
-  // 2. Cross-Profile Relay fallback (Profile A YouTube -> 127.0.0.1:17899 -> Profile B Manowzab)
+  // 2. Cross-Profile Relay fallback (protected by 10s circuit-breaker when Relay is offline)
   const relayRes = await relayFetch("/chat", {
     method: "POST",
     body: { payload: { ...payload, mode: msgMode } },
-    timeoutMs: 2500,
+    timeoutMs: 2000,
+    bypassCooldown: msgMode === "click",
   });
 
   if (relayRes && relayRes.ok) {
     if (relayRes.delivered > 0) {
       rememberId(dedupeKey);
       const nextCount = Math.max(state.sentCount + 1, Number(relayRes.status?.sentCount) || 0);
-      await chrome.storage.local.set({ sentCount: nextCount });
-      broadcastStatus({ probeRelay: false }).catch(() => {});
+      patchState({ sentCount: nextCount });
+      scheduleStatusBroadcast();
       return { delivered: relayRes.delivered, via: "relay", sentCount: nextCount };
     }
     return { delivered: 0, via: "relay", error: "no_remote_manowzab" };
@@ -218,7 +256,6 @@ async function ensureRelayPollLoop() {
       const manowzabTabs = await queryTabsSafe(MANOWZAB_TAB_PATTERNS);
       if (manowzabTabs.length === 0) break;
 
-      // Push current board ACK to relay before first poll
       if (lastRelaySeq < 0) {
         const st = await getState();
         if (st.lastWebappAck) {
@@ -232,12 +269,12 @@ async function ensureRelayPollLoop() {
 
       const data = await relayFetch(`/poll?since=${lastRelaySeq}&timeout=12000`, {
         timeoutMs: 15000,
+        bypassCooldown: true,
       });
 
       if (!data || !data.ok) {
-        // Relay server isn't running — back off quietly without consuming CPU
-        lastKnownRelayStatus = null;
-        await sleep(5000);
+        // Relay server isn't running — back off quietly for 8s
+        await sleep(8000);
         continue;
       }
 
@@ -248,8 +285,8 @@ async function ensureRelayPollLoop() {
       if (data.status?.mode) {
         const st = await getState();
         if (st.mode !== data.status.mode) {
-          await chrome.storage.local.set({ mode: data.status.mode });
-          broadcastStatus({ probeRelay: false }).catch(() => {});
+          patchState({ mode: data.status.mode });
+          scheduleStatusBroadcast();
         }
       }
 
@@ -263,7 +300,7 @@ async function ensureRelayPollLoop() {
           rememberId(dedupeKey);
           await deliverToLocalManowzab(p, mMode);
         }
-        broadcastStatus({ probeRelay: false }).catch(() => {});
+        scheduleStatusBroadcast();
       }
     }
   } finally {
@@ -283,9 +320,9 @@ chrome.runtime.onConnect.addListener((port) => {
         tabId: port.sender?.tab?.id || null,
         updatedAt: Date.now(),
       };
-      await chrome.storage.local.set({ lastWebappAck: ack });
+      patchState({ lastWebappAck: ack });
       await relayFetch("/ack", { method: "POST", body: { payload: ack }, timeoutMs: 1200 });
-      broadcastStatus({ probeRelay: false }).catch(() => {});
+      scheduleStatusBroadcast();
     }
   });
 
@@ -295,9 +332,9 @@ chrome.runtime.onConnect.addListener((port) => {
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const current = await chrome.storage.local.get(["mode"]);
-  if (!current.mode) {
-    await chrome.storage.local.set({ mode: DEFAULT_STATE.mode, sentCount: 0 });
+  const st = await getState();
+  if (!st.mode) {
+    patchState({ mode: DEFAULT_STATE.mode, sentCount: 0 });
   }
 });
 
@@ -305,27 +342,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return false;
 
   if (message.type === "GET_STATUS") {
-    buildStatusSnapshot({ probeRelay: true }).then((status) => sendResponse(status));
+    const isPopup = !sender?.tab;
+    buildStatusSnapshot({ probeRelay: true, bypassCooldown: isPopup }).then((status) =>
+      sendResponse(status),
+    );
     return true;
   }
 
   if (message.type === "SET_MODE") {
     const nextMode = ["auto", "click", "paused"].includes(message.mode) ? message.mode : "auto";
-    Promise.all([
-      chrome.storage.local.set({ mode: nextMode }),
-      relayFetch("/mode", { method: "POST", body: { mode: nextMode }, timeoutMs: 1200 }),
-    ]).then(() => {
-      broadcastStatus({ probeRelay: false }).then((status) => sendResponse(status));
+    patchState({ mode: nextMode });
+    relayFetch("/mode", {
+      method: "POST",
+      body: { mode: nextMode },
+      timeoutMs: 1200,
+      bypassCooldown: true,
+    }).then(() => {
+      broadcastStatusNow({ probeRelay: false }).then((status) => sendResponse(status));
     });
     return true;
   }
 
   if (message.type === "RESET_COUNT") {
-    Promise.all([
-      chrome.storage.local.set({ sentCount: 0 }),
-      relayFetch("/reset", { method: "POST", timeoutMs: 1200 }),
-    ]).then(() => {
-      broadcastStatus({ probeRelay: false }).then((status) => sendResponse(status));
+    patchState({ sentCount: 0 });
+    relayFetch("/reset", { method: "POST", timeoutMs: 1200, bypassCooldown: true }).then(() => {
+      broadcastStatusNow({ probeRelay: false }).then((status) => sendResponse(status));
     });
     return true;
   }
@@ -336,11 +377,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       tabId: sender?.tab?.id || null,
       updatedAt: Date.now(),
     };
-    Promise.all([
-      chrome.storage.local.set({ lastWebappAck: ack }),
-      relayFetch("/ack", { method: "POST", body: { payload: ack }, timeoutMs: 1200 }),
-    ]).then(() => {
-      broadcastStatus({ probeRelay: false }).then((status) => sendResponse(status));
+    patchState({ lastWebappAck: ack });
+    relayFetch("/ack", { method: "POST", body: { payload: ack }, timeoutMs: 1200 }).then(() => {
+      scheduleStatusBroadcast();
+      buildStatusSnapshot({ probeRelay: false }).then((status) => sendResponse(status));
     });
     return true;
   }

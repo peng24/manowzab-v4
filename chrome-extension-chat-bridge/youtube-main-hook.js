@@ -3,17 +3,22 @@
  * Copies YouTube Polymer's internal `authorExternalChannelId` (UC...) and
  * `timestampUsec` onto `data-mz-*` attributes so the isolated reader script
  * can match returning customers' exact Channel IDs in Manowzab.
+ *
+ * Performance: Observes direct children of `#items` (`subtree: false`) only.
  */
 (function () {
   if (window.__manowzabMainHookLoaded) return;
   window.__manowzabMainHookLoaded = true;
 
-  const RENDERER_SELECTOR =
-    "yt-live-chat-text-message-renderer, yt-live-chat-paid-message-renderer, yt-live-chat-membership-item-renderer";
+  const RENDERER_TAGS = new Set([
+    "YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER",
+    "YT-LIVE-CHAT-PAID-MESSAGE-RENDERER",
+    "YT-LIVE-CHAT-MEMBERSHIP-ITEM-RENDERER",
+  ]);
 
   function stampRenderer(el) {
-    if (!el || el.nodeType !== 1) return;
-    if (el.getAttribute("data-mz-channel-id") && el.getAttribute("data-mz-ts")) return;
+    if (!el || el.nodeType !== 1 || !RENDERER_TAGS.has(el.tagName)) return;
+    if (el.hasAttribute("data-mz-channel-id")) return;
 
     try {
       const data = el.data || el.__data?.data || el.__data || null;
@@ -36,39 +41,31 @@
     }
   }
 
-  function scanTree(root) {
-    if (!root) return;
-    if (root.matches && root.matches(RENDERER_SELECTOR)) {
-      stampRenderer(root);
-    }
-    if (root.querySelectorAll) {
-      root.querySelectorAll(RENDERER_SELECTOR).forEach(stampRenderer);
-    }
-  }
-
   function attachObserver() {
-    const container =
+    const items =
       document.querySelector("#items.yt-live-chat-item-list-renderer") ||
-      document.querySelector("yt-live-chat-item-list-renderer #items") ||
-      document.querySelector("#item-scroller");
+      document.querySelector("yt-live-chat-item-list-renderer #items");
 
-    if (!container) {
-      setTimeout(attachObserver, 1000);
+    if (!items) {
+      setTimeout(attachObserver, 1200);
       return;
     }
 
-    scanTree(container);
+    for (let i = 0; i < items.children.length; i++) {
+      stampRenderer(items.children[i]);
+    }
 
+    // Direct children only (subtree: false) -> zero inner-DOM mutation storms
     const observer = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.type !== "childList") continue;
-        m.addedNodes.forEach((node) => {
-          if (node.nodeType === 1) scanTree(node);
-        });
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        for (let j = 0; j < added.length; j++) {
+          stampRenderer(added[j]);
+        }
       }
     });
 
-    observer.observe(container, { childList: true, subtree: true });
+    observer.observe(items, { childList: true, subtree: false });
   }
 
   if (document.readyState === "loading") {

@@ -34,6 +34,8 @@ export const useSystemStore = defineStore("system", () => {
   const isSoundOn = ref(true); // ✅ เปิด/ปิดเสียง
   const isHost = ref(false); // ✅ สถานะเครื่องแม่ข่าย (Host)
   const activeHostId = ref(""); // ✅ Device ID ของเครื่องที่เป็น Host ปัจจุบัน (sync จาก system/hostId)
+  const hostTakeoverEvent = ref(null); // ✅ แจ้งเตือนเมื่อเครื่องอื่นรับช่วง Host แทน
+  let activeHostDisconnectHandle = null;
   const activePriceDetectorId = ref(""); // ✅ เครื่องที่ตรวจจับราคาปัจจุบัน
   const isPriceDetector = ref(false); // ✅ เครื่องเราจับราคาอยู่หรือไม่
 
@@ -163,16 +165,70 @@ export const useSystemStore = defineStore("system", () => {
       const currentHostId = snapshot.val() || "";
       activeHostId.value = currentHostId;
 
-      // ถ้ามีคนอื่นยึด Host ไปแล้ว -> เราต้องหลุด
+      // ถ้ามีคนอื่นยึด Host ไปแล้วขณะที่เราเป็น Host อยู่ -> ปลดสิทธิ์และยกเลิก onDisconnect ของเราทันที
       if (currentHostId && currentHostId !== myDeviceId.value && isHost.value) {
         isHost.value = false;
-        // แจ้งเตือน (Optional)
+        const staleHandle = activeHostDisconnectHandle;
+        activeHostDisconnectHandle = null;
+        try {
+          staleHandle?.cancel?.();
+        } catch {
+          /* ignore */
+        }
+        hostTakeoverEvent.value = {
+          newHostId: currentHostId,
+          timestamp: Date.now(),
+        };
         logger.warn("Host role taken by another device:", currentHostId);
+      } else if (!currentHostId && isHost.value && !isConnected.value) {
+        isHost.value = false;
       }
-
-      // ถ้าเราเป็น Host อยู่แล้ว และค่าใน DB ตรงกัน -> ก็ OK (Keep Alive)
-      // ถ้าเราเพิ่งกดปุ่ม -> Logic ใน Header จะจัดการ set isHost = true เอง
     });
+  }
+
+  // ✅ Claim Host role on Firebase (+ optional onDisconnect auto-cleanup)
+  async function claimHost(onDisconnectFactory = null) {
+    const hostRef = dbRef(db, "system/hostId");
+    isHost.value = true;
+    activeHostId.value = myDeviceId.value;
+    try {
+      await update(dbRef(db), { "system/hostId": myDeviceId.value });
+      if (typeof onDisconnectFactory === "function") {
+        const handle = onDisconnectFactory(hostRef);
+        activeHostDisconnectHandle = handle || null;
+        await handle?.remove?.();
+      }
+    } catch (e) {
+      logger.warn("Failed to claim Host role on Firebase:", e);
+    }
+  }
+
+  // ✅ Release Host role atomically (only if this device still owns system/hostId)
+  async function releaseHost() {
+    const wasHost = isHost.value;
+    isHost.value = false;
+    if (activeHostId.value === myDeviceId.value) {
+      activeHostId.value = "";
+    }
+    const handle = activeHostDisconnectHandle;
+    activeHostDisconnectHandle = null;
+    try {
+      await handle?.cancel?.();
+    } catch {
+      /* ignore */
+    }
+    if (!wasHost) return;
+    try {
+      const hostRef = dbRef(db, "system/hostId");
+      await runTransaction(hostRef, (currentValue) => {
+        if (currentValue === myDeviceId.value) {
+          return "";
+        }
+        return; // Abort — another device already took over Host
+      });
+    } catch (e) {
+      logger.warn("Failed to release Host role on Firebase:", e);
+    }
   }
 
   // ✅ Price Detector Listener (Take Over Logic)
@@ -820,6 +876,7 @@ export const useSystemStore = defineStore("system", () => {
     isSoundOn, // ✅ Export
     isHost, // ✅ Export
     activeHostId, // ✅ Export
+    hostTakeoverEvent, // ✅ Export
     activePriceDetectorId, // ✅ Export
     isPriceDetector, // ✅ Export
     statusDb,
@@ -831,6 +888,8 @@ export const useSystemStore = defineStore("system", () => {
     version,
     setStatus,
     initHostListener, // ✅ Export
+    claimHost, // ✅ Export
+    releaseHost, // ✅ Export
     initPriceDetectorListener, // ✅ Export
     setPriceDetectorState, // ✅ Export
     assignOptimalTtsKey, // ✅ Export

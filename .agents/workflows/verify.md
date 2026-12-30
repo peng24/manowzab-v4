@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v26.12.16 — อัปเกรดป้ายบทบาทเครื่อง (`👑 Host` / `👁️ จอรอง`) แทนป้ายกุญแจ + หน้าต่างโควตาแบบรวม `โควตา API & เสียงอ่าน` (YouTube Data API v3 รายวัน 10,000 units + Google Cloud TTS รายเดือน ซิงค์ข้ามเครื่องผ่าน `settings/youtubeUsage/{YYYY-MM-DD}`) — 2026-12-30 (Web 63 Files / 1,282 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v26.12.17 — ต่อสายระบบสิทธิ์จอหลัก/จอรอง (`claimHost`/`releaseHost` + `onDisconnect` + ถามยืนยันก่อนย้าย Host + Auto-Stop polling บนเครื่องเก่า) และหน้าต่างโควตาแบบรวม `โควตา API & เสียงอ่าน` — 2026-12-30 (Web 63 Files / 1,283 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -944,7 +944,7 @@ description: Mandatory verification checklist after every code change
 ## 👑 ผลตรวจป้ายบทบาทเครื่อง (`Host`/`จอรอง`) & หน้าต่างโควตาแบบรวม YouTube API + TTS (2026-12-30)
 
 - **สิ่งที่พัฒนา (`src/utils/youtubeQuota.js`, `src/stores/system.js`, `src/services/YouTubeLiveChat.js`, `src/composables/useYouTube.js`, `src/App.vue`, `src/components/TtsQuotaModal.vue`, `src/components/Header.vue`, `src/assets/style.css`, `src/__tests__/youtubeQuota.test.js`)**:
-  1. แทนที่ป้ายกุญแจ `🔑 1` บน Header ด้วยป้ายบทบาทเครื่อง `.role-indicator` (`👑 Host` เมื่อเป็นเครื่องหลัก, `👁️ จอรอง` เมื่อมีเครื่องอื่นเป็น Host, `🖥️ จอรอง` เมื่อรอเชื่อมต่อ — อ้างอิง `systemStore.activeHostId` แบบเรียลไทม์) และคลิกเปิดแท็บ YouTube Quota ได้ทันที
+  1. แทนที่ป้ายกุญแจ `🔑 1` บน Header ด้วยป้ายบทบาทเครื่อง `.role-indicator` (`👑 Host` เมื่อเป็นเครื่องหลัก, `👁️ จอรอง` เมื่อมีเครื่องอื่นเป็น Host, `🖥️ จอรอง` เมื่อรอเชื่อมต่อ — อ้างอิง `systemStore.activeHostId` แบบเรียลไทม์), ต่อสาย `claimHost()` (เขียน `system/hostId` + `onDisconnect().remove()`), `releaseHost()` (atomic `runTransaction` + `cancel()`), ป๊อปอัปยืนยันก่อนแย่ง Host ใน `Header.vue`, และ Auto-Stop polling บนเครื่องเก่าทันทีผ่าน `hostTakeoverEvent` ใน `useYouTube.js` พร้อมคลิกเปิดแท็บ YouTube Quota ได้ทันที
   2. เพิ่มระบบติดตามโควตา YouTube Data API v3 รายวัน (`10,000 units/วัน`, รีเซ็ตอัตโนมัติ 00:00 เวลา Pacific = 14:00/15:00 น. เวลาไทย): นับ `liveChat` (`5` units/ครั้ง), `videos` (`1`), `channels` (`1`), ซิงค์ข้ามเครื่องแบบ atomic `runTransaction` ทุก 5 วิลง `settings/youtubeUsage/{YYYY-MM-DD}` พร้อมประมาณการเวลาไลฟ์ที่เหลือ
   3. ออกแบบ `TtsQuotaModal.vue` ใหม่เป็น **`โควตา API & เสียงอ่าน`** รองรับ 3 แท็บ (`ภาพรวม`, `YouTube`, `เสียง TTS`), การ์ดสรุปคู่, แยกจำนวนครั้งเรียก API, ปรับเทียบ/รีเซ็ตตัวเลขได้ทั้งสองฝั่ง และคงการทำงานครบทั้ง Cloud build และ Free build (ไร้ `backdrop-filter: blur` และไร้แอนิเมชัน `infinite`)
   4. อัปเกรดแคปซูลโควตาบน Header (`.btn-tts-quota`) และเมนู `⚡ เครื่องมือ` ให้แสดงทั้ง YouTube % และ TTS % คู่กันในปุ่มเดียว

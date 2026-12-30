@@ -241,6 +241,52 @@ describe("System Store - YouTube Quota Tracking & Host Role", () => {
     expect(store.activeHostId).toBe("other_host_device_123");
     expect(store.isHost).toBe(false);
   });
+
+  it("claims Host with onDisconnect cleanup, handles atomic releaseHost, and stops cleanly on takeover", async () => {
+    const { onValue, update, runTransaction } = await import("firebase/database");
+    vi.mocked(update).mockClear();
+    vi.mocked(runTransaction).mockClear();
+
+    let hostListenerCb = null;
+    vi.mocked(onValue).mockImplementation((_ref, cb) => {
+      hostListenerCb = cb;
+      return vi.fn();
+    });
+
+    const { useSystemStore } = await import("../stores/system");
+    const store = useSystemStore();
+    store.initHostListener();
+
+    const removeMock = vi.fn().mockResolvedValue(true);
+    const cancelMock = vi.fn().mockResolvedValue(true);
+    await store.claimHost(() => ({ remove: removeMock, cancel: cancelMock }));
+
+    expect(store.isHost).toBe(true);
+    expect(store.activeHostId).toBe(store.myDeviceId);
+    expect(update).toHaveBeenCalledWith(expect.anything(), {
+      "system/hostId": store.myDeviceId,
+    });
+    expect(removeMock).toHaveBeenCalledTimes(1);
+
+    // Another device takes over Host -> local Host must drop, cancel stale onDisconnect, and emit hostTakeoverEvent
+    hostListenerCb({ val: () => "dev_new_host_999" });
+    expect(store.isHost).toBe(false);
+    expect(store.activeHostId).toBe("dev_new_host_999");
+    expect(cancelMock).toHaveBeenCalledTimes(1);
+    expect(store.hostTakeoverEvent).toMatchObject({ newHostId: "dev_new_host_999" });
+
+    // Re-claim and verify atomic releaseHost only clears when currentValue matches myDeviceId
+    const cancelMock2 = vi.fn().mockResolvedValue(true);
+    await store.claimHost(() => ({ remove: vi.fn(), cancel: cancelMock2 }));
+    await store.releaseHost();
+
+    expect(store.isHost).toBe(false);
+    expect(cancelMock2).toHaveBeenCalledTimes(1);
+    expect(runTransaction).toHaveBeenCalledTimes(1);
+    const txUpdater = vi.mocked(runTransaction).mock.calls[0][1];
+    expect(txUpdater(store.myDeviceId)).toBe("");
+    expect(txUpdater("someone_else")).toBeUndefined();
+  });
 });
 
 describe("YouTubeLiveChat - API Usage Reporting", () => {

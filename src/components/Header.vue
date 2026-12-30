@@ -376,7 +376,7 @@ import { useAudio } from "../composables/useAudio";
 import { useAppUpdate } from "../composables/useAppUpdate";
 import { formatUpdateBannerCopy } from "../utils/pwaUpdateUtils";
 import { ttsService } from "../services/TextToSpeech";
-import { ref as dbRef, onValue, update, set } from "firebase/database";
+import { ref as dbRef, onValue, update, set, onDisconnect } from "firebase/database";
 import { db } from "../composables/useFirebase"; // เช็ค path ให้ตรงกับเครื่องคุณ
 import Swal from "sweetalert2";
 import NoteEditor from "./NoteEditor.vue"; // ✅ Import Note Editor
@@ -543,6 +543,22 @@ function openTtsQuotaModal(initialTab = "all") {
   if (ttsQuotaModalRef.value) ttsQuotaModalRef.value.open(initialTab);
   showDropdown.value = false;
 }
+
+watch(
+  () => systemStore.hostTakeoverEvent,
+  (evt) => {
+    if (!evt) return;
+    Swal.fire({
+      toast: true,
+      position: "top-end",
+      icon: "info",
+      title: "อีกเครื่องรับช่วงเป็นจอหลัก (Host) แล้ว",
+      text: "เครื่องนี้สลับเป็นจอรองอัตโนมัติ (ไม่ใช้โควตา YouTube)",
+      showConfirmButton: false,
+      timer: 4500,
+    });
+  }
+);
 
 watch(
   () => systemStore.ttsAutoSwitchEvent,
@@ -731,6 +747,23 @@ async function toggleConnection() {
     return;
   }
 
+  // ✅ Guard against accidentally polling YouTube from 2 devices simultaneously
+  if (
+    systemStore.activeHostId &&
+    systemStore.activeHostId !== systemStore.myDeviceId
+  ) {
+    const confirmTakeover = await Swal.fire({
+      icon: "question",
+      title: "มีเครื่องอื่นเป็นจอหลัก (Host) อยู่แล้ว",
+      html: "ตอนนี้มีอีกเครื่องกำลังดึงแชทสดจาก YouTube อยู่<br/>หากย้ายมาเครื่องนี้ เครื่องเดิมจะสลับเป็น <b>จอรอง</b> อัตโนมัติเพื่อไม่ให้เปลืองโควตา YouTube ซ้ำ",
+      showCancelButton: true,
+      confirmButtonText: "👑 ย้ายมาเครื่องนี้",
+      cancelButtonText: "คงไว้เป็นจอรอง",
+      confirmButtonColor: "#f59e0b",
+    });
+    if (!confirmTakeover.isConfirmed) return;
+  }
+
   isConnecting.value = true;
   try {
     const cleanVid = videoId.value.trim();
@@ -743,6 +776,9 @@ async function toggleConnection() {
     systemStore.isConnected = true;
     systemStore.currentVideoId = cleanVid;
     stockStore.connectToStock(cleanVid);
+
+    // ✅ ยืนยันสิทธิ์เครื่องหลัก (Host) + ตั้งล้างสถานะอัตโนมัติเมื่อปิดแท็บ
+    await systemStore.claimHost((hostRef) => onDisconnect(hostRef));
 
     // ✅ ส่งรหัสไลฟ์ขึ้น Firebase หลังตรวจสอบวิดีโอผ่านแล้วเท่านั้น
     set(dbRef(db, "system/activeVideo"), cleanVid).catch((err) =>

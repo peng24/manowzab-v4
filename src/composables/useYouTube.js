@@ -181,6 +181,20 @@ export function useYouTube() {
     }
   }, { flush: "sync" });
 
+  // ✅ Auto-stop YouTube API polling immediately when another device takes over Host
+  watch(
+    () => systemStore.hostTakeoverEvent,
+    (evt) => {
+      if (!evt) return;
+      if (systemStore.isConnected || pollingVideoId) {
+        logger.warn("Stopping YouTube polling because another device became Host:", evt.newHostId);
+        disconnect();
+        systemStore.statusChat = "idle";
+        systemStore.statusApi = "idle";
+      }
+    }
+  );
+
   /**
    * Connects to a YouTube Video.
    * Fetches metadata, initializes chat polling, and starts viewer tracking.
@@ -511,6 +525,9 @@ export function useYouTube() {
     connectGeneration++;
     logger.youtube("Disconnecting...");
     systemStore.isConnected = false;
+    if (systemStore.isHost) {
+      systemStore.releaseHost().catch((err) => logger.warn("Release host error:", err));
+    }
 
     chatService.stopPolling();
 

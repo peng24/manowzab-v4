@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.17',
+    date: '2026-12-30',
+    changes: {
+      added: [
+        'ต่อสายระบบ **สิทธิ์จอหลัก (`👑 Host`) / จอรอง (`👁️ จอรอง`) แบบสมบูรณ์** (`system.js`, `Header.vue`, `useYouTube.js`) — เมื่อกด `CONNECT` จะบันทึก `system/hostId` พร้อม `onDisconnect().remove()` ให้ป้ายสลับเป็น **`👑 Host`** สีทองทันทีและเครื่องอื่นขึ้น **`👁️ จอรอง`** สีฟ้าอัตโนมัติ, มีหน้าต่างถามยืนยันก่อนย้าย Host หากมีอีกเครื่องเชื่อมต่ออยู่แล้ว, สั่ง **หยุดดึง YouTube API บนเครื่องเก่าทันที** เมื่อถูกย้าย Host (ไม่เปลืองโควตา YouTube ซ้ำ 2 เครื่อง), และคืนสิทธิ์แบบ atomic `runTransaction` เมื่อกด `DISCONNECT` หรือจบไลฟ์ (ผ่านครบ **63 ไฟล์ / 1,283 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.16',
     date: '2026-12-30',
     changes: {
@@ -215,15 +224,6 @@ export const changelog = [
     changes: {
       added: [
         'เพิ่มป้าย **`VIP`** สีเข้าชุดตามระดับ (Lv.4 Gold VIP สีทอง, Lv.5 Royal VIP สีน้ำเงินไพลิน, Lv.6 Diamond VIP สีม่วง-ฟ้าคริสตัล) คู่กับเหรียญ 3D ใน `CustomerTierBadge.vue` แสดงอัตโนมัติบนหน้าแชทสด, แชทย้อนหลัง, รายการจัดส่ง, สมุดที่อยู่, Dashboard, สรุปท้ายไลฟ์ และ Modal แก้คิว (ซ่อนเฉพาะการ์ดสต็อกช่องเล็ก `size="sm"` เพื่อไม่ให้เบียดชื่อ และคงความลื่น GPU 60fps ไร้ `infinite` animation / ไร้ `blur`)',
-      ],
-    },
-  },
-  {
-    version: '5.20.1',
-    date: '2026-12-22',
-    changes: {
-      fixed: [
-        'แก้บั๊ก **แถบแจ้งเตือนอัปเดต PWA ต้องกด "อัปเดตเลย" ซ้ำ 2 รอบ** (`src/composables/useAppUpdate.js`) — ขยายเวลาคอยเมื่อ Service Worker ใหม่กำลังติดตั้ง (`UPDATE_INSTALLING_FALLBACK_MS = 12000ms`) เพื่อไม่ให้รีโหลดตัดกลางคัน และถอด Service Worker เก่า (`unregisterStaleServiceWorkers`) พร้อมล้างแคชเมื่อ `version.json` อัปเดตเร็วกว่า `sw.js` ทำให้กดอัปเดตครั้งเดียวได้เวอร์ชันใหม่ทันที 100% (ผ่านครบ 12/12 tests)',
       ],
     },
   },

@@ -251,6 +251,17 @@ const isDirectRun =
 if (isDirectRun) {
   const port = Number(process.env.MZ_BRIDGE_PORT) || DEFAULT_RELAY_PORT;
   const server = createChatBridgeRelayServer();
+  server.on("error", (err) => {
+    if (err && err.code === "EADDRINUSE") {
+      console.log("====================================================");
+      console.log(`  Relay is ALREADY running on http://${DEFAULT_RELAY_HOST}:${port}`);
+      console.log("  You can close this duplicate window safely.");
+      console.log("====================================================");
+      process.exit(0);
+    }
+    console.error("[Relay Error]", err);
+    process.exit(1);
+  });
   server.listen(port, DEFAULT_RELAY_HOST, () => {
     console.log("====================================================");
     console.log("  Manowzab Cross-Profile Chat Bridge Relay READY!");

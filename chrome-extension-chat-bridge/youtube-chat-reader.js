@@ -26,6 +26,37 @@
   const pendingAutoBatch = [];
   let batchTimer = null;
 
+  let statusIntervalId = null;
+
+  function isContextValid() {
+    try {
+      return typeof chrome !== "undefined" && Boolean(chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
+
+  function safeSendRuntimeMessage(msg, cb) {
+    if (!isContextValid()) {
+      if (statusIntervalId) {
+        clearInterval(statusIntervalId);
+        statusIntervalId = null;
+      }
+      return;
+    }
+    try {
+      chrome.runtime.sendMessage(msg, (res) => {
+        if (chrome.runtime.lastError) return;
+        cb?.(res);
+      });
+    } catch {
+      if (statusIntervalId) {
+        clearInterval(statusIntervalId);
+        statusIntervalId = null;
+      }
+    }
+  }
+
   function isTargetBoardReady() {
     if (!currentStatus) return false;
     const hasTab = (currentStatus.manowzabTabCount || 0) > 0;
@@ -148,9 +179,8 @@
         const btn = e.target.closest("button[data-mode]");
         if (!btn) return;
         const mode = btn.getAttribute("data-mode");
-        chrome.runtime.sendMessage({ type: "SET_MODE", mode }, (status) => {
-          if (chrome.runtime.lastError || !status) return;
-          updateFromStatus(status);
+        safeSendRuntimeMessage({ type: "SET_MODE", mode }, (status) => {
+          if (status) updateFromStatus(status);
         });
       });
       document.body.appendChild(bar);
@@ -290,8 +320,7 @@
       sentIds.delete(first);
     }
 
-    chrome.runtime.sendMessage({ type: "YT_CHAT_MESSAGE", payload }, (res) => {
-      if (chrome.runtime.lastError) return;
+    safeSendRuntimeMessage({ type: "YT_CHAT_MESSAGE", payload }, (res) => {
       if (res && res.delivered > 0) {
         if (btnEl) {
           btnEl.classList.add("sent");
@@ -397,23 +426,15 @@
   function init() {
     injectStyles();
     renderFloatingBar();
-    chrome.runtime.sendMessage({ type: "GET_STATUS" }, (status) => {
-      if (!chrome.runtime.lastError && status) {
-        updateFromStatus(status);
-      }
+    safeSendRuntimeMessage({ type: "GET_STATUS" }, (status) => {
+      if (status) updateFromStatus(status);
     });
     // Gentle status refresh every 15s (skipped when tab is hidden)
-    setInterval(() => {
+    statusIntervalId = setInterval(() => {
       if (document.hidden) return;
-      try {
-        chrome.runtime.sendMessage({ type: "GET_STATUS" }, (status) => {
-          if (!chrome.runtime.lastError && status) {
-            updateFromStatus(status);
-          }
-        });
-      } catch {
-        // Extension reloaded
-      }
+      safeSendRuntimeMessage({ type: "GET_STATUS" }, (status) => {
+        if (status) updateFromStatus(status);
+      });
     }, 15000);
     startObserver();
   }

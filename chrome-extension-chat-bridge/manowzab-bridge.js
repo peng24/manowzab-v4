@@ -12,6 +12,23 @@
 
   let relayPort = null;
   let lastAckPayload = null;
+  let pingIntervalId = null;
+
+  function isContextValid() {
+    try {
+      return typeof chrome !== "undefined" && Boolean(chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
+
+  function stopBridge() {
+    if (pingIntervalId) {
+      clearInterval(pingIntervalId);
+      pingIntervalId = null;
+    }
+    relayPort = null;
+  }
 
   function postToPage(type, payload) {
     window.postMessage(
@@ -25,31 +42,40 @@
   }
 
   function connectRelayPort() {
+    if (!isContextValid()) {
+      stopBridge();
+      return;
+    }
     try {
       relayPort = chrome.runtime.connect({ name: "manowzab-relay-port" });
       relayPort.onDisconnect.addListener(() => {
         relayPort = null;
-        // Reconnect gently if Chrome restarted the MV3 service worker
+        if (!isContextValid()) {
+          stopBridge();
+          return;
+        }
         setTimeout(connectRelayPort, 1500);
       });
       if (lastAckPayload) {
         relayPort.postMessage({ type: "WEBAPP_ACK", payload: lastAckPayload });
       }
     } catch {
-      relayPort = null;
+      stopBridge();
     }
   }
 
   // Receive messages from background.js -> forward to Vue app
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!message || !message.type) return false;
-    if (message.type === "YT_CHAT_MESSAGE" || message.type === "BRIDGE_STATUS") {
-      postToPage(message.type, message.payload);
-      sendResponse({ ok: true });
-      return true;
-    }
-    return false;
-  });
+  if (isContextValid()) {
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (!message || !message.type) return false;
+      if (message.type === "YT_CHAT_MESSAGE" || message.type === "BRIDGE_STATUS") {
+        postToPage(message.type, message.payload);
+        sendResponse({ ok: true });
+        return true;
+      }
+      return false;
+    });
+  }
 
   // Receive ACK from Vue app -> forward to background.js (and Cross-Profile Relay)
   window.addEventListener("message", (event) => {
@@ -58,6 +84,10 @@
     if (!msg || msg.source !== WEB_SOURCE) return;
     if (msg.type === "BRIDGE_ACK") {
       lastAckPayload = msg.payload || {};
+      if (!isContextValid()) {
+        stopBridge();
+        return;
+      }
       if (relayPort) {
         try {
           relayPort.postMessage({ type: "WEBAPP_ACK", payload: lastAckPayload });
@@ -66,11 +96,21 @@
           relayPort = null;
         }
       }
-      chrome.runtime.sendMessage({ type: "WEBAPP_ACK", payload: lastAckPayload }).catch?.(() => {});
+      try {
+        chrome.runtime.sendMessage({ type: "WEBAPP_ACK", payload: lastAckPayload }, () => {
+          void chrome.runtime.lastError;
+        });
+      } catch {
+        stopBridge();
+      }
     }
   });
 
   function pingStatus() {
+    if (!isContextValid()) {
+      stopBridge();
+      return;
+    }
     try {
       if (!relayPort) connectRelayPort();
       chrome.runtime.sendMessage({ type: "GET_STATUS" }, (status) => {
@@ -78,11 +118,11 @@
         postToPage("BRIDGE_STATUS", status);
       });
     } catch {
-      // Extension reloaded
+      stopBridge();
     }
   }
 
   connectRelayPort();
   pingStatus();
-  setInterval(pingStatus, 18000);
+  pingIntervalId = setInterval(pingStatus, 18000);
 })();

@@ -451,6 +451,7 @@ function postBridgeAck(extra = {}) {
           isConnected: systemStore.isConnected === true,
           isAuthenticated: authStore.isAuthenticated === true,
           needsBoard: !systemStore.currentVideoId || systemStore.currentVideoId === "demo",
+          supportsBatch: true,
           ...extra,
         },
       },
@@ -477,34 +478,61 @@ async function handleChatBridgeMessage(event) {
     return;
   }
 
-  if (msg.type === "YT_CHAT_MESSAGE") {
-    const payload = msg.payload || {};
-    const decision = shouldAcceptBridgeMessage({
-      payload,
-      currentVideoId: systemStore.currentVideoId,
-      isYouTubeApiConnected: systemStore.isConnected,
-      isAuthenticated: authStore.isAuthenticated,
-    });
+  if (msg.type === "YT_CHAT_MESSAGE" || msg.type === "YT_CHAT_BATCH") {
+    const rawList =
+      msg.type === "YT_CHAT_BATCH"
+        ? (Array.isArray(msg.payload) ? msg.payload : [])
+        : [msg.payload];
 
-    if (!decision.ok) {
-      postBridgeAck({ lastRejectReason: decision.reason, lastMessageId: payload.id || "" });
-      return;
+    const targetVideoId = systemStore.currentVideoId;
+    const queued = [];
+
+    // Enqueue all messages synchronously in exact chronological/FIFO order into useChatProcessor
+    for (const rawPayload of rawList) {
+      const payload = rawPayload || {};
+      const decision = shouldAcceptBridgeMessage({
+        payload,
+        currentVideoId: targetVideoId,
+        isYouTubeApiConnected: systemStore.isConnected,
+        isAuthenticated: authStore.isAuthenticated,
+      });
+
+      if (!decision.ok) {
+        postBridgeAck({ lastRejectReason: decision.reason, lastMessageId: payload.id || "" });
+        continue;
+      }
+
+      const item = normalizeBridgeChatPayload(payload);
+      if (!item) continue;
+
+      queued.push({
+        item,
+        mode: payload.mode || systemStore.chatBridge.mode,
+        promise: processMessage(item, targetVideoId),
+      });
     }
 
-    const item = normalizeBridgeChatPayload(payload);
-    if (!item) return;
+    if (queued.length === 0) return;
 
-    try {
-      await processMessage(item, systemStore.currentVideoId);
+    const results = await Promise.allSettled(queued.map((q) => q.promise));
+    let acceptedCount = 0;
+    let lastAcceptedId = "";
+    results.forEach((res, idx) => {
+      if (res.status === "fulfilled") {
+        acceptedCount++;
+        lastAcceptedId = queued[idx].item.id;
+      } else {
+        logger.error("Chat bridge processing error:", res.reason);
+      }
+    });
+
+    if (acceptedCount > 0) {
       systemStore.updateChatBridgeStatus({
         connected: true,
-        mode: payload.mode || systemStore.chatBridge.mode,
-        receivedCount: (systemStore.chatBridge.receivedCount || 0) + 1,
+        mode: queued[queued.length - 1].mode,
+        receivedCount: (systemStore.chatBridge.receivedCount || 0) + acceptedCount,
       });
-      postBridgeAck({ acceptedMessageId: item.id });
-    } catch (err) {
-      logger.error("Chat bridge processing error:", err);
-      postBridgeAck({ lastRejectReason: "process_error", lastMessageId: item.id });
+      postBridgeAck({ acceptedMessageId: lastAcceptedId, acceptedCount });
     }
   }
 }

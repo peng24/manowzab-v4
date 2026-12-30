@@ -25,6 +25,21 @@
 
   const pendingAutoBatch = [];
   let batchTimer = null;
+  let domOrderSeq = 0;
+  let lastFallbackTsMs = 0;
+
+  function parseServerTimestampMs(rawTs) {
+    if (!rawTs) return 0;
+    const n = Number(rawTs);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return n > 1e14 ? Math.floor(n / 1000) : Math.floor(n);
+  }
+
+  function nextMonotonicFallbackMs() {
+    const now = Date.now();
+    lastFallbackTsMs = now > lastFallbackTsMs ? now : lastFallbackTsMs + 1;
+    return lastFallbackTsMs;
+  }
 
   let statusIntervalId = null;
 
@@ -283,7 +298,7 @@
     return { text: fullText.trim(), runs };
   }
 
-  function extractChatPayload(el, mode) {
+  function extractChatPayload(el, mode, domSeq = 0) {
     const authorName = el.querySelector("#author-name")?.textContent?.trim() || "";
     const msgEl = el.querySelector("#message");
     const { text, runs } = extractMessageTextAndRuns(msgEl);
@@ -295,8 +310,22 @@
     const avatar = el.querySelector("#author-photo img#img, #img")?.getAttribute("src") || "";
     const authorType = (el.getAttribute("author-type") || "").toLowerCase();
 
+    const serverTsMs = parseServerTimestampMs(rawTs);
+    let publishedAtMs;
+    if (mode === "click") {
+      // Manual click on older row: keep fresh timestamp if older than 4s so TTS speaks cleanly
+      const now = Date.now();
+      publishedAtMs = serverTsMs > 0 && now - serverTsMs <= 4000 ? serverTsMs : nextMonotonicFallbackMs();
+    } else {
+      // Auto mode: preserve YouTube's true server timestamp; monotonic fallback if unavailable
+      publishedAtMs = serverTsMs > 0 ? serverTsMs : nextMonotonicFallbackMs();
+      if (publishedAtMs > lastFallbackTsMs) {
+        lastFallbackTsMs = publishedAtMs;
+      }
+    }
+
     return {
-      id: rawId || `ytdom_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: rawId || `ytdom_${publishedAtMs}_${domSeq || Math.random().toString(36).slice(2, 7)}`,
       text,
       runs,
       authorName: authorName || "ลูกค้า YouTube",
@@ -304,7 +333,8 @@
       avatar,
       isChatOwner: authorType === "owner",
       isChatModerator: authorType === "moderator",
-      publishedAt: rawTs || Date.now(),
+      publishedAt: publishedAtMs,
+      domSeq: domSeq || ++domOrderSeq,
       mode,
     };
   }
@@ -357,15 +387,32 @@
     const batch = pendingAutoBatch.splice(0, pendingAutoBatch.length);
     if (currentMode !== "auto" || !isTargetBoardReady()) return;
 
+    const payloads = [];
     for (let i = 0; i < batch.length; i++) {
-      const el = batch[i];
-      if (!el.isConnected) continue;
-      sendRendererMessage(el, "auto", null);
+      const { el, domSeq } = batch[i];
+      if (!el || !el.isConnected) continue;
+      const payload = extractChatPayload(el, "auto", domSeq);
+      if (!payload) continue;
+      if (sentIds.has(payload.id)) continue;
+      sentIds.add(payload.id);
+      if (sentIds.size > MAX_SENT_IDS) {
+        const first = sentIds.values().next().value;
+        sentIds.delete(first);
+      }
+      payloads.push(payload);
     }
+
+    if (payloads.length === 0) return;
+
+    // Sort strictly by true chronological timestamp, then exact DOM arrival sequence
+    payloads.sort((a, b) => (a.publishedAt - b.publishedAt) || (a.domSeq - b.domSeq));
+
+    // Send entire ordered batch atomically in 1 single IPC call (zero out-of-order races!)
+    safeSendRuntimeMessage({ type: "YT_CHAT_BATCH", payloads });
   }
 
   function queueAutoRenderer(el) {
-    pendingAutoBatch.push(el);
+    pendingAutoBatch.push({ el, domSeq: ++domOrderSeq });
     if (!batchTimer) {
       batchTimer = setTimeout(flushPendingAutoBatch, 80);
     }

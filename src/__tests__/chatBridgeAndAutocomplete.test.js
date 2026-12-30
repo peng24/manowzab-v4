@@ -263,4 +263,46 @@ describe("Cross-Profile Local Relay Server (relay-server.mjs)", () => {
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  it("preserves strict FIFO chronological order for concurrent buyer bursts via /chat-batch", async () => {
+    const server = createChatBridgeRelayServer();
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address();
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      await fetch(`${base}/ack`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload: { currentVideoId: "LIVE_TONIGHT", needsBoard: false } }),
+      });
+
+      const pollPromise = fetch(`${base}/poll?since=0&timeout=3000`).then((r) => r.json());
+
+      const baseTs = Date.UTC(2026, 11, 30, 14, 0, 0);
+      const burst = [
+        { id: "m1", text: "12", authorName: "@buyer1", publishedAt: baseTs, domSeq: 1, mode: "auto" },
+        { id: "m2", text: "12", authorName: "@buyer2", publishedAt: baseTs, domSeq: 2, mode: "auto" },
+        { id: "m3", text: "12", authorName: "@buyer3", publishedAt: baseTs + 10, domSeq: 3, mode: "auto" },
+        { id: "m4", text: "12", authorName: "@buyer4", publishedAt: baseTs + 10, domSeq: 4, mode: "auto" },
+        { id: "m5", text: "12", authorName: "@buyer5", publishedAt: baseTs + 25, domSeq: 5, mode: "auto" },
+      ];
+
+      const batchRes = await fetch(`${base}/chat-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payloads: burst }),
+      }).then((r) => r.json());
+
+      expect(batchRes.ok).toBe(true);
+      expect(batchRes.count).toBe(5);
+      expect(batchRes.delivered).toBe(5);
+
+      const pollData = await pollPromise;
+      expect(pollData.messages.map((m) => m.payload.id)).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+      expect(pollData.messages.map((m) => m.seq)).toEqual([1, 2, 3, 4, 5]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
 });

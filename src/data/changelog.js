@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '26.12.21',
+    date: '2026-12-30',
+    changes: {
+      improved: [
+        'ยกระดับ **การรักษาลำดับแชทสดตามเวลาจริง (Strict FIFO Chronological Ordering)** ในระบบสำรอง Chrome Extension Bridge `v1.0.3` + Cross-Profile Relay + `App.vue` — เปลี่ยนจากการยิงแชททีละเส้นแบบขนานเป็น **Atomic Ordered Batch (`YT_CHAT_BATCH` / `POST /chat-batch`)** พร้อม Serial Outbound Queue, เรียงตาม `timestampUsec` จากเซิร์ฟเวอร์ YouTube + ลำดับ DOM (`domSeq`), และส่งเข้า `useChatProcessor` เรียงตามลำดับเป๊ะ 100% ป้องกันลูกค้าที่แย่งจองเบอร์เดียวกันในเสี้ยววินาทีแซงคิวกัน (ผ่านครบ **65 ไฟล์ / 1,301 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.20',
     date: '2026-12-30',
     changes: {

@@ -156,37 +156,49 @@ export function createChatBridgeRelayServer() {
       return;
     }
 
-    if (req.method === "POST" && pathname === "/chat") {
+    if (req.method === "POST" && (pathname === "/chat" || pathname === "/chat-batch")) {
       try {
         const body = await readJsonBody(req);
-        const payload = body?.payload || body;
-        if (!payload || typeof payload !== "object" || !String(payload.text || "").trim()) {
+        const rawList =
+          pathname === "/chat-batch" && Array.isArray(body?.payloads)
+            ? body.payloads
+            : [body?.payload || body];
+
+        const validPayloads = rawList.filter(
+          (p) => p && typeof p === "object" && String(p.text || "").trim().length > 0,
+        );
+        if (validPayloads.length === 0) {
           sendJson(res, 400, { ok: false, error: "empty_text" });
           return;
         }
         state.ytLastSeenAt = Date.now();
 
-        const entry = {
-          seq: nextSeq++,
-          payload,
-          receivedAt: Date.now(),
-        };
-        messages.push(entry);
-        if (messages.length > MAX_BUFFER_SIZE) {
-          messages.splice(0, messages.length - MAX_BUFFER_SIZE);
+        const addedEntries = [];
+        const manowzabOnline = isManowzabOnline();
+        for (const payload of validPayloads) {
+          const entry = {
+            seq: nextSeq++,
+            payload,
+            receivedAt: Date.now(),
+          };
+          messages.push(entry);
+          addedEntries.push(entry);
+          if (manowzabOnline) {
+            state.sentCount += 1;
+          }
         }
 
-        const manowzabOnline = isManowzabOnline();
-        if (manowzabOnline) {
-          state.sentCount += 1;
+        if (messages.length > MAX_BUFFER_SIZE) {
+          messages.splice(0, messages.length - MAX_BUFFER_SIZE);
         }
 
         flushWaiters();
 
         sendJson(res, 200, {
           ok: true,
-          seq: entry.seq,
-          delivered: manowzabOnline ? 1 : 0,
+          seq: addedEntries[addedEntries.length - 1].seq,
+          count: addedEntries.length,
+          delivered: manowzabOnline ? addedEntries.length : 0,
           via: "relay",
           status: getPublicStatus(),
         });

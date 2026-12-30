@@ -29,6 +29,14 @@ let lastRelaySeq = -1;
 let lastKnownRelayStatus = null;
 let relayBackoffUntil = 0;
 let broadcastTimer = null;
+// Strict FIFO serial queue so consecutive chat batches NEVER overtake each other
+let outboundSendChain = Promise.resolve();
+
+function enqueueOutboundSend(taskFn) {
+  const next = outboundSendChain.then(taskFn, taskFn);
+  outboundSendChain = next.catch(() => {});
+  return next;
+}
 
 function rememberId(key) {
   if (!key) return;
@@ -107,17 +115,18 @@ async function relayFetch(
   }
 }
 
-async function deliverToLocalManowzab(payload, msgMode) {
+async function deliverBatchToLocalManowzab(payloads) {
+  if (!Array.isArray(payloads) || payloads.length === 0) return 0;
   const manowzabTabs = await queryTabsSafe(MANOWZAB_TAB_PATTERNS);
   const target = pickPrimaryManowzabTab(manowzabTabs);
   if (!target || !target.id) return 0;
 
   try {
     await chrome.tabs.sendMessage(target.id, {
-      type: "YT_CHAT_MESSAGE",
-      payload: { ...payload, mode: msgMode },
+      type: "YT_CHAT_BATCH",
+      payloads,
     });
-    return 1;
+    return payloads.length;
   } catch {
     return 0;
   }
@@ -198,41 +207,52 @@ function scheduleStatusBroadcast() {
   }, STATUS_BROADCAST_DEBOUNCE_MS);
 }
 
-async function routeChatToManowzab(payload) {
+async function routeChatBatchToManowzab(rawPayloads) {
   const state = await getState();
-  const msgMode = payload.mode || state.mode;
+  const list = Array.isArray(rawPayloads) ? rawPayloads : [rawPayloads];
 
-  if (msgMode === "auto" && state.mode !== "auto") {
-    return { delivered: 0, skipped: "mode_not_auto" };
+  const ordered = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== "object" || !String(raw.text || "").trim()) continue;
+    const msgMode = raw.mode || state.mode;
+    if (msgMode === "auto" && state.mode !== "auto") continue;
+    const dedupeKey = raw.id ? `${msgMode}:${raw.id}` : "";
+    if (msgMode === "auto" && dedupeKey && recentRoutedIds.has(dedupeKey)) continue;
+    ordered.push({ payload: { ...raw, mode: msgMode }, dedupeKey, msgMode });
   }
 
-  const dedupeKey = payload.id ? `${msgMode}:${payload.id}` : "";
-  if (msgMode === "auto" && dedupeKey && recentRoutedIds.has(dedupeKey)) {
-    return { delivered: 0, skipped: "duplicate" };
+  if (ordered.length === 0) {
+    return { delivered: 0, skipped: "empty_or_duplicate" };
   }
 
-  // 1. Try local Manowzab tab in the same Chrome profile first (0ms, zero relay needed)
-  const localDelivered = await deliverToLocalManowzab(payload, msgMode);
+  const payloadsToSend = ordered.map((o) => o.payload);
+  const hasManualClick = ordered.some((o) => o.msgMode === "click");
+
+  // 1. Try local Manowzab tab in the same Chrome profile first (atomic ordered batch!)
+  const localDelivered = await deliverBatchToLocalManowzab(payloadsToSend);
   if (localDelivered > 0) {
-    rememberId(dedupeKey);
-    const nextCount = state.sentCount + 1;
+    for (const o of ordered) rememberId(o.dedupeKey);
+    const nextCount = state.sentCount + localDelivered;
     patchState({ sentCount: nextCount });
     scheduleStatusBroadcast();
     return { delivered: localDelivered, via: "local", sentCount: nextCount };
   }
 
-  // 2. Cross-Profile Relay fallback (protected by 10s circuit-breaker when Relay is offline)
-  const relayRes = await relayFetch("/chat", {
+  // 2. Cross-Profile Relay fallback (atomic ordered /chat-batch POST — zero HTTP race!)
+  const relayRes = await relayFetch("/chat-batch", {
     method: "POST",
-    body: { payload: { ...payload, mode: msgMode } },
-    timeoutMs: 2000,
-    bypassCooldown: msgMode === "click",
+    body: { payloads: payloadsToSend },
+    timeoutMs: 2500,
+    bypassCooldown: hasManualClick,
   });
 
   if (relayRes && relayRes.ok) {
     if (relayRes.delivered > 0) {
-      rememberId(dedupeKey);
-      const nextCount = Math.max(state.sentCount + 1, Number(relayRes.status?.sentCount) || 0);
+      for (const o of ordered) rememberId(o.dedupeKey);
+      const nextCount = Math.max(
+        state.sentCount + relayRes.delivered,
+        Number(relayRes.status?.sentCount) || 0,
+      );
       patchState({ sentCount: nextCount });
       scheduleStatusBroadcast();
       return { delivered: relayRes.delivered, via: "relay", sentCount: nextCount };
@@ -291,16 +311,22 @@ async function ensureRelayPollLoop() {
       }
 
       if (Array.isArray(data.messages) && data.messages.length > 0) {
-        for (const entry of data.messages) {
+        // Ensure strict seq ascending order from Relay
+        const sortedEntries = [...data.messages].sort((a, b) => (a.seq || 0) - (b.seq || 0));
+        const batchPayloads = [];
+        for (const entry of sortedEntries) {
           const p = entry?.payload;
           if (!p) continue;
           const mMode = p.mode || "auto";
           const dedupeKey = p.id ? `relay:${mMode}:${p.id}` : "";
           if (mMode === "auto" && dedupeKey && recentRoutedIds.has(dedupeKey)) continue;
           rememberId(dedupeKey);
-          await deliverToLocalManowzab(p, mMode);
+          batchPayloads.push({ ...p, mode: mMode, _relaySeq: entry.seq || 0 });
         }
-        scheduleStatusBroadcast();
+        if (batchPayloads.length > 0) {
+          await deliverBatchToLocalManowzab(batchPayloads);
+          scheduleStatusBroadcast();
+        }
       }
     }
   } finally {
@@ -386,7 +412,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "YT_CHAT_MESSAGE") {
-    routeChatToManowzab(message.payload || {}).then((result) => sendResponse(result));
+    enqueueOutboundSend(() => routeChatBatchToManowzab([message.payload])).then((result) =>
+      sendResponse(result),
+    );
+    return true;
+  }
+
+  if (message.type === "YT_CHAT_BATCH") {
+    enqueueOutboundSend(() => routeChatBatchToManowzab(message.payloads || [])).then((result) =>
+      sendResponse(result),
+    );
     return true;
   }
 

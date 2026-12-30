@@ -64,10 +64,23 @@
     }
   }
 
-  // Receive messages from background.js -> forward to Vue app
+  // Receive messages from background.js -> forward to Vue app (preserving exact FIFO batch order)
   if (isContextValid()) {
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (!message || !message.type) return false;
+      if (message.type === "YT_CHAT_BATCH") {
+        const list = Array.isArray(message.payloads) ? message.payloads : [];
+        if (lastAckPayload && lastAckPayload.supportsBatch === true) {
+          postToPage("YT_CHAT_BATCH", list);
+        } else {
+          // Backward-compatible synchronous FIFO delivery for v26.12.20 tabs
+          for (let i = 0; i < list.length; i++) {
+            postToPage("YT_CHAT_MESSAGE", list[i]);
+          }
+        }
+        sendResponse({ ok: true });
+        return true;
+      }
       if (message.type === "YT_CHAT_MESSAGE" || message.type === "BRIDGE_STATUS") {
         postToPage(message.type, message.payload);
         sendResponse({ ok: true });

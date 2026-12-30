@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '26.12.16',
+    date: '2026-12-30',
+    changes: {
+      added: [
+        'แทนที่ป้ายกุญแจ `🔑 1` บน Header ด้วย **ป้ายบทบาทเครื่อง (`👑 Host` / `👁️ จอรอง` / `🖥️ จอรอง`)** (`Header.vue`, `system.js`, `style.css`) เพื่อให้ทีมงานรู้ทันทีว่าเครื่องไหนกำลังดึงแชทสดจาก YouTube API และเครื่องไหนเป็นจอรองรับข้อมูลจาก Firebase ฟรี (**0 โควตา YouTube**) พร้อมคลิกเปิดดูโควตา YouTube ได้ทันที',
+        'เพิ่มระบบ **นับและซิงค์โควตา YouTube Data API v3 รายวัน (`10,000 units/วัน`)** ข้ามทุกเครื่อง (`youtubeQuota.js`, `system.js`, `YouTubeLiveChat.js`, `useYouTube.js`, `App.vue`) — นับทุกการเรียก `แชทสด (5u)` / `คนดู (1u)` / `ผู้ติดตาม (1u)`, ซิงค์แบบ atomic `runTransaction` ทุก 5 วินาทีลง `settings/youtubeUsage/{YYYY-MM-DD}`, รีเซ็ตอัตโนมัติทุกวัน `00:00` เวลา Pacific (`14:00`/`15:00 น.` เวลาไทย), และประมาณการเวลาไลฟ์ที่เหลือ',
+      ],
+      improved: [
+        'ออกแบบหน้าต่าง **`โควตา API & เสียงอ่าน`** (`TtsQuotaModal.vue`) และแคปซูลโควตาบน Header (`Header.vue`) ใหม่ทั้งหมดให้รองรับทั้ง **YouTube Data API v3 รายวัน** และ **Google Cloud TTS รายเดือน** ในหน้าเดียว — แยก 3 แท็บ (`ภาพรวม`, `YouTube`, `เสียง TTS`), แสดงการ์ดสรุปคู่, ปรับเทียบ/รีเซ็ตตัวเลขได้ทั้งสองฝั่ง, รองรับครบทั้ง Cloud build และ Free build, และผ่านเกณฑ์ 60fps ไร้ `backdrop-filter: blur` / ไร้แอนิเมชัน `infinite` (ผ่านครบ **63 ไฟล์ / 1,282 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.15',
     date: '2026-12-30',
     changes: {
@@ -211,34 +224,6 @@ export const changelog = [
     changes: {
       fixed: [
         'แก้บั๊ก **แถบแจ้งเตือนอัปเดต PWA ต้องกด "อัปเดตเลย" ซ้ำ 2 รอบ** (`src/composables/useAppUpdate.js`) — ขยายเวลาคอยเมื่อ Service Worker ใหม่กำลังติดตั้ง (`UPDATE_INSTALLING_FALLBACK_MS = 12000ms`) เพื่อไม่ให้รีโหลดตัดกลางคัน และถอด Service Worker เก่า (`unregisterStaleServiceWorkers`) พร้อมล้างแคชเมื่อ `version.json` อัปเดตเร็วกว่า `sw.js` ทำให้กดอัปเดตครั้งเดียวได้เวอร์ชันใหม่ทันที 100% (ผ่านครบ 12/12 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.20.0',
-    date: '2026-12-22',
-    changes: {
-      added: [
-        'สร้างระบบ **LINE OA Auto-Reply, Rich Menu และรับเอฟจาก LINE เข้าแชทสด YouTube อัตโนมัติ** บน **Cloudflare Workers + Cloudflare KV** (`line-oa-worker/`) — ใช้ Reply Token ฟรี 100%, ซิงค์ไลฟ์สด/ย้อนหลัง `@Manowzab` อัตโนมัติผ่าน YouTube Data API v3 พร้อมโหมดประหยัด KV Writes, แยกลูกค้าใหม่/ลูกค้าเก่าด้วย `follow` event, หน้า `/admin` บนมือถือพร้อมอัปโหลดรูปปกงดไลฟ์จากเครื่อง, และระบบจับคู่ชื่อลูกค้า LINE พร้อม Autocomplete 340 รายชื่อจาก Firebase',
-      ],
-      improved: [
-        'อัปเกรดหน้าแก้ไขที่อยู่เมื่อคลิกชื่อลูกค้าจากแชท (`CustomerQuickEditModal.vue`) ให้เปิดหน้าต่างจัดการที่อยู่ **`CustomerAddressModal`** ตัวเดียวกับหน้ารายการจัดส่ง — รองรับ **วางข้อความที่อยู่ด่วน (แยกข้อมูลอัตโนมัติ)**, จัดการหลายที่อยู่, รูปแบบการชำระเงิน/ช่องทางติดต่อ, และค่าส่งพื้นที่พิเศษ',
-        'รวมศูนย์ฟังก์ชันกลางแก้คิว (`buildEditableQueue`, `createManualQueueEntry`, `reorderQueueList`, `normalizeEditedQueue` ใน `src/utils/itemEdit.js`) และคำนวณยอดขาย (`stockTotals.js`) ระหว่าง `StockGrid.vue` กับ `HistoryModal.vue` ให้ใช้กฎเดียวกัน 100% พร้อมอัปเกรด **GitHub Actions CI** (`.github/workflows/verify.yml`) ให้รันตรวจสอบทุกครั้งที่ push ขึ้น `main` รวมทั้ง `line-oa-worker` (ผ่านครบ 58 ไฟล์ / 1,239 tests)',
-      ],
-    },
-  },
-  {
-    version: '5.19.0',
-    date: '2026-12-21',
-    changes: {
-      added: [
-        'อัปเกรดเป็น **เหรียญระดับลูกค้า 3D 6 ขั้นจาก Nano Banana** (`src/assets/tiers/tier-*.webp` โปร่งใส RGBA ขนาดเบา ~4–5 KB/รูป + `CustomerTierBadge.vue` + `customerTierUtils.js`) สื่อลำดับขั้นชัดเจนในเสี้ยววินาที: **Lv.1 ลูกค้าใหม่ (หน่ออ่อนเขียว `฿0`) ➔ Lv.2 Bronze (โล่ทองแดง `฿1–฿999`) ➔ Lv.3 Silver (โล่ปีกเงิน `฿1,000–฿2,999`) ➔ Lv.4 Gold VIP (ตราทองคำ `฿3,000–฿9,999`) ➔ Lv.5 Royal VIP (มงกุฎไพลิน `฿10,000–฿19,999`) ➔ Lv.6 Diamond VIP (เพชรคริสตัล `฿20,000+`)** พร้อมปรับสีป้ายยอดซื้อให้เข้าชุดทุกขั้นและรองรับ Auto-Sync ยอดซื้อจริงแบบ Real-Time จาก SalesPilot `v1.5.15`',
-      ],
-      improved: [
-        'ปรับหัวการ์ดแชทสดและแชทย้อนหลัง (`ChatPanel.vue`, `HistoryModal.vue`) เป็น **เลย์เอาต์ 2 แถวคลีนๆ** — แถวบนแสดงเหรียญ+ชื่อลูกค้าเต็มๆ ไร้จุดกลม `●` และจัดเวลา+ปุ่มกรองชิดขวา ส่วนแถวล่างแสดงป้ายสถานะ `[฿...] [📍] [OA/Line] [โอน/COD]` เพื่อไม่ให้ชื่อลูกค้าโดนตัดเหลือ 3–4 ตัวอักษร',
-      ],
-      fixed: [
-        'แก้ข้อความ **แอดมินเอฟแทนลูกค้า (`ชื่อลูกค้า (โดย แอดมิน)`)** ใน `ChatPanel.vue` และ `HistoryModal.vue` ให้แสดงเหรียญระดับของลูกค้าเป้าหมายด้านหน้าชื่อเหมือนลูกค้าปกติ โดยยังคงข้ามข้อความแอดมินปกติ (ผ่านครบ 57 ไฟล์ / 1,233 tests)',
       ],
     },
   },

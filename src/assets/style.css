@@ -357,18 +357,45 @@ body {
   }
 }
 
-.key-indicator {
-  background: rgba(251, 191, 36, 0.1);
-  border: 1px solid rgba(251, 191, 36, 0.3);
+.role-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 10px;
   border-radius: var(--radius-sm);
-  font-size: 0.85em;
-  color: #fbbf24;
+  font-size: 0.8em;
   font-weight: 700;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.12);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.role-indicator:hover {
+  filter: brightness(1.14);
+}
+
+.role-indicator:active {
+  transform: scale(0.96);
+}
+
+.role-indicator.is-host {
+  background: rgba(251, 191, 36, 0.13);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.14);
+}
+
+.role-indicator.is-viewer {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  color: #7dd3fc;
+}
+
+.role-indicator.is-standby {
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #cbd5e1;
 }
 
 
@@ -892,6 +919,27 @@ body {
   white-space: nowrap;
 }
 
+.quota-pill-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.quota-pill-metric .yt-mini-icon {
+  color: #f87171;
+  font-size: 1.05em;
+}
+
+.quota-pill-metric .tts-mini-icon {
+  color: #38bdf8;
+  font-size: 0.96em;
+}
+
+.quota-pill-sep {
+  opacity: 0.45;
+  margin: 0 1px;
+}
+
 .btn-tts-quota.level-warn {
   background: rgba(245, 158, 11, 0.14);
   color: #fcd34d;
@@ -907,7 +955,7 @@ body {
 }
 
 .tts-quota-pct {
-  opacity: 0.88;
+  opacity: 0.92;
 }
 
 .tts-quota-bar {
@@ -930,6 +978,7 @@ body {
   .btn-tts-quota {
     padding: 5px 8px 7px;
     gap: 4px;
+    font-size: 0.74em;
   }
   .btn-tts-quota .tts-quota-chars {
     display: none;

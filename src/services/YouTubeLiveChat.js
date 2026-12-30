@@ -62,6 +62,7 @@ export class YouTubeLiveChat {
     this.onRecovery = null; // Callback when polling recovers after errors
     this.onKeyRotate = null; // ✅ Callback to sync key index externally
     this.onChatEnded = null; // ⚡ Callback when YouTube signals offlineAt / liveChatEnded
+    this.onApiUsage = null; // 📊 Callback to record YouTube Data API quota usage (5 units/poll)
     this.chatEndedNotified = false;
 
     // ✅ Exponential backoff state
@@ -203,6 +204,7 @@ export class YouTubeLiveChat {
 
     try {
       const response = await fetch(url.toString());
+      this.onApiUsage?.("liveChat", 5);
       const data = await response.json();
       if (!this.isPolling || _gen !== this.pollGeneration) return;
 

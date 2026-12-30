@@ -74,6 +74,11 @@ export function useYouTube() {
     systemStore.statusChat = status;
   };
 
+  // 📊 Record YouTube Data API v3 daily quota usage (5 units per liveChatMessages.list poll)
+  chatService.onApiUsage = (type, units) => {
+    systemStore.recordYoutubeUsage?.(type, units);
+  };
+
   let processMessageFunc = null;
 
   /**
@@ -92,6 +97,7 @@ export function useYouTube() {
       let res = await fetch(
         url + "&key=" + API_KEYS[systemStore.currentKeyIndex],
       );
+      systemStore.recordYoutubeUsage?.(url.includes("/channels") ? "channels" : "videos", 1);
       let data = await res.json();
 
       if (data.error) {

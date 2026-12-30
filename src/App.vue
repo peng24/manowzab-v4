@@ -253,6 +253,9 @@ function startAppListeners() {
   const unsubTtsUsage = systemStore.initTtsUsageListener(); // ✅ Init Shared Monthly TTS Quota Sync
   if (unsubTtsUsage) cleanupFns.push(unsubTtsUsage);
 
+  const unsubYtUsage = systemStore.initYoutubeUsageListener(); // ✅ Init Shared Daily YouTube API Quota Sync
+  if (unsubYtUsage) cleanupFns.push(unsubYtUsage);
+
 
   // ✅ Reset Connection State (Ensure YouTube starts disconnected)
   systemStore.isConnected = false;

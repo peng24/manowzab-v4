@@ -11,6 +11,12 @@ import {
   normalizeUsageCounts,
   getTierStatus,
 } from "../utils/ttsQuota";
+import {
+  YOUTUBE_API_COSTS,
+  getCurrentYoutubeQuotaDate,
+  normalizeYoutubeUsage,
+  getYoutubeQuotaStatus,
+} from "../utils/youtubeQuota";
 import { mergeViewerStats } from "../utils/viewerStatsUtils";
 
 export const useSystemStore = defineStore("system", () => {
@@ -27,6 +33,7 @@ export const useSystemStore = defineStore("system", () => {
   const isAway = ref(false); // สถานะโหมดพาลูกนอน
   const isSoundOn = ref(true); // ✅ เปิด/ปิดเสียง
   const isHost = ref(false); // ✅ สถานะเครื่องแม่ข่าย (Host)
+  const activeHostId = ref(""); // ✅ Device ID ของเครื่องที่เป็น Host ปัจจุบัน (sync จาก system/hostId)
   const activePriceDetectorId = ref(""); // ✅ เครื่องที่ตรวจจับราคาปัจจุบัน
   const isPriceDetector = ref(false); // ✅ เครื่องเราจับราคาอยู่หรือไม่
 
@@ -153,7 +160,8 @@ export const useSystemStore = defineStore("system", () => {
   function initHostListener() {
     const hostRef = dbRef(db, "system/hostId");
     return onValue(hostRef, (snapshot) => {
-      const currentHostId = snapshot.val();
+      const currentHostId = snapshot.val() || "";
+      activeHostId.value = currentHostId;
 
       // ถ้ามีคนอื่นยึด Host ไปแล้ว -> เราต้องหลุด
       if (currentHostId && currentHostId !== myDeviceId.value && isHost.value) {
@@ -557,6 +565,245 @@ export const useSystemStore = defineStore("system", () => {
     }
   }
 
+  // ✅ Daily YouTube Data API v3 Quota Counter (10,000 units/day — single project MyChatApp, resets 00:00 PT)
+  const YT_USAGE_STORAGE_KEY = "manowzab_yt_quota_usage";
+
+  function loadStoredYoutubeUsage() {
+    try {
+      const raw = localStorage.getItem(YT_USAGE_STORAGE_KEY);
+      return normalizeYoutubeUsage(raw ? JSON.parse(raw) : null);
+    } catch {
+      return normalizeYoutubeUsage(null);
+    }
+  }
+
+  function saveStoredYoutubeUsage(usage) {
+    try {
+      localStorage.setItem(YT_USAGE_STORAGE_KEY, JSON.stringify(usage));
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  const youtubeUsage = ref(loadStoredYoutubeUsage());
+  const youtubeQuotaStatus = computed(() => getYoutubeQuotaStatus(youtubeUsage.value));
+  const pendingYtDelta = {
+    date: getCurrentYoutubeQuotaDate(),
+    used: 0,
+    liveChatCalls: 0,
+    videoCalls: 0,
+    channelCalls: 0,
+  };
+  let ytFlushTimer = null;
+  let activeYtUnsub = null;
+  let activeYtBoundDate = null;
+  let activeYtRolloverTimer = null;
+
+  function bindYoutubeDateListener(dateKey) {
+    if (activeYtUnsub) {
+      activeYtUnsub();
+      activeYtUnsub = null;
+    }
+    activeYtBoundDate = dateKey;
+    const usageRef = dbRef(db, `settings/youtubeUsage/${dateKey}`);
+    activeYtUnsub = onValue(usageRef, (snapshot) => {
+      const remote = normalizeYoutubeUsage(snapshot.val(), dateKey);
+      const isPendingSameDate = pendingYtDelta.date === dateKey;
+      const pUsed = isPendingSameDate ? pendingYtDelta.used : 0;
+      const pChat = isPendingSameDate ? pendingYtDelta.liveChatCalls : 0;
+      const pVid = isPendingSameDate ? pendingYtDelta.videoCalls : 0;
+      const pChan = isPendingSameDate ? pendingYtDelta.channelCalls : 0;
+
+      const localSameDate = youtubeUsage.value.date === dateKey;
+      const merged = {
+        date: dateKey,
+        used: Math.max(remote.used + pUsed, localSameDate ? youtubeUsage.value.used : 0),
+        liveChatCalls: Math.max(remote.liveChatCalls + pChat, localSameDate ? youtubeUsage.value.liveChatCalls : 0),
+        videoCalls: Math.max(remote.videoCalls + pVid, localSameDate ? youtubeUsage.value.videoCalls : 0),
+        channelCalls: Math.max(remote.channelCalls + pChan, localSameDate ? youtubeUsage.value.channelCalls : 0),
+        updatedAt: Math.max(remote.updatedAt, youtubeUsage.value.updatedAt || 0),
+      };
+
+      // Honor explicit reset/calibration when remote timestamp is newer and no local delta is pending
+      if (snapshot.exists() && remote.updatedAt >= (youtubeUsage.value.updatedAt || 0) && pUsed === 0) {
+        merged.used = remote.used;
+        merged.liveChatCalls = remote.liveChatCalls;
+        merged.videoCalls = remote.videoCalls;
+        merged.channelCalls = remote.channelCalls;
+      }
+
+      youtubeUsage.value = merged;
+      saveStoredYoutubeUsage(merged);
+    });
+  }
+
+  function ensureCurrentYoutubeQuotaDate(date = new Date()) {
+    const currentDate = getCurrentYoutubeQuotaDate(date);
+    if (youtubeUsage.value.date === currentDate) {
+      if (activeYtUnsub && activeYtBoundDate !== currentDate) {
+        bindYoutubeDateListener(currentDate);
+      }
+      return false;
+    }
+
+    const prevDate = youtubeUsage.value.date;
+    youtubeUsage.value = normalizeYoutubeUsage(null, currentDate);
+    saveStoredYoutubeUsage(youtubeUsage.value);
+    pendingYtDelta.date = currentDate;
+    pendingYtDelta.used = 0;
+    pendingYtDelta.liveChatCalls = 0;
+    pendingYtDelta.videoCalls = 0;
+    pendingYtDelta.channelCalls = 0;
+    if (ytFlushTimer) {
+      clearTimeout(ytFlushTimer);
+      ytFlushTimer = null;
+    }
+    if (activeYtUnsub) {
+      bindYoutubeDateListener(currentDate);
+    }
+    logger.log(`🗓️ YouTube Quota Date rolled over: ${prevDate} -> ${currentDate} (00:00 PT)`);
+    return true;
+  }
+
+  async function flushYoutubeUsage() {
+    if (ytFlushTimer) {
+      clearTimeout(ytFlushTimer);
+      ytFlushTimer = null;
+    }
+    const dUsed = pendingYtDelta.used;
+    const dChat = pendingYtDelta.liveChatCalls;
+    const dVid = pendingYtDelta.videoCalls;
+    const dChan = pendingYtDelta.channelCalls;
+    const dateKey = pendingYtDelta.date;
+    if (dUsed <= 0 && dChat <= 0 && dVid <= 0 && dChan <= 0) return;
+
+    pendingYtDelta.used = 0;
+    pendingYtDelta.liveChatCalls = 0;
+    pendingYtDelta.videoCalls = 0;
+    pendingYtDelta.channelCalls = 0;
+
+    try {
+      await runTransaction(dbRef(db, `settings/youtubeUsage/${dateKey}`), (current) => {
+        const base = normalizeYoutubeUsage(current, dateKey);
+        return {
+          date: dateKey,
+          used: base.used + dUsed,
+          liveChatCalls: base.liveChatCalls + dChat,
+          videoCalls: base.videoCalls + dVid,
+          channelCalls: base.channelCalls + dChan,
+          updatedAt: Date.now(),
+        };
+      });
+    } catch (e) {
+      if (pendingYtDelta.date === dateKey) {
+        pendingYtDelta.used += dUsed;
+        pendingYtDelta.liveChatCalls += dChat;
+        pendingYtDelta.videoCalls += dVid;
+        pendingYtDelta.channelCalls += dChan;
+      }
+      logger.warn("Failed to sync YouTube quota usage to Firebase:", e);
+    }
+  }
+
+  function recordYoutubeUsage(type = "videos", customUnits = null) {
+    const units = Math.max(
+      0,
+      Math.round(Number(customUnits !== null ? customUnits : YOUTUBE_API_COSTS[type] ?? 1) || 0)
+    );
+    if (units === 0) return;
+
+    ensureCurrentYoutubeQuotaDate();
+    const currentDate = getCurrentYoutubeQuotaDate();
+    const current = normalizeYoutubeUsage(youtubeUsage.value, currentDate);
+    current.used += units;
+    if (type === "liveChat") current.liveChatCalls += 1;
+    else if (type === "channels") current.channelCalls += 1;
+    else current.videoCalls += 1;
+    current.updatedAt = Date.now();
+    youtubeUsage.value = current;
+    saveStoredYoutubeUsage(current);
+
+    if (pendingYtDelta.date !== currentDate) {
+      pendingYtDelta.date = currentDate;
+      pendingYtDelta.used = 0;
+      pendingYtDelta.liveChatCalls = 0;
+      pendingYtDelta.videoCalls = 0;
+      pendingYtDelta.channelCalls = 0;
+    }
+    pendingYtDelta.used += units;
+    if (type === "liveChat") pendingYtDelta.liveChatCalls += 1;
+    else if (type === "channels") pendingYtDelta.channelCalls += 1;
+    else pendingYtDelta.videoCalls += 1;
+
+    if (!ytFlushTimer) {
+      ytFlushTimer = setTimeout(() => {
+        flushYoutubeUsage();
+      }, 5000);
+    }
+  }
+
+  function initYoutubeUsageListener() {
+    ensureCurrentYoutubeQuotaDate();
+    const currentDate = getCurrentYoutubeQuotaDate();
+    bindYoutubeDateListener(currentDate);
+    if (activeYtRolloverTimer) {
+      clearInterval(activeYtRolloverTimer);
+    }
+    const timer = setInterval(() => {
+      ensureCurrentYoutubeQuotaDate();
+    }, 60000);
+    activeYtRolloverTimer = timer;
+    return () => {
+      clearInterval(timer);
+      if (activeYtRolloverTimer === timer) {
+        activeYtRolloverTimer = null;
+      }
+      if (ytFlushTimer) {
+        clearTimeout(ytFlushTimer);
+        ytFlushTimer = null;
+      }
+      if (activeYtUnsub) {
+        activeYtUnsub();
+        activeYtUnsub = null;
+      }
+      activeYtBoundDate = null;
+    };
+  }
+
+  async function setYoutubeUsageCalibration(usedUnits) {
+    const currentDate = getCurrentYoutubeQuotaDate();
+    pendingYtDelta.date = currentDate;
+    pendingYtDelta.used = 0;
+    pendingYtDelta.liveChatCalls = 0;
+    pendingYtDelta.videoCalls = 0;
+    pendingYtDelta.channelCalls = 0;
+    if (ytFlushTimer) {
+      clearTimeout(ytFlushTimer);
+      ytFlushTimer = null;
+    }
+    const prev = normalizeYoutubeUsage(youtubeUsage.value, currentDate);
+    const nextUsed = Math.max(0, Math.round(Number(usedUnits) || 0));
+    const next = {
+      date: currentDate,
+      used: nextUsed,
+      liveChatCalls: nextUsed === 0 ? 0 : prev.liveChatCalls,
+      videoCalls: nextUsed === 0 ? 0 : prev.videoCalls,
+      channelCalls: nextUsed === 0 ? 0 : prev.channelCalls,
+      updatedAt: Date.now(),
+    };
+    youtubeUsage.value = next;
+    saveStoredYoutubeUsage(next);
+    try {
+      await update(dbRef(db), { [`settings/youtubeUsage/${currentDate}`]: next });
+    } catch (e) {
+      logger.warn("Failed to save YouTube usage calibration:", e);
+    }
+  }
+
+  async function resetYoutubeUsageDay() {
+    await setYoutubeUsageCalibration(0);
+  }
+
   return {
     isConnected,
     currentVideoId,
@@ -572,6 +819,7 @@ export const useSystemStore = defineStore("system", () => {
     isAway,
     isSoundOn, // ✅ Export
     isHost, // ✅ Export
+    activeHostId, // ✅ Export
     activePriceDetectorId, // ✅ Export
     isPriceDetector, // ✅ Export
     statusDb,
@@ -608,6 +856,14 @@ export const useSystemStore = defineStore("system", () => {
     setTtsAutoSwitchEnabled,
     evaluateTtsQuotaAutoSwitch,
     ensureCurrentQuotaMonth,
+    youtubeUsage,
+    youtubeQuotaStatus,
+    recordYoutubeUsage,
+    flushYoutubeUsage,
+    initYoutubeUsageListener,
+    ensureCurrentYoutubeQuotaDate,
+    setYoutubeUsageCalibration,
+    resetYoutubeUsageDay,
     shippingCycle, // ✅ Export
     initShippingCycleListener, // ✅ Export
     setShippingCycle, // ✅ Export

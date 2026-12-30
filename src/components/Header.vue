@@ -23,12 +23,15 @@
           <span :class="['status-led', systemStore.statusChat]"></span>
           <i class="fa-solid fa-comments"></i>
         </span>
-        <span
-          class="key-indicator"
-          :title="`กำลังใช้ API Key #${systemStore.currentKeyIndex + 1}`"
+        <button
+          type="button"
+          :class="['role-indicator', `is-${deviceRoleDisplay.mode}`]"
+          :title="deviceRoleDisplay.tooltip"
+          @click="openTtsQuotaModal('youtube')"
         >
-          <i class="fa-solid fa-key"></i> {{ systemStore.currentKeyIndex + 1 }}
-        </span>
+          <i :class="deviceRoleDisplay.icon"></i>
+          <span>{{ deviceRoleDisplay.label }}</span>
+        </button>
         <span
           class="version-badge"
           :title="getVersionTooltip()"
@@ -95,10 +98,10 @@
         </button>
       </div>
 
-      <!-- Free Thai voice test; Cloud toggle + live quota capsule exist only in explicitly enabled builds. -->
+      <!-- Voice mode toggle + Unified Live Quota Capsule (YouTube API + Cloud TTS) -->
       <div class="tts-control-group">
         <button
-          :class="['btn', 'btn-tts-mode', { 'is-cloud': systemStore.useOnlineTts, 'has-quota': systemStore.googleCloudTtsEnabled }]"
+          :class="['btn', 'btn-tts-mode', 'has-quota', { 'is-cloud': systemStore.useOnlineTts }]"
           @click="toggleTtsMode"
           :aria-label="systemStore.googleCloudTtsEnabled ? 'สลับเสียงอ่าน' : 'ทดลองเสียงภาษาไทยฟรี'"
           :title="
@@ -138,17 +141,24 @@
           <span v-else-if="!systemStore.googleCloudTtsEnabled" style="margin-left: 2px">TH ฟรี</span>
         </button>
 
-        <!-- 📊 Live TTS Character Quota Pill (Only in Cloud-enabled builds) -->
+        <!-- 📊 Unified Quota Pill (YouTube API Daily + Cloud TTS Monthly) -->
         <button
-          v-if="systemStore.googleCloudTtsEnabled"
           type="button"
           :class="['btn', 'btn-tts-quota', `level-${headerQuotaDisplay.level}`]"
-          @click="openTtsQuotaModal"
+          @click="openTtsQuotaModal('all')"
           :title="headerQuotaTooltip"
         >
-          <i class="fa-solid fa-gauge-high"></i>
-          <span class="tts-quota-chars">{{ headerQuotaDisplay.chars }}</span>
-          <span class="tts-quota-pct">{{ headerQuotaDisplay.pct }}%</span>
+          <span class="quota-pill-metric is-yt">
+            <i class="fa-brands fa-youtube yt-mini-icon"></i>
+            <span class="tts-quota-pct">{{ headerQuotaDisplay.ytPct }}%</span>
+          </span>
+          <template v-if="systemStore.googleCloudTtsEnabled">
+            <span class="quota-pill-sep">·</span>
+            <span class="quota-pill-metric is-tts">
+              <i class="fa-solid fa-gauge-high tts-mini-icon"></i>
+              <span class="tts-quota-pct">{{ headerQuotaDisplay.ttsPct }}%</span>
+            </span>
+          </template>
           <span class="tts-quota-bar">
             <span
               class="tts-quota-bar-fill"
@@ -220,12 +230,11 @@
                 <span>ทดสอบเสียง</span>
               </a>
               <a
-                v-if="systemStore.googleCloudTtsEnabled"
-                @click="openTtsQuotaModal"
+                @click="openTtsQuotaModal('all')"
                 class="menu-tts-quota"
               >
                 <i class="fa-solid fa-gauge-high" style="color: #38bdf8;"></i>
-                <span>โควตาตัวอักษร TTS ({{ headerQuotaDisplay.label }})</span>
+                <span>โควตา API & เสียงอ่าน ({{ headerQuotaDisplay.menuSummary }})</span>
               </a>
               <a @click="toggleAwayMode" class="menu-away" :class="{ active: systemStore.isAway }">
                 <i class="fa-solid fa-moon"></i>
@@ -321,8 +330,8 @@
       <!-- ✅ Blacklist Modal -->
       <BlacklistModal ref="blacklistModalRef" />
 
-      <!-- ✅ TTS Quota Modal -->
-      <TtsQuotaModal v-if="systemStore.googleCloudTtsEnabled" ref="ttsQuotaModalRef" />
+      <!-- ✅ Unified API & TTS Quota Modal -->
+      <TtsQuotaModal ref="ttsQuotaModalRef" />
     </div>
 
     <div class="header-info">
@@ -383,6 +392,7 @@ import { announceShippingCustomers } from "../utils/deliverySync";
 import { CONSTANTS } from "../config/constants";
 import { formatShippingCycleLabel } from "../utils/chatParserUtils";
 import { formatCompactChars } from "../utils/ttsQuota";
+import { formatEstimatedLiveTime } from "../utils/youtubeQuota";
 import { formatViewerBadgeDisplay } from "../utils/viewerStatsUtils";
 
 // Logger Configuration (คงเดิม)
@@ -454,27 +464,83 @@ const blacklistModalRef = ref(null); // ✅ Blacklist Modal Ref
 const ttsQuotaModalRef = ref(null); // ✅ TTS Quota Modal Ref
 const cleanupFns = [];
 
-const headerQuotaDisplay = computed(() => {
-  const active = systemStore.activeQuotaStatus || systemStore.chirp3QuotaStatus;
-  const pct = Math.round(active.percent);
-  const chars = formatCompactChars(active.used);
+const QUOTA_LEVEL_RANK = { ok: 0, warn: 1, danger: 2 };
+
+const deviceRoleDisplay = computed(() => {
+  if (systemStore.isHost) {
+    return {
+      mode: "host",
+      icon: "fa-solid fa-crown",
+      label: "Host",
+      tooltip: systemStore.isConnected
+        ? "👑 เครื่องหลัก (Host) — กำลังดึงแชทสดจาก YouTube API โดยตรง (เครื่องอื่นรับจาก Firebase ฟรี 0 โควตา)\nคลิกเพื่อดูโควตา YouTube API"
+        : "👑 เครื่องหลัก (Host) — พร้อมเชื่อมต่อไลฟ์สด\nคลิกเพื่อดูโควตา YouTube API",
+    };
+  }
+  if (systemStore.activeHostId) {
+    return {
+      mode: "viewer",
+      icon: "fa-regular fa-eye",
+      label: "จอรอง",
+      tooltip:
+        "👁️ จอรอง (รับข้อมูลจาก Firebase ฟรี 0 โควตา YouTube) — มีเครื่องหลักกำลังดึงไลฟ์อยู่แล้ว\nคลิกเพื่อดูโควตา YouTube API",
+    };
+  }
   return {
-    level: active.level,
-    percent: active.percent,
-    chars,
-    pct,
-    label: `${chars} (${pct}%)`,
+    mode: "standby",
+    icon: "fa-solid fa-display",
+    label: "จอรอง",
+    tooltip:
+      "🖥️ โหมดรอเชื่อมต่อ (ยังไม่ใช้โควตา YouTube) — กด CONNECT เพื่อเป็นเครื่องหลัก (Host)\nคลิกเพื่อดูโควตา YouTube API",
+  };
+});
+
+const headerQuotaDisplay = computed(() => {
+  const yt = systemStore.youtubeQuotaStatus;
+  const tts = systemStore.activeQuotaStatus || systemStore.chirp3QuotaStatus;
+  const hasCloudTts = systemStore.googleCloudTtsEnabled;
+
+  const ytPct = Math.round(yt.percent);
+  const ttsPct = Math.round(tts.percent);
+  const ttsChars = formatCompactChars(tts.used);
+
+  const level =
+    hasCloudTts && QUOTA_LEVEL_RANK[tts.level] > QUOTA_LEVEL_RANK[yt.level]
+      ? tts.level
+      : yt.level;
+  const percent = hasCloudTts ? Math.max(yt.percent, tts.percent) : yt.percent;
+
+  return {
+    level,
+    percent,
+    ytPct,
+    ttsPct,
+    chars: ttsChars,
+    pct: hasCloudTts ? ttsPct : ytPct,
+    label: `${ttsChars} (${ttsPct}%)`,
+    menuSummary: hasCloudTts ? `YT ${ytPct}% · TTS ${ttsPct}%` : `YT ${ytPct}%`,
   };
 });
 
 const headerQuotaTooltip = computed(() => {
-  const c = systemStore.chirp3QuotaStatus;
-  const s = systemStore.standardQuotaStatus;
-  return `Chirp 3: HD: ${c.used.toLocaleString()} / ${c.monthlyLimit.toLocaleString()} (${c.percent}%)\nStandard-A: ${s.used.toLocaleString()} / ${s.monthlyLimit.toLocaleString()} (${s.percent}%)\nคลิกเพื่อดูรายละเอียดและตั้งค่าสลับอัตโนมัติ`;
+  const yt = systemStore.youtubeQuotaStatus;
+  const lines = [
+    `YouTube API วันนี้: ${yt.used.toLocaleString()} / ${yt.dailyLimit.toLocaleString()} units (${yt.percent}%) · ไลฟ์ได้อีก ${formatEstimatedLiveTime(yt.estimatedMinutesLeft)}`,
+  ];
+  if (systemStore.googleCloudTtsEnabled) {
+    const c = systemStore.chirp3QuotaStatus;
+    const s = systemStore.standardQuotaStatus;
+    lines.push(
+      `Chirp 3: HD: ${c.used.toLocaleString()} / ${c.monthlyLimit.toLocaleString()} (${c.percent}%)`,
+      `Standard-A: ${s.used.toLocaleString()} / ${s.monthlyLimit.toLocaleString()} (${s.percent}%)`
+    );
+  }
+  lines.push("คลิกเพื่อเปิดหน้าต่างโควตา API & เสียงอ่าน");
+  return lines.join("\n");
 });
 
-function openTtsQuotaModal() {
-  if (ttsQuotaModalRef.value) ttsQuotaModalRef.value.open();
+function openTtsQuotaModal(initialTab = "all") {
+  if (ttsQuotaModalRef.value) ttsQuotaModalRef.value.open(initialTab);
   showDropdown.value = false;
 }
 

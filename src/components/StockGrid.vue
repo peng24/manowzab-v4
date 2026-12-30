@@ -1054,10 +1054,10 @@ const motivationalText = computed(() => {
 const progressBarColor = computed(() => {
   const percentage = soldPercentage.value;
   if (percentage <= 30)
-    return "linear-gradient(90deg, #ff6b35 0%, #ff4500 100%)"; // ส้ม-แดง
+    return "linear-gradient(90deg, #f59e0b 0%, #facc15 100%)"; // อำพัน-เหลืองเลมอน
   if (percentage <= 60)
-    return "linear-gradient(90deg, #fbbf24 0%, #f59e0b 100%)"; // เหลือง-ส้ม
-  return "linear-gradient(90deg, #10b981 0%, #059669 100%)"; // เขียว
+    return "linear-gradient(90deg, #facc15 0%, #a3e635 100%)"; // เหลืองเลมอน-เขียวมะนาว
+  return "linear-gradient(90deg, #84cc16 0%, #a3e635 100%)"; // เขียวมะนาวสด
 });
 
 const uniqueBuyerNames = computed(() => {
@@ -2278,10 +2278,10 @@ watch(
 
 .stock-header {
   position: relative;
-  padding: 6px 14px;
-  background: rgba(13, 18, 28, 0.94);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  min-height: 40px;
+  padding: 7px 14px;
+  background: #111827;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  min-height: 44px;
 }
 
 
@@ -2312,10 +2312,11 @@ watch(
 }
 
 .stat-sold {
-  color: #34d399;
-  font-size: 1.25em;
-  font-weight: 700;
+  color: #a3e635;
+  font-size: 1.28em;
+  font-weight: 800;
   margin: 0 2px;
+  font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2354,21 +2355,21 @@ watch(
 }
 
 .sale-percent-badge.pct-medium {
-  color: #fbbf24;
-  background: rgba(251, 191, 36, 0.15);
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.2);
+  color: #fde047;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.32);
 }
 
 .sale-percent-badge.pct-high {
-  color: #fb923c;
-  background: rgba(251, 146, 60, 0.15);
-  box-shadow: 0 0 12px rgba(251, 146, 60, 0.3);
+  color: #bef264;
+  background: rgba(132, 204, 22, 0.16);
+  border: 1px solid rgba(163, 230, 53, 0.38);
 }
 
 .sale-percent-badge.pct-complete {
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.15);
-  box-shadow: 0 0 15px rgba(16, 185, 129, 0.4);
+  color: #0b0f17;
+  background: #a3e635;
+  border: 1px solid #bef264;
 }
 
 .sale-percent-badge.pulse {
@@ -2421,24 +2422,23 @@ watch(
   100% { transform: translate3d(100%, 0, 0); }
 }
 
-/* 💰 Total Sales Badge (Vivid Gold, Borderless) */
+/* 💰 Total Sales Badge (Crisp Lemon Gold Pill) */
 .total-sales-badge {
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
-  font-size: 0.96em;
+  gap: 5px;
+  font-size: 0.94em;
   font-weight: 700;
-  padding: 0 2px;
-  border-radius: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
   cursor: default;
   user-select: none;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease;
 }
 
 .total-sales-badge:hover {
@@ -2582,7 +2582,7 @@ watch(
     auto-fill,
     minmax(132px, 1fr)
   );
-  grid-auto-rows: minmax(104px, auto);
+  grid-auto-rows: minmax(108px, auto);
   align-items: stretch;
   gap: 10px;
   align-content: start; /* ✅ Pack items neatly from top to bottom */
@@ -2765,15 +2765,15 @@ watch(
 }
 
 .quick-filter-select.qf-all {
-  color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.08);
+  color: #bef264;
+  border-color: rgba(163, 230, 53, 0.42);
+  background: rgba(132, 204, 22, 0.12);
 }
 
 .quick-filter-select.qf-sold {
-  color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.08);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.42);
+  background: rgba(250, 204, 21, 0.1);
 }
 
 .quick-filter-select.qf-vacant {
@@ -2830,9 +2830,9 @@ watch(
 
 .stock-search-input:focus {
   width: 185px;
-  border-color: rgba(243, 200, 117, 0.55);
-  box-shadow: 0 0 0 2px rgba(243, 200, 117, 0.14);
-  background: rgba(15, 21, 32, 0.95);
+  border-color: rgba(163, 230, 53, 0.58);
+  box-shadow: 0 0 0 2px rgba(132, 204, 22, 0.16);
+  background: #0b0f17;
 }
 
 .stock-search-clear {

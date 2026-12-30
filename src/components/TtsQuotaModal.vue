@@ -481,10 +481,10 @@ defineExpose({ open, close });
   max-width: 560px;
   max-height: 92vh;
   overflow-y: auto;
-  background: linear-gradient(180deg, #111827 0%, #0b0f19 100%);
-  border: 1px solid rgba(229, 184, 105, 0.24);
-  border-radius: 18px;
-  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  background: #111827;
+  border: 1px solid rgba(163, 230, 53, 0.28);
+  border-radius: 16px;
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.65);
   color: #f8fafc;
   animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -517,9 +517,9 @@ defineExpose({ open, close });
   width: 40px;
   height: 40px;
   border-radius: 11px;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  color: #7dd3fc;
+  background: rgba(132, 204, 22, 0.14);
+  border: 1px solid rgba(163, 230, 53, 0.36);
+  color: #a3e635;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -606,9 +606,9 @@ defineExpose({ open, close });
 }
 
 .quota-tab.active {
-  background: rgba(30, 41, 59, 0.92);
-  border-color: rgba(229, 184, 105, 0.34);
-  color: #f8fafc;
+  background: rgba(132, 204, 22, 0.16);
+  border-color: rgba(163, 230, 53, 0.45);
+  color: #d9f99d;
 }
 
 .yt-icon { color: #f87171; }

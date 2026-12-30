@@ -1302,8 +1302,8 @@ html, body, #address-app {
 /* ============ STICKY HEADER ============ */
 .ap-header {
   height: 60px;
-  background: rgba(15, 23, 42, 0.98);
-  border-bottom: 1px solid #1e293b;
+  background: #0f1420;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1333,7 +1333,7 @@ html, body, #address-app {
   font-size: 1.15em;
   font-weight: 800;
   letter-spacing: 1px;
-  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  background: linear-gradient(135deg, #a3e635, #facc15);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }

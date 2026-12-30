@@ -1645,15 +1645,15 @@ function exportExcelForApp() {
 }
 
 .slm-modal {
-  background: #18181b;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111827;
+  border: 1px solid rgba(163, 230, 53, 0.26);
   border-radius: 16px;
   width: 100%;
   max-width: 920px;
   max-height: 94vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.72);
   overflow: hidden;
   font-family: "Kanit", sans-serif;
 }
@@ -1663,7 +1663,8 @@ function exportExcelForApp() {
   justify-content: space-between;
   align-items: center;
   padding: 14px 20px;
-  border-bottom: 1px solid #27272a;
+  background: #0f1420;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 .slm-title {
@@ -1677,9 +1678,9 @@ function exportExcelForApp() {
 
 .slm-count-badge {
   font-size: 0.75em;
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: rgba(132, 204, 22, 0.14);
+  color: #bef264;
+  border: 1px solid rgba(163, 230, 53, 0.4);
   padding: 2px 10px;
   border-radius: 12px;
 }
@@ -1702,8 +1703,8 @@ function exportExcelForApp() {
 
 .slm-controls {
   padding: 12px 18px;
-  background: #141417;
-  border-bottom: 1px solid #27272a;
+  background: #0e131e;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   display: flex;
   flex-direction: column;
   gap: 10px;

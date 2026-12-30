@@ -1466,9 +1466,9 @@ function deleteCustomer(id, name) {
 
 <style scoped>
 .sm-content {
-  background: rgba(11, 15, 23, 0.98);
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #111827;
+  border-radius: 18px;
+  border: 1px solid rgba(163, 230, 53, 0.24);
   max-width: 96%;
   width: 1040px;
   max-height: 92vh;
@@ -1476,10 +1476,7 @@ function deleteCustomer(id, name) {
   display: flex;
   flex-direction: column;
   padding: 20px 24px;
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.76),
-    0 0 0 1px rgba(243, 200, 117, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
 }
 
 .sm-header {
@@ -1508,9 +1505,9 @@ function deleteCustomer(id, name) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(243, 200, 117, 0.12);
-  border: 1px solid rgba(243, 200, 117, 0.3);
-  color: #f3c875;
+  background: rgba(132, 204, 22, 0.14);
+  border: 1px solid rgba(163, 230, 53, 0.36);
+  color: #a3e635;
   font-size: 0.95rem;
 }
 
@@ -1549,8 +1546,8 @@ function deleteCustomer(id, name) {
 }
 
 .sm-stat:hover {
-  background: rgba(255, 255, 255, 0.045);
-  border-color: rgba(243, 200, 117, 0.3);
+  background: rgba(132, 204, 22, 0.06);
+  border-color: rgba(163, 230, 53, 0.34);
   transform: translateY(-1px);
 }
 

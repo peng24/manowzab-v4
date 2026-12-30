@@ -17,6 +17,17 @@
 
 export const changelog = [
   {
+    version: '26.12.18',
+    date: '2026-12-30',
+    changes: {
+      improved: [
+        'ปรับโฉม UI ใหม่ทั้งระบบในธีม **Manowzab Lime Dark Command System** (`style.css`, `Header.vue`, `StockItemCard.vue`, `StockGrid.vue`, `ChatPanel.vue`, `ChatMessageRow.vue`, `chatDisplayUtils.js`, `NoteBanner.vue`, `AuthGate.vue`, `TtsQuotaModal.vue`, `LiveSummaryModal.vue`, `Dashboard.vue`, `ShippingManager.vue`, `HistoryModal.vue`, `ProductPhotoGallery.vue`, `ShippingLabelModal.vue`, `AddressPage.vue`) — ใช้พื้นมืด Deep Obsidian (`#0B0F17` / `#111827`) ตัดด้วย **เขียวมะนาว (`#A3E635` / `#84CC16`)** และ **เหลืองเลมอน (`#FACC15`)** สบายตาไม่ล้าตาเวลาไลฟ์นานๆ พร้อมคงกฎ 60fps ไร้ `backdrop-filter: blur` และไร้ `infinite` animation',
+        'ยกเครื่อง **การ์ดสต็อก 100 ช่อง (`StockItemCard.vue`)** แยก 4 สถานะชัดเจน: การ์ดจองแล้วเป็นเขียวเข้ม Forest-Lime + แถบซ้ายสีเขียวมะนาว 3px + เลข Monospace + ป้ายคิวสีส้มอำพัน + ราคาเหลืองเลมอน, การ์ดออเดอร์ใหม่ไฮไลต์เหลือง-มะนาว 8 วินาที, การ์ดว่างเส้นประมืด, การ์ดยกเลิกแดง Coral แยกขาดจากการ์ดขายแล้ว, และย้ายป้าย **`● รอที่อยู่`** ลงบรรทัดล่างสุดไม่ให้เบียดไซส์ตกขอบ',
+        'ปรับโฉม **แผงแชทสด (`ChatPanel.vue`, `ChatMessageRow.vue`, `chatDisplayUtils.js`)** แยกสี 6 เจตนาชัดเจน (จองสีเขียวมะนาว, ถาม/Smart Answer สีฟ้าพร้อมปุ่ม `[ไปที่ #XX]` สีเขียวมะนาวคมชัด, แจ้งส่งพื้นหลังไล่เฉดสีม่วงเข้มหรูทั้งใบไร้กล่องม่วงทึบซ้อน, แอดมินสีเหลืองเลมอน, ยกเลิกสีแดง Coral) พร้อมปุ่มเสียงอ่านสีเขียวมะนาวเด่นชัด (ผ่านครบ **63 ไฟล์ / 1,283 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.17',
     date: '2026-12-30',
     changes: {
@@ -215,15 +226,6 @@ export const changelog = [
       ],
       improved: [
         'ปรับดีไซน์ **ป้ายจำนวนคนดูไลฟ์สด** (`Header.vue`, `style.css`) เป็นทรงแคปซูล (`pill`) เข้าชุดกับแถบสถานะ แยกสีชัดเจนระหว่างโหมดไลฟ์สด (เขียวมรกต + ยอดสูงสุดสีทอง), โหมดไลฟ์จบแล้ว/ย้อนหลัง (ฟ้า-คราม แสดงสูงสุดและยอดดูรวม), และโหมดรอเชื่อมต่อ (`—`) โดยคงความลื่น 60fps ไร้ `infinite` animation / ไร้ `blur`',
-      ],
-    },
-  },
-  {
-    version: '5.20.2',
-    date: '2026-12-22',
-    changes: {
-      added: [
-        'เพิ่มป้าย **`VIP`** สีเข้าชุดตามระดับ (Lv.4 Gold VIP สีทอง, Lv.5 Royal VIP สีน้ำเงินไพลิน, Lv.6 Diamond VIP สีม่วง-ฟ้าคริสตัล) คู่กับเหรียญ 3D ใน `CustomerTierBadge.vue` แสดงอัตโนมัติบนหน้าแชทสด, แชทย้อนหลัง, รายการจัดส่ง, สมุดที่อยู่, Dashboard, สรุปท้ายไลฟ์ และ Modal แก้คิว (ซ่อนเฉพาะการ์ดสต็อกช่องเล็ก `size="sm"` เพื่อไม่ให้เบียดชื่อ และคงความลื่น GPU 60fps ไร้ `infinite` animation / ไร้ `blur`)',
       ],
     },
   },

@@ -2506,25 +2506,22 @@ async function openCleanupModal() {
 
 <style scoped>
 .history-modal-container {
-  background: rgba(11, 15, 23, 0.98);
+  background: #111827;
   width: 96vw;
   max-width: 1320px;
   height: 90vh;
-  border-radius: 20px;
-  border: 1px solid rgba(229, 184, 105, 0.24);
+  border-radius: 18px;
+  border: 1px solid rgba(163, 230, 53, 0.24);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.76),
-    0 0 0 1px rgba(229, 184, 105, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
 }
 
 .modal-header {
   padding: 13px 20px;
-  background: linear-gradient(180deg, rgba(16, 22, 38, 0.96), rgba(11, 15, 23, 0.96));
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0f1420;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2567,7 +2564,7 @@ async function openCleanupModal() {
 .modal-header h2 {
   margin: 0;
   font-size: 1.18rem;
-  color: #f3cf7a;
+  color: #bef264;
   display: flex;
   align-items: center;
   gap: 9px;

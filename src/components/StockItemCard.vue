@@ -23,6 +23,7 @@
     :class="[
       'stock-item',
       item.owner ? 'sold' : '',
+      item.owner && !hasAddress ? 'has-no-addr' : '',
       isNewOrder ? 'new-order' : '',
       isHighlighted ? 'highlight' : '',
       isCancelled ? 'cancelled-blink' : '',
@@ -73,7 +74,7 @@
       </div>
     </div>
 
-    <!-- Bottom Micro-Meta Row (Subtle, Non-intrusive: Count, Address, Smart Compact Size, Photo Indicator) -->
+    <!-- Micro-Meta Row (Count, Smart Compact Size, Photo Indicator — stays cleanly on 1 line) -->
     <div class="card-meta-row" v-if="item.owner || compactSize || hasPhoto">
       <div
         v-if="item.owner && ownerCount >= 1"
@@ -81,15 +82,6 @@
         :title="`${item.owner} จองทั้งหมด ${ownerCount} ชิ้น — คลิกเพื่อจัดการ`"
         @click.stop="$emit('show-owner', item.owner, item.uid)"
       >×{{ ownerCount }}</div>
-
-      <div
-        v-if="item.owner && !hasAddress"
-        class="no-addr-indicator"
-        :title="`${item.owner} ยังไม่มีที่อยู่จัดส่งในระบบ`"
-        @click.stop="$emit('show-owner', item.owner, item.uid)"
-      >
-        <span class="no-addr-dot"></span>รอที่อยู่
-      </div>
 
       <span
         v-if="compactSize"
@@ -105,6 +97,17 @@
       >
         <i class="fa-solid fa-camera"></i>
       </span>
+    </div>
+
+    <!-- Bottom-most Row: Missing Address Indicator -->
+    <div v-if="item.owner && !hasAddress" class="card-no-addr-row">
+      <div
+        class="no-addr-indicator"
+        :title="`${item.owner} ยังไม่มีที่อยู่จัดส่งในระบบ`"
+        @click.stop="$emit('show-owner', item.owner, item.uid)"
+      >
+        <span class="no-addr-dot"></span>รอที่อยู่
+      </div>
     </div>
 
     <!-- ✨ Floating "ใหม่" Pill (ชัดเจน ดูง่ายจากระยะไกล ไม่บังเบอร์/ชื่อ/ราคา) -->
@@ -170,21 +173,21 @@ function isUnsavedOwner(name) {
 <style scoped>
 .stock-item {
   content-visibility: auto;
-  contain-intrinsic-size: auto 104px;
-  min-height: 104px;
+  contain-intrinsic-size: auto 108px;
+  min-height: 108px;
   height: auto;
   aspect-ratio: auto;
   box-sizing: border-box;
-  background: rgba(10, 14, 22, 0.42);
+  background: #0e1420;
   border: 1.5px dashed rgba(148, 163, 184, 0.24);
-  border-radius: 14px;
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   cursor: pointer;
   position: relative;
-  padding: 8px 9px;
-  gap: 4px;
+  padding: 7px 9px 7px 11px;
+  gap: 3px;
   z-index: 0;
   user-select: none;
   -webkit-user-select: none;
@@ -192,29 +195,35 @@ function isUnsavedOwner(name) {
   -webkit-touch-callout: none;
   backface-visibility: hidden;
   transition:
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    background 0.3s ease,
-    border-color 0.3s ease,
-    box-shadow 0.3s ease;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.stock-item.has-no-addr {
+  content-visibility: visible;
 }
 
 @media (hover: hover) {
   .stock-item:hover {
     content-visibility: visible;
     border-style: solid;
-    border-color: rgba(229, 184, 105, 0.55);
-    background: rgba(24, 31, 48, 0.85);
+    border-color: rgba(163, 230, 53, 0.55);
+    background: #162033;
     will-change: transform;
     transform: translateY(-2px) translateZ(0);
     z-index: 10;
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
   }
 
   .stock-item.sold:hover {
-    background: linear-gradient(155deg, rgba(220, 38, 38, 0.52) 0%, rgba(153, 27, 27, 0.74) 55%, rgba(92, 16, 16, 0.94) 100%);
-    border-color: #fca5a5;
-    box-shadow: 0 8px 22px rgba(185, 28, 28, 0.34), inset 0 1px 0 rgba(254, 202, 202, 0.28);
+    background: linear-gradient(155deg, #193824 0%, #12291c 100%);
+    border-color: #a3e635;
+    box-shadow:
+      inset 3px 0 0 #bef264,
+      0 8px 20px rgba(0, 0, 0, 0.38);
   }
 }
 
@@ -224,18 +233,20 @@ function isUnsavedOwner(name) {
 }
 
 .stock-item.sold {
-  background: linear-gradient(155deg, rgba(185, 28, 28, 0.42) 0%, rgba(127, 29, 29, 0.62) 55%, rgba(69, 10, 10, 0.88) 100%);
-  border: 1.5px solid rgba(248, 113, 113, 0.65);
-  box-shadow: 0 4px 14px rgba(153, 27, 27, 0.25), inset 0 1px 0 rgba(254, 202, 202, 0.16);
+  background: linear-gradient(155deg, #13281b 0%, #0f1f16 100%);
+  border: 1.5px solid rgba(132, 204, 22, 0.52);
+  box-shadow:
+    inset 3px 0 0 #a3e635,
+    0 4px 12px rgba(0, 0, 0, 0.26);
 }
 
 /* 🔎 Search / Jump Highlight (do not override active new-order animation) */
 .stock-item.highlight:not(.new-order) {
   content-visibility: visible;
-  border-color: #e5b869 !important;
+  border-color: #facc15 !important;
   box-shadow:
-    0 0 0 2px rgba(229, 184, 105, 0.5),
-    0 0 24px rgba(229, 184, 105, 0.35) !important;
+    0 0 0 2px rgba(250, 204, 21, 0.52),
+    0 0 20px rgba(250, 204, 21, 0.3) !important;
   animation: highlightFocusPulse 0.9s cubic-bezier(0.22, 1, 0.36, 1) 2;
   z-index: 12;
 }
@@ -265,24 +276,24 @@ function isUnsavedOwner(name) {
 }
 
 .stock-num {
-  font-size: 1.2em;
+  font-size: 1.24em;
   font-weight: 800;
-  font-family: var(--font-main, sans-serif);
+  font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
-  color: #fef08a;
+  color: #d9f99d;
   background: transparent;
   border: none;
   box-shadow: none;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
   padding: 0 2px;
   border-radius: 0;
-  line-height: 1.15;
-  letter-spacing: 0.25px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   flex-shrink: 0;
 }
 
 .stock-item:not(.sold) .stock-num {
-  color: #cbd5e1;
+  color: #94a3b8;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -295,7 +306,7 @@ function isUnsavedOwner(name) {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 30px;
+  min-height: 26px;
   z-index: 2;
 }
 
@@ -343,7 +354,7 @@ function isUnsavedOwner(name) {
 }
 
 /* ======================================================
-   ✨ BOOKING ANIMATION (CF Confirmed — Dual-Ring Ruby-Gold Pop, 60fps GPU-Only)
+   ✨ BOOKING ANIMATION (CF Confirmed — Lime-Lemon Pop, 60fps GPU-Only)
    ====================================================== */
 .stock-item.sold.new-order {
   /* Disable paint containment while animating so floating badge, halo rings & glow never clip */
@@ -351,15 +362,15 @@ function isUnsavedOwner(name) {
   animation: orderPopEntry 0.62s cubic-bezier(0.22, 1, 0.36, 1) 1;
   background: linear-gradient(
     155deg,
-    rgba(234, 179, 8, 0.48) 0%,
-    rgba(194, 65, 12, 0.72) 44%,
-    rgba(105, 18, 18, 0.95) 100%
+    rgba(132, 204, 22, 0.34) 0%,
+    rgba(234, 179, 8, 0.24) 48%,
+    rgba(17, 36, 26, 0.96) 100%
   );
-  border: 2px solid #fde047 !important;
+  border: 2px solid #facc15 !important;
   box-shadow:
-    0 0 0 2.5px rgba(253, 224, 71, 0.55),
-    0 10px 30px rgba(245, 158, 11, 0.44),
-    inset 0 1px 0 rgba(254, 249, 195, 0.5) !important;
+    inset 3px 0 0 #facc15,
+    0 0 0 2.5px rgba(250, 204, 21, 0.45),
+    0 10px 26px rgba(132, 204, 22, 0.32) !important;
   z-index: 14 !important;
 }
 
@@ -368,8 +379,8 @@ function isUnsavedOwner(name) {
   content: "";
   position: absolute;
   inset: -4px;
-  border-radius: 18px;
-  border: 2px solid rgba(253, 224, 71, 0.9);
+  border-radius: 16px;
+  border: 2px solid rgba(250, 204, 21, 0.85);
   pointer-events: none;
   will-change: transform, opacity;
   z-index: -1;
@@ -380,7 +391,7 @@ function isUnsavedOwner(name) {
 }
 
 .stock-item.sold.new-order::after {
-  border-color: rgba(251, 146, 60, 0.78);
+  border-color: rgba(163, 230, 53, 0.72);
   animation: newOrderRadar 1.9s cubic-bezier(0.16, 1, 0.3, 1) 0.55s 4 forwards;
 }
 
@@ -493,7 +504,7 @@ function isUnsavedOwner(name) {
 .new-order-timer-fill {
   width: 100%;
   height: 100%;
-  background: linear-gradient(90deg, #fef08a 0%, #facc15 55%, #fb923c 100%);
+  background: linear-gradient(90deg, #a3e635 0%, #facc15 65%, #f59e0b 100%);
   transform-origin: left center;
   transform: scaleX(1) translateZ(0);
   animation: newOrderCountdown 8s linear 1 forwards;
@@ -547,34 +558,44 @@ function isUnsavedOwner(name) {
   100% { transform: scaleX(0) translateZ(0); }
 }
 
-/* Queue Badge (Neat Top-Right Pill) */
+/* Queue Badge (Warm Amber Pill — Distinct from Red Cancel) */
 .queue-badge {
-  background: linear-gradient(135deg, #f97316 0%, #dc2626 100%);
-  color: #ffffff;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #0b0f17;
   border-radius: 6px;
   padding: 1px 6px;
   min-width: 22px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.78em;
+  font-size: 0.76em;
   font-weight: 800;
+  font-family: var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
-  border: 1px solid rgba(254, 240, 138, 0.65);
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.45);
+  border: 1px solid rgba(254, 240, 138, 0.7);
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.38);
   flex-shrink: 0;
 }
 
-/* Bottom Meta Row */
+/* Bottom Meta Row (Count, Size, Photo) */
 .card-meta-row {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   z-index: 2;
   min-height: 18px;
+}
+
+/* Bottom-most Missing Address Row */
+.card-no-addr-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  margin-top: 1px;
 }
 
 .owner-count-badge {
@@ -602,11 +623,12 @@ function isUnsavedOwner(name) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.7em;
+  font-size: 0.68em;
+  line-height: 1.25;
   color: #fda4af;
   background: rgba(244, 63, 94, 0.14);
   border: 1px solid rgba(244, 63, 94, 0.35);
-  padding: 0.5px 6px;
+  padding: 1px 7px;
   border-radius: 999px;
   font-weight: 600;
   cursor: pointer;
@@ -665,24 +687,24 @@ function isUnsavedOwner(name) {
 }
 
 .stock-item.sold .owner-count-badge {
-  color: #fecaca;
-  background: rgba(20, 8, 8, 0.45);
-  border-color: rgba(254, 202, 202, 0.38);
+  color: #bef264;
+  background: rgba(132, 204, 22, 0.14);
+  border-color: rgba(163, 230, 53, 0.34);
 }
 
 .stock-item.sold .owner-count-badge:hover {
-  background: rgba(69, 10, 10, 0.85);
+  background: rgba(132, 204, 22, 0.28);
   color: #ffffff;
 }
 
 .stock-item.sold .no-addr-indicator {
   color: #fecdd3;
-  background: rgba(15, 23, 42, 0.78);
-  border-color: rgba(251, 113, 133, 0.68);
+  background: rgba(42, 18, 24, 0.85);
+  border-color: rgba(251, 113, 133, 0.58);
 }
 
 .stock-item.sold .no-addr-indicator:hover {
-  background: rgba(30, 41, 59, 0.95);
+  background: rgba(69, 10, 10, 0.95);
   color: #ffffff;
 }
 
@@ -735,9 +757,9 @@ function isUnsavedOwner(name) {
 .stock-item.cancelled-blink {
   content-visibility: visible;
   animation: cancelShakeEntry 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) 1;
-  border: 1.5px solid rgba(244, 63, 94, 0.88) !important;
-  background: rgba(127, 29, 29, 0.28);
-  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.22), 0 6px 16px rgba(244, 63, 94, 0.28);
+  border: 1.5px solid #fb7185 !important;
+  background: #2a1218;
+  box-shadow: inset 3px 0 0 #fb7185, 0 0 0 2px rgba(244, 63, 94, 0.2), 0 6px 16px rgba(244, 63, 94, 0.22);
   z-index: 8;
 }
 
@@ -754,8 +776,8 @@ function isUnsavedOwner(name) {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at center, rgba(244, 63, 94, 0.3) 0%, transparent 72%);
-  animation: cancelFlashFade 1.4s ease-in-out infinite;
+  background: radial-gradient(circle at center, rgba(244, 63, 94, 0.28) 0%, transparent 72%);
+  animation: cancelFlashFade 1.4s ease-in-out 7 forwards;
   will-change: opacity;
 }
 

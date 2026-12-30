@@ -108,10 +108,17 @@ export function getChatRowStyle(chat, isBanned = false) {
   if (!chat || isBanned) return {};
 
   if (chat.isAdmin) {
+    if (chat.type === "shipping") {
+      return {
+        borderColor: "rgba(192, 132, 252, 0.62)",
+        borderLeft: "4.5px solid #a855f7",
+        background:
+          "linear-gradient(135deg, rgba(147, 51, 234, 0.32) 0%, rgba(107, 33, 168, 0.22) 52%, rgba(28, 16, 48, 0.94) 100%)",
+      };
+    }
     const adminStripe =
       chat.type === "buy" ? "#10b981" :
       chat.type === "cancel" ? "#f43f5e" :
-      chat.type === "shipping" ? "#a855f7" :
       "#e5b869";
     return {
       borderLeft: `4.5px solid ${adminStripe}`,
@@ -134,9 +141,10 @@ export function getChatRowStyle(chat, isBanned = false) {
 
   if (chat.type === "shipping") {
     return {
-      borderColor: "rgba(192, 132, 252, 0.58)",
+      borderColor: "rgba(192, 132, 252, 0.62)",
       borderLeft: "4.5px solid #a855f7",
-      background: `linear-gradient(135deg, ${tintStart} 0%, ${tintEnd} 60%, rgba(13, 18, 28, 0.9) 100%)`,
+      background:
+        "linear-gradient(135deg, rgba(147, 51, 234, 0.34) 0%, rgba(107, 33, 168, 0.24) 52%, rgba(28, 16, 48, 0.94) 100%)",
     };
   }
 

@@ -1,6 +1,10 @@
 <template>
   <div class="header">
     <div class="header-controls">
+      <div class="brand-emblem" title="Manowzab Command Center">
+        <span class="brand-emblem-dot" aria-hidden="true"></span>
+        <span class="brand-emblem-text">มะนาวแซ่บ</span>
+      </div>
       <div class="status-cluster">
         <span
           :class="['status-item', systemStore.statusDb]"

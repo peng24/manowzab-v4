@@ -301,23 +301,23 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
   gap: 10px;
   padding: 9px 11px;
   border-radius: 12px;
-  background: rgba(18, 24, 38, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: #111827;
+  border: 1px solid rgba(148, 163, 184, 0.14);
   transition: background-color 0.2s ease, border-color 0.2s ease;
   position: relative;
 }
 
 .chat-row:hover {
-  background: rgba(24, 32, 50, 0.78);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: #162033;
+  border-color: rgba(148, 163, 184, 0.26);
 }
 
-/* 🛒 Hybrid Emerald (Buy / CF) */
+/* 🛒 Brand Lime (Buy / CF) */
 .chat-row.buy {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(12, 22, 24, 0.88) 100%);
-  border: 1px solid rgba(52, 211, 153, 0.55);
-  border-left: 4.5px solid #10b981;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  background: linear-gradient(135deg, #13261a 0%, #0f1a15 100%);
+  border: 1px solid rgba(132, 204, 22, 0.48);
+  border-left: 4px solid #84cc16;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 .chat-row.buy .chat-bubble {
@@ -327,12 +327,12 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
   font-weight: 600;
 }
 
-/* ❌ Hybrid Rose Danger (Cancel) */
+/* ❌ Distinct Coral Danger (Cancel) */
 .chat-row.cancel {
-  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22) 0%, rgba(26, 15, 22, 0.9) 100%);
-  border: 1px solid rgba(251, 113, 133, 0.65);
-  border-left: 4.5px solid #f43f5e;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.24);
+  background: linear-gradient(135deg, #2b1218 0%, #190e13 100%);
+  border: 1px solid rgba(251, 113, 133, 0.62);
+  border-left: 4px solid #fb7185;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.26);
 }
 
 .chat-row.cancel .chat-bubble {
@@ -341,12 +341,12 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
   color: #f8fafc;
 }
 
-/* 📦 Hybrid Violet (Shipping) */
+/* 📦 Rich Violet Obsidian (Shipping) */
 .chat-row.shipping {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.15) 0%, rgba(20, 16, 32, 0.88) 100%);
-  border: 1px solid rgba(192, 132, 252, 0.55);
+  background: linear-gradient(135deg, rgba(147, 51, 234, 0.34) 0%, rgba(107, 33, 168, 0.24) 52%, rgba(28, 16, 48, 0.94) 100%);
+  border: 1px solid rgba(192, 132, 252, 0.62);
   border-left: 4.5px solid #a855f7;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 2px 12px rgba(88, 28, 135, 0.28);
 }
 
 .chat-row.shipping .chat-bubble {
@@ -355,12 +355,12 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
   color: #f8fafc;
 }
 
-/* 👑 Admin / Proxy Message */
+/* 👑 Lemon Gold (Admin / Proxy Message) */
 .chat-row.admin {
-  background: linear-gradient(135deg, rgba(229, 184, 105, 0.16) 0%, rgba(24, 20, 16, 0.9) 100%);
-  border: 1px solid rgba(229, 184, 105, 0.45);
-  border-left: 4.5px solid #e5b869;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+  background: linear-gradient(135deg, #262010 0%, #151412 100%);
+  border: 1px solid rgba(250, 204, 21, 0.48);
+  border-left: 4px solid #facc15;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 .chat-row.admin .chat-bubble {
@@ -418,23 +418,23 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
 }
 
 .chat-row.buy .avatar {
-  border-color: #10b981;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+  border-color: #a3e635;
+  box-shadow: 0 0 8px rgba(132, 204, 22, 0.45);
 }
 
 .chat-row.shipping .avatar {
-  border-color: #a855f7;
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
+  border-color: #a78bfa;
+  box-shadow: 0 0 8px rgba(167, 139, 250, 0.45);
 }
 
 .chat-row.cancel .avatar {
-  border-color: #ef4444;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+  border-color: #fb7185;
+  box-shadow: 0 0 8px rgba(251, 113, 133, 0.45);
 }
 
 .chat-row.admin .avatar {
-  border-color: #fbbf24;
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+  border-color: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.45);
 }
 
 /* ✅ Avatar Fallback (Letter Avatar) */
@@ -569,33 +569,33 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
 }
 
 .badge-buy {
-  background: rgba(16, 185, 129, 0.26);
-  color: #6ee7b7;
-  border: 1px solid rgba(52, 211, 153, 0.72);
+  background: rgba(132, 204, 22, 0.22);
+  color: #d9f99d;
+  border: 1px solid rgba(163, 230, 53, 0.65);
 }
 
 .badge-cancel {
-  background: rgba(244, 63, 94, 0.28);
+  background: rgba(244, 63, 94, 0.24);
   color: #fecdd3;
-  border: 1px solid rgba(251, 113, 133, 0.78);
+  border: 1px solid rgba(251, 113, 133, 0.72);
 }
 
 .badge-shipping {
-  background: rgba(168, 85, 247, 0.26);
-  color: #e9d5ff;
-  border: 1px solid rgba(192, 132, 252, 0.72);
+  background: rgba(167, 139, 250, 0.22);
+  color: #ede9fe;
+  border: 1px solid rgba(167, 139, 250, 0.65);
 }
 
 .badge-question {
-  background: rgba(56, 189, 248, 0.15);
+  background: rgba(56, 189, 248, 0.18);
   color: #7dd3fc;
-  border: 1px solid rgba(56, 189, 248, 0.38);
+  border: 1px solid rgba(56, 189, 248, 0.5);
 }
 
 .badge-note {
-  background: rgba(229, 184, 105, 0.16);
-  color: #f3cf7a;
-  border: 1px solid rgba(229, 184, 105, 0.42);
+  background: rgba(250, 204, 21, 0.18);
+  color: #fef08a;
+  border: 1px solid rgba(250, 204, 21, 0.52);
 }
 
 /* ✅ YouTube Emoji Styling */
@@ -1040,10 +1040,10 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
 }
 
 .chat-row.has-smart-answer:not(.admin):not(.shipping) {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.14) 0%, rgba(22, 22, 38, 0.9) 100%);
-  border: 1px solid rgba(192, 132, 252, 0.38);
-  border-left: 3.5px solid #a855f7;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  background: linear-gradient(135deg, #0f2233 0%, #101827 100%);
+  border: 1px solid rgba(56, 189, 248, 0.44);
+  border-left: 4px solid #38bdf8;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 .has-smart-answer .chat-bubble {
@@ -1097,13 +1097,8 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
   display: none;
 }
 
-.has-smart-answer :is(.chat-name, .chat-time, .chat-text, .smart-answer-headline, .smart-answer-subline, .smart-pill) {
-  text-shadow:
-    -0.65px -0.65px 0 #000,
-    0.65px -0.65px 0 #000,
-    -0.65px 0.65px 0 #000,
-    0.65px 0.65px 0 #000,
-    0 1px 2px rgba(0, 0, 0, 0.65);
+.has-smart-answer :is(.chat-name, .chat-time, .chat-text, .smart-answer-headline, .smart-answer-subline) {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
 }
 
 /* Visual-only answer panel spans the entire inner width of the row. */
@@ -1114,8 +1109,8 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
   box-sizing: border-box;
   padding: 9px 12px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #193342, #141d2d);
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: #102230;
+  border: 1px solid rgba(56, 189, 248, 0.32);
   border-left: 3px solid #38bdf8;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1123,21 +1118,21 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
 }
 
 .smart-answer-card.tone-emerald {
-  background: linear-gradient(135deg, #18382f, #141f2d);
-  border-color: rgba(52, 211, 153, 0.25);
-  border-left-color: #10b981;
+  background: #12261a;
+  border-color: rgba(132, 204, 22, 0.36);
+  border-left-color: #84cc16;
 }
 
 .smart-answer-card.tone-amber {
-  background: linear-gradient(135deg, #3b3020, #1e202e);
-  border-color: rgba(251, 191, 36, 0.25);
-  border-left-color: #fbbf24;
+  background: #241e12;
+  border-color: rgba(250, 204, 21, 0.34);
+  border-left-color: #facc15;
 }
 
 .smart-answer-card.tone-violet {
-  background: linear-gradient(135deg, #30243f, #1b2031);
-  border-color: rgba(192, 132, 252, 0.25);
-  border-left-color: #a855f7;
+  background: #1d162e;
+  border-color: rgba(167, 139, 250, 0.34);
+  border-left-color: #a78bfa;
 }
 
 .smart-answer-top {
@@ -1223,21 +1218,23 @@ const chatRuns = computed(() => (props.proxyCustomerName ? null : resolveChatRun
 }
 
 .smart-pill.pill-emerald {
-  background: rgba(16, 185, 129, 0.2);
-  border-color: rgba(52, 211, 153, 0.5);
-  color: #6ee7b7;
+  background: #a3e635;
+  border-color: #bef264;
+  color: #0b0f17;
+  font-weight: 800;
+  text-shadow: none;
 }
 
 .smart-pill.pill-sky {
-  background: rgba(14, 165, 233, 0.22);
+  background: rgba(56, 189, 248, 0.2);
   border-color: rgba(56, 189, 248, 0.55);
   color: #bae6fd;
 }
 
 .smart-pill.pill-amber {
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(251, 191, 36, 0.5);
-  color: #fde68a;
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(250, 204, 21, 0.52);
+  color: #fef08a;
 }
 
 .smart-pill.pill-violet {

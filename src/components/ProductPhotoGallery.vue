@@ -1259,7 +1259,7 @@ defineExpose({
   justify-content: space-between;
   gap: 10px;
   padding: 10px 12px;
-  background: rgba(15, 23, 42, 0.72);
+  background: #111827;
   border: 1px solid rgba(148, 163, 184, 0.16);
   border-radius: 12px;
 }
@@ -1293,9 +1293,9 @@ defineExpose({
 }
 
 .ppg-filter-pill.active {
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(251, 191, 36, 0.65);
-  color: #fde68a;
+  background: rgba(132, 204, 22, 0.16);
+  border-color: rgba(163, 230, 53, 0.58);
+  color: #d9f99d;
 }
 
 .ppg-filter-pill.pill-flagged.has-items {

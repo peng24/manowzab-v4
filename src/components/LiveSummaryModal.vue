@@ -636,10 +636,10 @@ defineExpose({
   width: 100%;
   max-width: 900px;
   max-height: 90vh;
-  background: #1e293b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 30px rgba(56, 189, 248, 0.15);
+  background: #111827;
+  border: 1px solid rgba(163, 230, 53, 0.28);
+  border-radius: 18px;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.6);
   display: flex;
   flex-direction: column;
   overflow: hidden;

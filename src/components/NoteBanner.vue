@@ -141,16 +141,18 @@ onUnmounted(() => {
 
 .note-banner {
   pointer-events: auto;
-  background: rgba(20, 24, 34, 0.97);
+  background: #111827;
   border-radius: 10px;
-  border-left: 4px solid var(--note-color);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255,255,255,0.08);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-left: 4px solid var(--note-color, #facc15);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   overflow: hidden;
 }
 
 .note-banner:hover {
-  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255,255,255,0.1);
+  border-color: rgba(250, 204, 21, 0.35);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
   transform: translateX(2px);
 }
 

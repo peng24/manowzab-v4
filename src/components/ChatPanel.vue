@@ -1390,8 +1390,8 @@ async function refreshChat() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background-color: #0b0f17; /* Deep Obsidian Background */
-  border-left: 1px solid rgba(251, 191, 36, 0.12);
+  background-color: #0e131e;
+  border-left: 1px solid rgba(148, 163, 184, 0.14);
   position: relative;
 }
 
@@ -1441,8 +1441,8 @@ async function refreshChat() {
   align-items: center;
   justify-content: space-between;
   padding: 7px 10px;
-  background: rgba(13, 18, 28, 0.96);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: #111827;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
   position: relative;
   z-index: 20;
   gap: 6px;
@@ -1451,7 +1451,6 @@ async function refreshChat() {
   user-select: none;
   -webkit-user-select: none;
 }
-
 
 .chat-header-left {
   display: flex;
@@ -1468,7 +1467,7 @@ async function refreshChat() {
 
 .chat-icon {
   font-size: 1em;
-  color: #e5b869;
+  color: #a3e635;
 }
 
 .chat-title {
@@ -1483,9 +1482,9 @@ async function refreshChat() {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: rgba(239, 68, 68, 0.12);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  padding: 2px 6px;
+  background: rgba(132, 204, 22, 0.14);
+  border: 1px solid rgba(163, 230, 53, 0.42);
+  padding: 2px 7px;
   border-radius: 20px;
   user-select: none;
 }
@@ -1494,14 +1493,14 @@ async function refreshChat() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ef4444;
-  box-shadow: 0 0 6px #ef4444;
+  background: #a3e635;
+  box-shadow: 0 0 6px rgba(163, 230, 53, 0.8);
 }
 
 .chat-live-pill .live-text {
   font-size: 0.65em;
   font-weight: 800;
-  color: #f87171;
+  color: #bef264;
   letter-spacing: 0.8px;
 }
 
@@ -1545,17 +1544,18 @@ async function refreshChat() {
   font-size: 0.9em;
 }
 
-/* 🔊 Sound Button */
+/* 🔊 Sound Button (Crisp Lime Solid-Tinted Pill) */
 .chat-act-btn.btn-sound {
-  background: rgba(16, 185, 129, 0.1);
-  color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.24);
+  background: #a3e635;
+  color: #0b0f17;
+  font-weight: 800;
+  border-color: #bef264;
 }
 
 .chat-act-btn.btn-sound:hover {
-  background: rgba(16, 185, 129, 0.2);
-  color: #ffffff;
-  border-color: rgba(52, 211, 153, 0.55);
+  background: #bef264;
+  color: #0b0f17;
+  border-color: #d9f99d;
 }
 
 .chat-act-btn.btn-sound.is-muted {
@@ -1572,15 +1572,15 @@ async function refreshChat() {
 
 /* ⏹ Stop Voice Button */
 .chat-act-btn.btn-stop {
-  background: rgba(229, 184, 105, 0.1);
-  color: #f3cf7a;
-  border-color: rgba(229, 184, 105, 0.24);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.42);
 }
 
 .chat-act-btn.btn-stop:hover {
-  background: rgba(229, 184, 105, 0.2);
+  background: rgba(245, 158, 11, 0.28);
   color: #ffffff;
-  border-color: rgba(229, 184, 105, 0.55);
+  border-color: rgba(250, 204, 21, 0.7);
 }
 
 .chat-act-btn.btn-stop:active {
@@ -1701,16 +1701,16 @@ async function refreshChat() {
   margin: 0 auto; /* ✅ Center alignment magic */
   width: fit-content; /* ✅ Prevent full width */
 
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.95) 0%, rgba(245, 158, 11, 0.95) 100%);
-  color: #ffffff;
-  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: linear-gradient(135deg, #a3e635 0%, #facc15 100%);
+  color: #0b0f17;
+  border: 1px solid rgba(254, 240, 138, 0.65);
   padding: 8px 20px;
   border-radius: 30px;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 0.9em;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
   cursor: pointer;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5), 0 0 16px rgba(16, 185, 129, 0.4);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), 0 0 14px rgba(132, 204, 22, 0.32);
   z-index: 50;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
@@ -2097,31 +2097,31 @@ async function refreshChat() {
   margin: 6px 10px 4px;
   padding: 9px 12px 11px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.32) 0%, rgba(15, 23, 42, 0.94) 100%);
-  border: 1.5px solid rgba(56, 189, 248, 0.55);
-  border-left: 4.5px solid #38bdf8;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(56, 189, 248, 0.2);
+  background: linear-gradient(135deg, #102433 0%, #111827 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.5);
+  border-left: 4px solid #38bdf8;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
   overflow: hidden;
   z-index: 15;
   flex-shrink: 0;
 }
 
 .smart-hud-banner.tone-emerald {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28) 0%, rgba(15, 23, 42, 0.94) 100%);
-  border-color: rgba(52, 211, 153, 0.55);
-  border-left-color: #10b981;
+  background: linear-gradient(135deg, #12281c 0%, #111827 100%);
+  border-color: rgba(132, 204, 22, 0.52);
+  border-left-color: #84cc16;
 }
 
 .smart-hud-banner.tone-amber {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28) 0%, rgba(15, 23, 42, 0.94) 100%);
-  border-color: rgba(251, 191, 36, 0.55);
-  border-left-color: #fbbf24;
+  background: linear-gradient(135deg, #272011 0%, #111827 100%);
+  border-color: rgba(250, 204, 21, 0.52);
+  border-left-color: #facc15;
 }
 
 .smart-hud-banner.tone-violet {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(15, 23, 42, 0.94) 100%);
-  border-color: rgba(192, 132, 252, 0.55);
-  border-left-color: #a855f7;
+  background: linear-gradient(135deg, #1e1633 0%, #111827 100%);
+  border-color: rgba(167, 139, 250, 0.52);
+  border-left-color: #a78bfa;
 }
 
 .smart-hud-top {
@@ -2206,7 +2206,7 @@ async function refreshChat() {
   left: 0;
   height: 3px;
   width: 100%;
-  background: linear-gradient(90deg, #38bdf8, #10b981, #fbbf24);
+  background: linear-gradient(90deg, #a3e635, #38bdf8, #facc15);
   transform-origin: left center;
   animation: smartHudCountdown 25s linear forwards;
 }
@@ -2268,21 +2268,22 @@ async function refreshChat() {
 }
 
 .smart-pill.pill-emerald {
-  background: rgba(16, 185, 129, 0.2);
-  border-color: rgba(52, 211, 153, 0.5);
-  color: #6ee7b7;
+  background: #a3e635;
+  border-color: #bef264;
+  color: #0b0f17;
+  font-weight: 800;
 }
 
 .smart-pill.pill-sky {
-  background: rgba(14, 165, 233, 0.22);
+  background: rgba(56, 189, 248, 0.2);
   border-color: rgba(56, 189, 248, 0.55);
   color: #bae6fd;
 }
 
 .smart-pill.pill-amber {
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(251, 191, 36, 0.5);
-  color: #fde68a;
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(250, 204, 21, 0.52);
+  color: #fef08a;
 }
 
 .smart-pill.pill-violet {

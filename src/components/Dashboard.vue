@@ -855,10 +855,10 @@ onUnmounted(() => {
 }
 
 .stat-card {
-  background: #1e1e1e;
-  border-radius: 8px;
+  background: #111827;
+  border-radius: 10px;
   padding: 12px 20px;
-  border: 1px solid #333;
+  border: 1px solid rgba(148, 163, 184, 0.16);
   min-width: 400px;
 }
 
@@ -887,8 +887,9 @@ onUnmounted(() => {
 .main-number {
   font-size: 2rem;
   font-weight: bold;
-  color: #00e676;
-  text-shadow: 0 0 10px rgba(0, 230, 118, 0.3);
+  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  color: #a3e635;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -896,7 +897,7 @@ onUnmounted(() => {
 .progress-track {
   width: 120px;
   height: 10px;
-  background: #374151;
+  background: #1f2937;
   border-radius: 999px;
   overflow: hidden;
   position: relative;
@@ -905,12 +906,11 @@ onUnmounted(() => {
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #ff6b35 0%, #ff4500 50%, #d32f2f 100%);
+  background: linear-gradient(90deg, #84cc16 0%, #a3e635 60%, #facc15 100%);
   border-radius: 999px;
   transition: width 0.6s ease-out;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 0 10px rgba(255, 107, 53, 0.5);
 }
 
 .shimmer {

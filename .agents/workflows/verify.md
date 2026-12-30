@@ -6,7 +6,7 @@ description: Mandatory verification checklist after every code change
 
 > **ต้องตรวจสอบทุกครั้งหลังแก้ไขโค้ด** — หากข้อใดเสียหาย ต้องแก้ไขก่อน commit
 > รายการด้านล่างเป็นเกณฑ์ที่ต้องตรวจ ไม่ใช่หลักฐานว่าผ่านทุกฟังก์ชันแล้ว ต้องระบุวิธีตรวจและขอบเขตผลจริงเสมอ
-> ผลอ้างอิงล่าสุด: **v26.12.17 — ต่อสายระบบสิทธิ์จอหลัก/จอรอง (`claimHost`/`releaseHost` + `onDisconnect` + ถามยืนยันก่อนย้าย Host + Auto-Stop polling บนเครื่องเก่า) และหน้าต่างโควตาแบบรวม `โควตา API & เสียงอ่าน` — 2026-12-30 (Web 63 Files / 1,283 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
+> ผลอ้างอิงล่าสุด: **v26.12.18 — ปรับโฉม UI ธีม Manowzab Lime Dark Command System ครบทุกหน้าจอ (Stock Grid 100 ช่อง Forest-Lime + แยก `● รอที่อยู่` บรรทัดล่างสุด + แผงแชทสด 6 สถานะ + การ์ดแจ้งส่งพื้นม่วงเข้มหรู + Modals & หน้าย่อย) — 2026-12-30 (Web 63 Files / 1,283 Tests + Production Build ผ่านครบ)** ดูผลตรวจด้านล่าง; ผลอ้างอิงย้อนหลังดู [release report v5.4.20](../../docs/release-5.4.20.md) และ [v5.4.17](../../docs/release-5.4.17.md)
 
 ---
 
@@ -949,3 +949,11 @@ description: Mandatory verification checklist after every code change
   3. ออกแบบ `TtsQuotaModal.vue` ใหม่เป็น **`โควตา API & เสียงอ่าน`** รองรับ 3 แท็บ (`ภาพรวม`, `YouTube`, `เสียง TTS`), การ์ดสรุปคู่, แยกจำนวนครั้งเรียก API, ปรับเทียบ/รีเซ็ตตัวเลขได้ทั้งสองฝั่ง และคงการทำงานครบทั้ง Cloud build และ Free build (ไร้ `backdrop-filter: blur` และไร้แอนิเมชัน `infinite`)
   4. อัปเกรดแคปซูลโควตาบน Header (`.btn-tts-quota`) และเมนู `⚡ เครื่องมือ` ให้แสดงทั้ง YouTube % และ TTS % คู่กันในปุ่มเดียว
 - **ผลตรวจ Automated**: `npm test` **✓ 63/63 Test Files / 1,282/1,282 Tests ผ่าน** (รวม `youtubeQuota.test.js` 9 tests, `ttsQuota.test.js`, `gpuCompositingGuards.test.js`), `npm run build` **✓ ผ่าน (2.98s, PWA 90 precache entries)** — *หมายเหตุ: การตรวจสอบตัวเลขเรียกจริงกับ YouTube Live API สดรอการคืนสิทธิ์โปรเจกต์ `MyChatApp` จาก Google*
+
+## 🎨 ผลตรวจปรับโฉม UI ธีม Manowzab Lime Dark Command System (`v26.12.18`, 2026-12-30)
+
+- **สิ่งที่ปรับปรุง (`style.css`, `Header.vue`, `StockItemCard.vue`, `StockGrid.vue`, `ChatPanel.vue`, `ChatMessageRow.vue`, `chatDisplayUtils.js`, `NoteBanner.vue`, `Dashboard.vue`, `AuthGate.vue`, `TtsQuotaModal.vue`, `LiveSummaryModal.vue`, `ShippingManager.vue`, `HistoryModal.vue`, `ProductPhotoGallery.vue`, `ShippingLabelModal.vue`, `AddressPage.vue`)**:
+  1. ปรับระบบ Design Tokens กลางเป็น **Manowzab Lime Dark Command System** (`#0B0F17` Deep Obsidian, `#111827` Slate Panels, Brand Lime `#A3E635`/`#84CC16`, Lemon Gold `#FACC15`, Sky Cyan `#38BDF8`) พร้อมเพิ่มป้ายแบรนด์ `มะนาวแซ่บ` บน Header และปุ่ม `CONNECT` สีเขียวมะนาวคมชัด
+  2. ปรับโฉมการ์ดสต็อก 100 ช่อง (`StockItemCard.vue`) แยก 4 สถานะชัดเจนไม่ล้าตา: **จองแล้ว** (พื้นเขียวเข้ม Forest-Lime + แถบซ้ายสีเขียวมะนาว 3px + เลข Monospace + คิวสีส้มอำพัน + ราคาสีเหลืองเลมอน), **ออเดอร์ใหม่** (ไฮไลต์เหลือง-มะนาว 8 วินาที), **ว่าง** (พื้นมืดเส้นประ), **ยกเลิก** (แดง Coral ชัดเจนไม่ปนกับการ์ดขายแล้ว พร้อมเปลี่ยน `cancel-flash-sweep` เป็น finite 7 รอบ), และแยก **`● รอที่อยู่`** ลงบรรทัดล่างสุดไม่ให้เบียดไซส์ตกขอบ
+  3. ปรับโฉมแผงแชทสด (`ChatPanel.vue`, `ChatMessageRow.vue`, `chatDisplayUtils.js`) แยกสี 6 เจตนาชัดเจน (จองสีเขียวมะนาว, ถาม/Smart Answer สีฟ้าพร้อมปุ่มลัดสีเขียวมะนาว, แจ้งส่งพื้นหลังไล่เฉดสีม่วงเข้มทั้งใบและลบกรอบม่วงทึบเก่า, แอดมินสีเหลืองเลมอน, ยกเลิกสีแดง Coral), Note Banner, AuthGate, Modals และหน้าย่อยทุกหน้า (`/shipping/`, `/history/`, `/photos/`, `/address/`) โดยคงกฎ 60fps ไร้ `backdrop-filter: blur` และไร้ `infinite` animation
+- **ผลตรวจ Automated**: `npm test` **✓ 63/63 Test Files / 1,283/1,283 Tests ผ่าน** (รวม `gpuCompositingGuards.test.js` 4/4 และ `stockNewOrderAnimation.test.js` 5/5), `npm run build` **✓ ผ่าน (PWA 90 precache entries)**

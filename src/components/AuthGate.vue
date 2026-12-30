@@ -455,15 +455,12 @@ onUnmounted(() => {
 .auth-card {
   position: relative;
   width: 100%;
-  max-width: 450px;
-  background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(45, 212, 191, 0.25);
-  border-radius: 24px;
+  max-width: 440px;
+  background: #111827;
+  border: 1px solid rgba(163, 230, 53, 0.28);
+  border-radius: 18px;
   padding: 34px 30px;
-  box-shadow: 
-    0 25px 60px rgba(0, 0, 0, 0.7),
-    0 0 35px rgba(13, 148, 136, 0.15),
-    inset 0 1px 1px rgba(255, 255, 255, 0.15);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -717,11 +714,10 @@ onUnmounted(() => {
 }
 
 .auth-input:focus {
-  background: rgba(30, 41, 59, 0.95);
-  border-color: #2dd4bf;
-  box-shadow: 
-    0 0 0 3px rgba(45, 212, 191, 0.22),
-    0 0 16px rgba(45, 212, 191, 0.15),
+  background: #0b0f17;
+  border-color: #a3e635;
+  box-shadow:
+    0 0 0 3px rgba(132, 204, 22, 0.2),
     inset 0 1px 2px rgba(0, 0, 0, 0.2);
   transform: translateY(-1px);
 }
@@ -741,7 +737,7 @@ onUnmounted(() => {
 }
 
 .auth-field.field-focused .auth-input-icon {
-  color: #2dd4bf;
+  color: #a3e635;
 }
 
 .auth-eye-btn {
@@ -776,23 +772,22 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: linear-gradient(135deg, rgba(13, 148, 136, 0.14) 0%, rgba(2, 132, 199, 0.1) 100%);
-  border: 1px solid rgba(45, 212, 191, 0.25);
+  background: rgba(132, 204, 22, 0.1);
+  border: 1px solid rgba(163, 230, 53, 0.28);
   border-radius: 12px;
   padding: 10px 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
   margin-top: -2px;
 }
 
 .badge-icon-wrap {
   width: 24px;
   height: 24px;
-  background: rgba(16, 185, 129, 0.2);
+  background: rgba(132, 204, 22, 0.2);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #34d399;
+  color: #a3e635;
   font-size: 0.95em;
   flex-shrink: 0;
 }
@@ -806,7 +801,7 @@ onUnmounted(() => {
 .badge-title {
   font-size: 0.82em;
   font-weight: 700;
-  color: #5eead4;
+  color: #d9f99d;
 }
 
 .badge-sub {
@@ -879,16 +874,16 @@ onUnmounted(() => {
    ============================================================ */
 .auth-submit-btn {
   position: relative;
-  background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #ffffff;
+  background: linear-gradient(135deg, #a3e635 0%, #84cc16 100%);
+  border: 1px solid rgba(217, 249, 157, 0.55);
+  color: #0b0f17;
   font-size: 0.98em;
-  font-weight: 700;
+  font-weight: 800;
   padding: 13px;
   border-radius: 12px;
   cursor: pointer;
-  box-shadow: 0 4px 20px rgba(13, 148, 136, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 4px 18px rgba(132, 204, 22, 0.32);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -925,9 +920,9 @@ onUnmounted(() => {
 }
 
 .auth-submit-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0f766e 0%, #0369a1 100%);
-  border-color: rgba(255, 255, 255, 0.5);
-  box-shadow: 0 6px 26px rgba(13, 148, 136, 0.55), 0 0 16px rgba(45, 212, 191, 0.35);
+  background: linear-gradient(135deg, #bef264 0%, #a3e635 100%);
+  border-color: #ecfccb;
+  box-shadow: 0 6px 24px rgba(163, 230, 53, 0.45);
   transform: translateY(-2px) scale(1.01);
 }
 

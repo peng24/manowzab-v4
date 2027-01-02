@@ -17,6 +17,16 @@
 
 export const changelog = [
   {
+    version: '27.1.1',
+    date: '2027-01-02',
+    changes: {
+      added: [
+        'เพิ่มสคริปต์ **iPhone / iPad Multi-Size Widget สำหรับ Scriptable** (`scripts/manowzab-ios-widget.js`) เชื่อมต่อ Firebase RTDB โดยตรงด้วยบัญชี Admin + แคช Token ใน iOS Keychain รองรับทุกขนาด (`Small`, `Medium`, `Large`, `ExtraLarge`, `Lock Screen`) แสดงวันที่ไลฟ์ล่าสุด, ยอดขาย, จำนวนตัว และรายการว่าง พร้อมหน้าค้นหาเรียลไทม์ผ่าน Firebase SSE (`EventSource`) + ปุ่มคัดลอกเบอร์ว่าง 1 แตะ',
+        'เพิ่มตัวติดตั้งและอัปเดตอัตโนมัติจาก GitHub 1 แตะ (`scripts/manowzab-ios-updater.js` + ปุ่ม `⬇️ อัปเดต` ในหน้า Widget) แยกไฟล์ความลับ `manowzab-widget.config.json` ไว้ใน `.gitignore` และเพิ่ม Unit Test ครบชุด (`iosWidget.test.js` ผ่านครบ **67 ไฟล์ / 1,307 tests**)',
+      ],
+    },
+  },
+  {
     version: '27.1.0',
     date: '2027-01-02',
     changes: {
@@ -208,15 +218,6 @@ export const changelog = [
       ],
       improved: [
         'รองรับโน้ตแอดมินพร้อมคำลงท้ายสุภาพ (`"วาสนา แก้วใหญ่ รับค่ะ"`) ใน `ADMIN_SHORT_NOTE_REGEX` และเพิ่มเคสทดสอบย้อนหลังไลฟ์ 22–23 ธ.ค. ครบ **61 ไฟล์ / 1,259 tests**',
-      ],
-    },
-  },
-  {
-    version: '26.12.3',
-    date: '2026-12-23',
-    changes: {
-      improved: [
-        'ขยายและเพิ่มคอนทราสต์ **QR Code แอดไลน์บนหน้าแบนเนอร์ไลฟ์สด (`/banner/`)** ให้สแกนผ่านสตรีม YouTube Live บนมือถือได้ง่ายขึ้นโดยยังคงดีไซน์สติกเกอร์สวยเข้าชุด — ขยายจาก `132×132` เป็นป้ายสติกเกอร์ขอบมิ้นต์+ขาว `210×210` (ตัว QR `196×196` ใหญ่ขึ้น `2.2 เท่า`), ปรับสีจุด QR เป็นเขียวมรกตเข้ม `#0A381B` บนพื้นขาวบริสุทธิ์สู้การบีบอัดภาพไลฟ์สด (`H.264 4:2:0`), และจัดสมดุลข้อความ `@ManowZab` ให้อยู่กึ่งกลางพอดี (`banner/index.html`, `src/assets/banner.css`, `src/banner-main.js`, `src/assets/line-qr-manowzab.png`)',
       ],
     },
   },

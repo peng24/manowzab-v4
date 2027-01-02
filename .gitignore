@@ -28,6 +28,8 @@ dist-ssr/
 .env
 .env.*
 !.env.example
+scripts/manowzab-widget.config.json
+scripts/*.local.js
 
 # Temporary / Scratch Files
 tmp/

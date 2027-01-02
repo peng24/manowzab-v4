@@ -203,6 +203,7 @@ function createScriptableSandbox({
     URLScheme: { forRunningScript: () => "scriptable:///run/Manowzab" },
     Pasteboard: { copyString: (s) => copiedStrings.push(String(s)) },
     Safari: { open: (u) => openedUrls.push(String(u)) },
+    module: { filename: "/docs/Manowzab.js" },
     args: { queryParameters, widgetParameter },
     config: { runsInWidget, widgetFamily },
     Script: {
@@ -219,6 +220,7 @@ function createScriptableSandbox({
       DEFAULT_CONFIG,
       loadConfig,
       isValidWidgetSource,
+      maybeAutoUpdateHourly,
       buildStockInventory,
       resolveWidgetFamily,
       formatThaiLiveDate,
@@ -446,5 +448,62 @@ describe("manowzab-ios-widget.js (Multi-Size Real Data Widget + Vacant Search)",
       "scriptable:///run/Manowzab?action=preview&size=large",
       "scriptable:///run/Manowzab?action=search",
     ]);
+  });
+
+  it("auto-updates at most once per hour, skips within 1h, and rejects invalid remote payloads safely", async () => {
+    const newerScript = SCRIPT_SOURCE.replace('const WIDGET_VERSION = "2.3.0";', 'const WIDGET_VERSION = "2.3.1";');
+    let rawCalls = 0;
+    const files2 = new Map([["/docs/Manowzab.js", SCRIPT_SOURCE]]);
+    let mode = "valid";
+    class PlainTextRequest {
+      constructor(u) { this.url = u; this.response = { statusCode: 200 }; }
+      async loadString() {
+        rawCalls++;
+        if (mode === "offline") throw new Error("Network offline");
+        if (mode === "bad") { this.response = { statusCode: 404 }; return "<html>404</html>"; }
+        this.response = { statusCode: 200 };
+        return newerScript;
+      }
+    }
+    const fm2 = {
+      documentsDirectory: () => "/docs",
+      cacheDirectory: () => "/cache",
+      joinPath: (a, b) => `${a}/${b}`,
+      fileExists: (p) => files2.has(p),
+      readString: (p) => files2.get(p),
+      writeString: (p, v) => files2.set(p, String(v)),
+    };
+    const sb2 = {
+      console, Date, Math, Number, String, Object, Array, JSON, Error, Promise,
+      encodeURIComponent, decodeURIComponent,
+      Request: PlainTextRequest,
+      FileManager: { local: () => fm2, iCloud: () => fm2 },
+      module: { filename: "/docs/Manowzab.js" },
+    };
+    vm.runInNewContext(`${SCRIPT_SOURCE}\nglobalThis.__u = { maybeAutoUpdateHourly, DEFAULT_CONFIG };`, sb2);
+
+    // 1) First run (> 1h since never checked): downloads and updates to 2.3.1
+    const r1 = await sb2.__u.maybeAutoUpdateHourly(sb2.__u.DEFAULT_CONFIG);
+    expect(r1).toEqual({ checked: true, updated: true, version: "2.3.1" });
+    expect(rawCalls).toBe(1);
+    expect(files2.get("/docs/Manowzab.js")).toContain('const WIDGET_VERSION = "2.3.1"');
+
+    // 2) Immediate second run (< 1h): skips network call completely
+    const r2 = await sb2.__u.maybeAutoUpdateHourly(sb2.__u.DEFAULT_CONFIG);
+    expect(r2).toEqual({ checked: false, updated: false });
+    expect(rawCalls).toBe(1);
+
+    // 3) Simulate 61 minutes elapsed + invalid 404 HTML response: must NOT overwrite existing script
+    files2.set("/cache/manowzab_v4_widget_update_meta.json", JSON.stringify({ lastCheckedAt: Date.now() - 61 * 60 * 1000 }));
+    mode = "bad";
+    const r3 = await sb2.__u.maybeAutoUpdateHourly(sb2.__u.DEFAULT_CONFIG);
+    expect(r3).toEqual({ checked: true, updated: false });
+    expect(files2.get("/docs/Manowzab.js")).toContain('const WIDGET_VERSION = "2.3.1"');
+
+    // 4) Simulate 61 minutes elapsed + offline network error: fails silently
+    files2.set("/cache/manowzab_v4_widget_update_meta.json", JSON.stringify({ lastCheckedAt: Date.now() - 61 * 60 * 1000 }));
+    mode = "offline";
+    const r4 = await sb2.__u.maybeAutoUpdateHourly(sb2.__u.DEFAULT_CONFIG);
+    expect(r4).toEqual({ checked: true, updated: false });
   });
 });

@@ -16,9 +16,11 @@
 // ═══════════════════════════════════════════════════════════════
 // ⚙️ การตั้งค่าเชื่อมต่อ Firebase
 // ═══════════════════════════════════════════════════════════════
-const WIDGET_VERSION = "2.2.0";
+const WIDGET_VERSION = "2.3.0";
 const GITHUB_RAW_URL =
   "https://raw.githubusercontent.com/peng24/manowzab-v4/main/scripts/manowzab-ios-widget.js";
+const AUTO_UPDATE_INTERVAL_MS = 60 * 60 * 1000; // เช็กและอัปเดตอัตโนมัติทุก 1 ชั่วโมง
+const UPDATE_META_FILENAME = "manowzab_v4_widget_update_meta.json";
 
 const DEFAULT_CONFIG = {
   FIREBASE_DATABASE_URL:
@@ -373,31 +375,97 @@ function isValidWidgetSource(code) {
   );
 }
 
-async function selfUpdateFromGitHub(cfg) {
-  const url = GITHUB_RAW_URL + "?t=" + String(Date.now());
-  const req = new Request(url);
-  req.method = "GET";
-  req.timeoutInterval = cfg?.REQUEST_TIMEOUT_SEC || 12;
-  const code = await req.loadString();
-  const status = req.response ? Number(req.response.statusCode) || 0 : 0;
-  if (status < 200 || status >= 300 || !isValidWidgetSource(code)) {
-    throw new Error("ดาวน์โหลดเวอร์ชันใหม่ไม่สำเร็จ (HTTP " + String(status) + ")");
+function extractWidgetVersion(code) {
+  const m = String(code || "").match(/const\s+WIDGET_VERSION\s*=\s*"([^"]+)"/);
+  return m ? m[1] : "";
+}
+
+function readUpdateMeta() {
+  if (typeof FileManager === "undefined") return {};
+  try {
+    const fm = FileManager.local();
+    const p = fm.joinPath(fm.cacheDirectory(), UPDATE_META_FILENAME);
+    if (!fm.fileExists(p)) return {};
+    return JSON.parse(fm.readString(p) || "{}") || {};
+  } catch (_) {
+    return {};
   }
+}
+
+function writeUpdateMeta(meta) {
+  if (typeof FileManager === "undefined") return;
+  try {
+    const fm = FileManager.local();
+    fm.writeString(fm.joinPath(fm.cacheDirectory(), UPDATE_META_FILENAME), JSON.stringify(meta));
+  } catch (_) {}
+}
+
+function resolveCurrentScriptTarget() {
   const targetPath =
     typeof module !== "undefined" && typeof module.filename === "string" && module.filename
       ? module.filename
       : "";
-  if (!targetPath || typeof FileManager === "undefined") {
-    throw new Error("ไม่พบตำแหน่งไฟล์สคริปต์ที่จะอัปเดต");
-  }
+  if (!targetPath || typeof FileManager === "undefined") return null;
   let fm = null;
   try {
     const ic = FileManager.iCloud();
     if (ic.fileExists(targetPath)) fm = ic;
   } catch (_) {}
   if (!fm) fm = FileManager.local();
-  fm.writeString(targetPath, code);
-  return true;
+  return { fm: fm, path: targetPath };
+}
+
+async function selfUpdateFromGitHub(cfg, timeoutOverrideSec) {
+  const url = GITHUB_RAW_URL + "?t=" + String(Date.now());
+  const req = new Request(url);
+  req.method = "GET";
+  req.timeoutInterval = timeoutOverrideSec || cfg?.REQUEST_TIMEOUT_SEC || 12;
+  const code = await req.loadString();
+  const status = req.response ? Number(req.response.statusCode) || 0 : 0;
+  if (status < 200 || status >= 300 || !isValidWidgetSource(code)) {
+    throw new Error("ดาวน์โหลดเวอร์ชันใหม่ไม่สำเร็จ (HTTP " + String(status) + ")");
+  }
+  const target = resolveCurrentScriptTarget();
+  if (!target) {
+    throw new Error("ไม่พบตำแหน่งไฟล์สคริปต์ที่จะอัปเดต");
+  }
+  const remoteVersion = extractWidgetVersion(code) || WIDGET_VERSION;
+  let existingCode = "";
+  try {
+    if (target.fm.fileExists(target.path)) existingCode = target.fm.readString(target.path) || "";
+  } catch (_) {}
+
+  const changed = !existingCode || existingCode.trim() !== code.trim();
+  if (changed) {
+    target.fm.writeString(target.path, code);
+  }
+  writeUpdateMeta({
+    lastCheckedAt: Date.now(),
+    lastUpdatedAt: changed ? Date.now() : (readUpdateMeta().lastUpdatedAt || 0),
+    version: remoteVersion,
+  });
+  return { updated: changed, version: remoteVersion };
+}
+
+/**
+ * เช็กและโหลดอัปเดตจาก GitHub อัตโนมัติเมื่อครบ 1 ชั่วโมง (เงียบ ไม่รบกวนการแสดงผล)
+ */
+async function maybeAutoUpdateHourly(cfg) {
+  try {
+    if (!resolveCurrentScriptTarget()) return { checked: false, updated: false };
+    const meta = readUpdateMeta();
+    const now = Date.now();
+    const lastChecked = Number(meta.lastCheckedAt) || 0;
+    if (lastChecked > 0 && now - lastChecked < AUTO_UPDATE_INTERVAL_MS) {
+      return { checked: false, updated: false };
+    }
+    // บันทึกเวลาเช็กก่อนทันที เพื่อไม่ยิงซ้ำหากเน็ตช้าหรือ GitHub ล่มชั่วคราว
+    writeUpdateMeta(Object.assign({}, meta, { lastCheckedAt: now }));
+    const res = await selfUpdateFromGitHub(cfg, 6);
+    return { checked: true, updated: Boolean(res.updated), version: res.version };
+  } catch (_) {
+    return { checked: true, updated: false };
+  }
 }
 
 function saveSnapshotCache(state) {
@@ -1297,7 +1365,7 @@ function buildSearchHtml(state, cfg, liveToken) {
     '<div class="search-wrap"><div class="search-box"><span>🔍</span><input id="q" type="search" placeholder="ค้นหาเบอร์ เช่น 12, ราคา 60, อก 44, สี, ชื่อลูกค้า..." autocomplete="off"><button id="clearBtn" class="clear-btn" type="button">✕</button></div>',
     '<div class="tabs"><button class="tab active" data-tab="vacant" id="tVacant">🟢 ว่าง</button><button class="tab" data-tab="sold" id="tSold">✅ ขายแล้ว</button><button class="tab" data-tab="queue" id="tQueue">⏳ มีคิว</button><button class="tab" data-tab="all" id="tAll">📋 ทั้งหมด</button></div></div>',
     '<div class="actions"><button class="btn primary" id="copyVacantBtn" type="button">📋 คัดลอกเบอร์ว่าง</button><button class="btn" id="refreshBtn" type="button">🔄 รีเฟรช</button><button class="btn" id="updateBtn" type="button">⬇️ อัปเดต</button><button class="btn" id="openWebBtn" type="button">🌐 เว็บหลัก</button></div>',
-    '<div class="count-note"><span id="resCount">แสดง 0 รายการ</span><span>v' + WIDGET_VERSION + " • แตะรูปเพื่อขยาย</span></div>",
+    '<div class="count-note"><span id="resCount">แสดง 0 รายการ</span><span>v' + WIDGET_VERSION + " • อัปเดตอัตโนมัติ/ชม.</span></div>",
     '<div class="grid" id="grid"></div><div class="empty" id="emptyBox" style="display:none">ไม่พบรายการที่ตรงกับคำค้นหา</div>',
     '<div class="modal" id="modal"><img id="mImg" src=""><div class="cap" id="mCap"></div></div>',
     '<div class="toast" id="toast">คัดลอกแล้ว</div>',
@@ -1642,15 +1710,21 @@ async function main() {
   if (inWidget) {
     const family = resolveWidgetFamily(paramSize || (typeof config !== "undefined" ? config.widgetFamily : ""));
     Script.setWidget(buildWidget(state, cfg, family));
+    // เช็กอัปเดตเงียบๆ หลังวาด Widget เสร็จแล้ว (ครบ 1 ชม.ถึงยิง GitHub 1 ครั้ง)
+    await maybeAutoUpdateHourly(cfg);
   } else if (action === "preview") {
     const family = resolveWidgetFamily(paramSize || "medium");
     const widget = buildWidget(state, cfg, family);
     await presentWidgetForSize(widget, family);
+    await maybeAutoUpdateHourly(cfg);
   } else if (typeof WebView !== "undefined") {
+    // เช็กอัปเดตเบื้องหลังแบบไม่บล็อกการเปิดหน้าค้นหา
+    maybeAutoUpdateHourly(cfg);
     await presentSearchApp(state, cfg, liveToken);
   } else {
     const family = resolveWidgetFamily(paramSize || "medium");
     await presentWidgetForSize(buildWidget(state, cfg, family), family);
+    await maybeAutoUpdateHourly(cfg);
   }
   Script.complete();
 }

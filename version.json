@@ -1,6 +1,6 @@
 {
-  "version": "27.1.2",
+  "version": "27.1.3",
   "date": "2027-01-02",
-  "summary": "เพิ่มระบบ เช็กและโหลดอัปเดตอัตโนมัติทุก 1 ชั่วโมง (maybeAutoUpdateHourly) ในสคริปต์ iOS Widget v2.3.0 — เช็กอ…",
-  "builtAt": "2027-01-02T10:12:24.140Z"
+  "summary": "เพิ่มระบบ ดึงชื่อไลฟ์จริง + จำนวนคนดูสด (Concurrent & Peak Viewers) ผ่าน Chrome Extension v1.2.0 — รองรับทั้ง…",
+  "builtAt": "2027-01-02T11:39:24.664Z"
 }

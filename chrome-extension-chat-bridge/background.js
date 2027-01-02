@@ -283,6 +283,7 @@ async function ensureRelayPollLoop() {
             method: "POST",
             body: { payload: st.lastWebappAck },
             timeoutMs: 1200,
+            bypassCooldown: true,
           });
         }
       }
@@ -293,9 +294,23 @@ async function ensureRelayPollLoop() {
       });
 
       if (!data || !data.ok) {
-        // Relay server isn't running — back off quietly for 8s
-        await sleep(8000);
+        // Relay server isn't running — back off quietly for 5s and reset seq so ACK re-sends on reconnect
+        lastRelaySeq = -1;
+        await sleep(5000);
         continue;
+      }
+
+      // Self-heal ACK if Relay restarted or lost lastWebappAck while Manowzab stayed open
+      if (data.status && !data.status.lastWebappAck) {
+        const st = await getState();
+        if (st.lastWebappAck) {
+          await relayFetch("/ack", {
+            method: "POST",
+            body: { payload: st.lastWebappAck },
+            timeoutMs: 1200,
+            bypassCooldown: true,
+          });
+        }
       }
 
       if (typeof data.latestSeq === "number") {

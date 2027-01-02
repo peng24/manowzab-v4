@@ -433,6 +433,8 @@
     }
   }
 
+  let activeObserver = null;
+
   function startObserver() {
     const items =
       document.querySelector("#items.yt-live-chat-item-list-renderer") ||
@@ -443,13 +445,25 @@
       return;
     }
 
+    if (items === itemsContainer && itemsContainer.isConnected) return;
+    if (activeObserver) activeObserver.disconnect();
     itemsContainer = items;
+
+    // Mark pre-existing rows as seen so switching Top Chat -> Live Chat never replays old chats
+    for (let i = 0; i < items.children.length; i++) {
+      const existing = items.children[i];
+      if (RENDERER_TAGS.has(existing.tagName)) {
+        const eid = existing.getAttribute("id");
+        if (eid) sentIds.add(eid);
+      }
+    }
+
     if (currentMode === "click") {
       syncClickButtonsForMode();
     }
 
     // Direct children only (subtree: false) -> 0 inner mutation overhead
-    const observer = new MutationObserver((mutations) => {
+    activeObserver = new MutationObserver((mutations) => {
       if (currentMode === "paused") return;
       if (currentMode === "auto" && !isTargetBoardReady()) return;
 
@@ -461,8 +475,16 @@
       }
     });
 
-    observer.observe(items, { childList: true, subtree: false });
+    activeObserver.observe(items, { childList: true, subtree: false });
   }
+
+  // Re-attach cleanly if YouTube Studio replaces #items when switching Top Chat <-> Live Chat
+  setInterval(() => {
+    if (!isContextValid()) return;
+    if (!itemsContainer || !itemsContainer.isConnected) {
+      startObserver();
+    }
+  }, 3000);
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type === "BRIDGE_STATUS") {

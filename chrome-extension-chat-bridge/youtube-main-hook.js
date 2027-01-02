@@ -16,13 +16,18 @@
     "YT-LIVE-CHAT-MEMBERSHIP-ITEM-RENDERER",
   ]);
 
-  function stampRenderer(el) {
+  function stampRenderer(el, allowRetry = true) {
     if (!el || el.nodeType !== 1 || !RENDERER_TAGS.has(el.tagName)) return;
     if (el.hasAttribute("data-mz-channel-id")) return;
 
     try {
       const data = el.data || el.__data?.data || el.__data || null;
-      if (!data || typeof data !== "object") return;
+      if (!data || typeof data !== "object") {
+        if (allowRetry) {
+          setTimeout(() => stampRenderer(el, false), 35);
+        }
+        return;
+      }
 
       const channelId =
         data.authorExternalChannelId ||
@@ -41,6 +46,9 @@
     }
   }
 
+  let activeItems = null;
+  let activeObserver = null;
+
   function attachObserver() {
     const items =
       document.querySelector("#items.yt-live-chat-item-list-renderer") ||
@@ -51,22 +59,33 @@
       return;
     }
 
+    if (items === activeItems && activeItems.isConnected) return;
+    if (activeObserver) activeObserver.disconnect();
+    activeItems = items;
+
     for (let i = 0; i < items.children.length; i++) {
-      stampRenderer(items.children[i]);
+      stampRenderer(items.children[i], false);
     }
 
     // Direct children only (subtree: false) -> zero inner-DOM mutation storms
-    const observer = new MutationObserver((mutations) => {
+    activeObserver = new MutationObserver((mutations) => {
       for (let i = 0; i < mutations.length; i++) {
         const added = mutations[i].addedNodes;
         for (let j = 0; j < added.length; j++) {
-          stampRenderer(added[j]);
+          stampRenderer(added[j], true);
         }
       }
     });
 
-    observer.observe(items, { childList: true, subtree: false });
+    activeObserver.observe(items, { childList: true, subtree: false });
   }
+
+  // Re-attach cleanly if YouTube Studio switches Top Chat <-> Live Chat or swaps streams
+  setInterval(() => {
+    if (!activeItems || !activeItems.isConnected) {
+      attachObserver();
+    }
+  }, 3000);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", attachObserver, { once: true });

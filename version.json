@@ -1,6 +1,6 @@
 {
-  "version": "27.1.1",
+  "version": "27.1.2",
   "date": "2027-01-02",
-  "summary": "เพิ่มสคริปต์ iPhone / iPad Multi-Size Widget สำหรับ Scriptable เชื่อมต่อ Firebase RTDB โดยตรงด้วยบัญชี Admin…",
-  "builtAt": "2027-01-02T09:59:06.756Z"
+  "summary": "เพิ่มระบบ เช็กและโหลดอัปเดตอัตโนมัติทุก 1 ชั่วโมง (maybeAutoUpdateHourly) ในสคริปต์ iOS Widget v2.3.0 — เช็กอ…",
+  "builtAt": "2027-01-02T10:12:24.140Z"
 }

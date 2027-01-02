@@ -17,6 +17,19 @@
 
 export const changelog = [
   {
+    version: '27.1.0',
+    date: '2027-01-02',
+    changes: {
+      added: [
+        'เพิ่มปุ่ม **`🏁 จบไลฟ์ (อ่านรายชื่อส่ง & สรุปยอด)`** ในเมนู `⚡ เครื่องมือ` (`Header.vue`) สำหรับปิดไลฟ์ในโหมดสำรองเพื่อซิงค์สถานะ `ไลฟ์จบแล้ว`, เปิดหน้าสรุปยอด และสั่งทุกเครื่องอ่านรายชื่อลูกค้าที่แจ้งจัดส่งอัตโนมัติ',
+      ],
+      fixed: [
+        'ซิงค์หัวข้อไลฟ์ (`system/activeVideoTitle`) ลง Firebase ใน `activateManualBoard()` (`Header.vue`) ให้เครื่องแม่ค้า (`👁️ จอรอง`) และทุกเครื่องแสดงชื่อไลฟ์คืนนี้ตรงกันทันที',
+        'อัปเกรด **Chrome Extension `Manowzab Live Chat Bridge` `v1.0.6`** (`youtube-chat-reader.js`, `youtube-main-hook.js`, `manowzab-bridge.js`, `background.js`) — ล็อกรหัสไลฟ์ (`Video ID Lock`) กันแชทจากแท็บ YouTube อื่นไหลปน, ปิดการทำงานบนหน้าย่อย (`/shipping/`, `/photos/` ฯลฯ) กันแชทหายเงียบ, ซ่อมส่ง `/ack` อัตโนมัติเมื่อเปิด Relay ทีหลัง, เกาะ `#items` ใหม่อัตโนมัติเมื่อสลับ `Top Chat` ➔ `Live Chat`, และเพิ่ม End-to-End Integration Test ครบวงจร (ผ่านครบ **66 ไฟล์ / 1,302 tests**)',
+      ],
+    },
+  },
+  {
     version: '26.12.21',
     date: '2026-12-30',
     changes: {
@@ -204,27 +217,6 @@ export const changelog = [
     changes: {
       improved: [
         'ขยายและเพิ่มคอนทราสต์ **QR Code แอดไลน์บนหน้าแบนเนอร์ไลฟ์สด (`/banner/`)** ให้สแกนผ่านสตรีม YouTube Live บนมือถือได้ง่ายขึ้นโดยยังคงดีไซน์สติกเกอร์สวยเข้าชุด — ขยายจาก `132×132` เป็นป้ายสติกเกอร์ขอบมิ้นต์+ขาว `210×210` (ตัว QR `196×196` ใหญ่ขึ้น `2.2 เท่า`), ปรับสีจุด QR เป็นเขียวมรกตเข้ม `#0A381B` บนพื้นขาวบริสุทธิ์สู้การบีบอัดภาพไลฟ์สด (`H.264 4:2:0`), และจัดสมดุลข้อความ `@ManowZab` ให้อยู่กึ่งกลางพอดี (`banner/index.html`, `src/assets/banner.css`, `src/banner-main.js`, `src/assets/line-qr-manowzab.png`)',
-      ],
-    },
-  },
-  {
-    version: '26.12.2',
-    date: '2026-12-23',
-    changes: {
-      fixed: [
-        'แก้เบอร์โทร `095-155-5706` บนหน้าแบนเนอร์ไลฟ์สด (`/banner/`) ที่ถูก iOS / แอปไลฟ์สดบน iPhone แปลงเป็นลิงก์สีน้ำเงินมีเส้นใต้ — เพิ่ม `<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">`, กฎ CSS ล้างสี/เส้นใต้ `a[href^="tel"]`/`a[x-apple-data-detectors]` และแยก `<span>` ภายใน `#banner-phone` กัน `WKWebView` ครบ 3 ชั้น (`banner/index.html`, `src/assets/banner.css`, `src/banner-main.js`)',
-      ],
-    },
-  },
-  {
-    version: '26.12.1',
-    date: '2026-12-23',
-    changes: {
-      improved: [
-        'จัดระเบียบโครงสร้างโค้ด **เฟส 2–4** แยกไฟล์ใหญ่ให้ดูแลง่ายและทดสอบได้ครบทุกส่วนโดยคงการทำงานเดิม 100%:',
-        'แยกตัวสร้าง HTML/CSS สลิปพิมพ์ความร้อนจาก `ShippingLabelModal.vue` (`3,371` → `3,035` บรรทัด) ออกเป็นฟังก์ชันกลาง `src/utils/labelHtmlBuilder.js` (คงฟอนต์ `Sarabun`/`Kanit`, `escapeHtml`, พื้นที่พิเศษ พร้อม Unit Test ใหม่)',
-        'แยกองค์ประกอบหน้าประวัติใน `HistoryModal.vue` (`5,161` → `3,939` บรรทัด) ออกเป็น `HistorySessionSidebar.vue`, `HistoryListTab.vue` และ `HistoryChatTab.vue`',
-        'แยกตัวช่วยแถวแชทและแถวข้อความใน `ChatPanel.vue` (`3,564` → `2,299` บรรทัด) ออกเป็น `src/utils/chatRowUtils.js` และ `src/components/chat/ChatMessageRow.vue` โดยคง `v-memo` 13 keys, `#chat-viewport`, การเลื่อนแชท, Admin Proxy Guard และความลื่น 60fps GPU-Safe ครบ 100%',
       ],
     },
   },

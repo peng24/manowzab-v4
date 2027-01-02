@@ -81,7 +81,8 @@ function pickPrimaryManowzabTab(manowzabTabs) {
     const u = String(t.url || "");
     return !/\/(shipping|history|address|photos|banner)(\/|\?|$)/i.test(u);
   });
-  return mainTabs.length > 0 ? mainTabs[0] : manowzabTabs[0];
+  // Never fall back to subpages (/shipping/, /photos/, etc.) — they cannot ingest live chats
+  return mainTabs.length > 0 ? mainTabs[0] : null;
 }
 
 async function relayFetch(
@@ -139,9 +140,12 @@ async function buildStatusSnapshot({ probeRelay = true, bypassCooldown = false }
     queryTabsSafe(YOUTUBE_TAB_PATTERNS),
   ]);
 
+  const primaryLocalManowzab = pickPrimaryManowzabTab(manowzabTabs);
+  const hasLocalManowzab = Boolean(primaryLocalManowzab);
+
   let relayStatus = null;
   if (probeRelay) {
-    const role = manowzabTabs.length > 0 ? "manowzab" : ytTabs.length > 0 ? "yt" : "";
+    const role = hasLocalManowzab ? "manowzab" : ytTabs.length > 0 ? "yt" : "";
     relayStatus = await relayFetch(role ? `/status?role=${role}` : "/status", {
       timeoutMs: 1000,
       bypassCooldown,
@@ -151,9 +155,8 @@ async function buildStatusSnapshot({ probeRelay = true, bypassCooldown = false }
   }
 
   const relayOnline = Boolean(relayStatus?.relayOnline);
-  const hasLocalManowzab = manowzabTabs.length > 0;
   const hasRemoteManowzab = !hasLocalManowzab && relayOnline && Boolean(relayStatus?.manowzabOnline);
-  const effectiveManowzabCount = hasLocalManowzab ? manowzabTabs.length : hasRemoteManowzab ? 1 : 0;
+  const effectiveManowzabCount = hasLocalManowzab ? 1 : hasRemoteManowzab ? 1 : 0;
 
   const effectiveAck = hasLocalManowzab
     ? state.lastWebappAck
@@ -274,7 +277,7 @@ async function ensureRelayPollLoop() {
   try {
     while (activeManowzabPorts.size > 0) {
       const manowzabTabs = await queryTabsSafe(MANOWZAB_TAB_PATTERNS);
-      if (manowzabTabs.length === 0) break;
+      if (!pickPrimaryManowzabTab(manowzabTabs)) break;
 
       if (lastRelaySeq < 0) {
         const st = await getState();

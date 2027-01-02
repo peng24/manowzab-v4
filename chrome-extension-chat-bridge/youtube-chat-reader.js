@@ -19,6 +19,30 @@
   let currentMode = "auto"; // "auto" | "click" | "paused"
   let currentStatus = null;
   let itemsContainer = null;
+  let lastTrackedBoardId = "";
+
+  const YT_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+
+  function getFrameVideoId() {
+    try {
+      const v = new URLSearchParams(window.location.search).get("v");
+      if (v && YT_ID_REGEX.test(v)) return v;
+    } catch {
+      // ignore
+    }
+    return "";
+  }
+
+  function isStreamMismatched() {
+    const boardId = String(currentStatus?.lastWebappAck?.currentVideoId || "").trim();
+    const frameVid = getFrameVideoId();
+    // Enforce exact match whenever BOTH sides have standard 11-char YouTube Video IDs
+    // (custom test IDs like "test_bridge_01" remain allowed for pre-live testing).
+    if (YT_ID_REGEX.test(frameVid) && YT_ID_REGEX.test(boardId)) {
+      return frameVid !== boardId;
+    }
+    return false;
+  }
 
   const sentIds = new Set();
   const MAX_SENT_IDS = 2000;
@@ -76,7 +100,9 @@
     if (!currentStatus) return false;
     const hasTab = (currentStatus.manowzabTabCount || 0) > 0;
     const ack = currentStatus.lastWebappAck;
-    return hasTab && Boolean(ack) && !ack.needsBoard;
+    if (!hasTab || !ack || ack.needsBoard) return false;
+    if (isStreamMismatched()) return false;
+    return true;
   }
 
   function injectStyles() {
@@ -146,6 +172,18 @@
         color: #94a3b8;
         font-variant-numeric: tabular-nums;
       }
+      #mz-bridge-bar .mz-mismatch {
+        display: none;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.22);
+        border: 1px solid rgba(251, 191, 36, 0.55);
+        color: #fde68a;
+        font-size: 10px;
+      }
+      #mz-bridge-bar .mz-mismatch.show {
+        display: inline-flex;
+      }
       .mz-send-btn {
         display: inline-flex;
         align-items: center;
@@ -185,6 +223,7 @@
       bar.innerHTML = `
         <span class="mz-dot" title="สถานะการเชื่อมต่อ Manowzab"></span>
         <span class="mz-brand">🍋 มะนาว</span>
+        <span class="mz-mismatch" title="รหัสไลฟ์ของแท็บนี้ไม่ตรงกับกระดาน Manowzab — บล็อก Auto กันแชทปน">คนละไลฟ์</span>
         <button type="button" class="mz-mode-btn" data-mode="auto">Auto</button>
         <button type="button" class="mz-mode-btn" data-mode="click">คลิกส่ง</button>
         <button type="button" class="mz-mode-btn" data-mode="paused">พัก</button>
@@ -202,11 +241,19 @@
     }
 
     const dot = bar.querySelector(".mz-dot");
+    const mismatchEl = bar.querySelector(".mz-mismatch");
     const ack = currentStatus?.lastWebappAck;
     const hasTab = (currentStatus?.manowzabTabCount || 0) > 0;
     const relayTag = currentStatus?.crossProfile ? " (ข้ามโปรไฟล์)" : "";
+    const mismatched = isStreamMismatched();
+    if (mismatchEl) {
+      mismatchEl.classList.toggle("show", mismatched);
+    }
     dot.classList.remove("ok", "warn");
-    if (hasTab && ack && !ack.needsBoard) {
+    if (mismatched) {
+      dot.classList.add("warn");
+      dot.title = `คนละไลฟ์! แท็บนี้คือ ${getFrameVideoId()} แต่กระดาน Manowzab เปิด ${ack?.currentVideoId} (บล็อก Auto กันแชทปน)`;
+    } else if (hasTab && ack && !ack.needsBoard) {
       dot.classList.add("ok");
       dot.title = `เชื่อมต่อกระดาน ${ack.currentVideoId} แล้ว${relayTag}`;
     } else if (hasTab) {
@@ -250,6 +297,18 @@
   function updateFromStatus(status) {
     if (!status) return;
     const prevMode = currentMode;
+    const nextBoardId = String(status?.lastWebappAck?.currentVideoId || "").trim();
+    if (nextBoardId && lastTrackedBoardId && nextBoardId !== lastTrackedBoardId) {
+      // Board switched -> clear dedupe cache and re-mark visible rows as baseline
+      sentIds.clear();
+      if (itemsContainer && itemsContainer.isConnected) {
+        for (let i = 0; i < itemsContainer.children.length; i++) {
+          const eid = itemsContainer.children[i].getAttribute?.("id");
+          if (eid) sentIds.add(eid);
+        }
+      }
+    }
+    if (nextBoardId) lastTrackedBoardId = nextBoardId;
     currentStatus = status;
     if (status.mode) currentMode = status.mode;
     renderFloatingBar();

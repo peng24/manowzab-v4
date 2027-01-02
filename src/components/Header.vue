@@ -214,6 +214,14 @@
                 <i class="fa-solid fa-clipboard-list" style="background: linear-gradient(135deg, #84cc16, #65a30d);"></i>
                 <span>เปิดกระดานสำรอง (ไม่ใช้ YT API)</span>
               </a>
+              <a
+                v-if="systemStore.currentVideoId && systemStore.currentVideoId !== 'demo' && !systemStore.isLiveFinished"
+                @click="finishManualLive"
+                class="menu-finish-live"
+              >
+                <i class="fa-solid fa-flag-checkered" style="color: #fb7185;"></i>
+                <span>จบไลฟ์ (อ่านรายชื่อส่ง & สรุปยอด)</span>
+              </a>
               <a @click="systemStore.toggleChatCollapse" class="menu-chat-toggle">
                 <i :class="systemStore.isChatCollapsed ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash'"></i>
                 <span>{{ systemStore.isChatCollapsed ? "แสดงแชทสด (เปิดข้าง)" : "ซ่อนแชทสด (เต็มจอ)" }}</span>
@@ -778,6 +786,7 @@ async function activateManualBoard(rawVideoId, customTitle = "") {
   try {
     const updates = {
       "system/activeVideo": cleanVid,
+      "system/activeVideoTitle": finalTitle,
       "system/isLiveFinished": false,
     };
     Object.entries(historyPatch).forEach(([k, v]) => {
@@ -840,6 +849,43 @@ async function openManualBoardPrompt(prefillId = "") {
   if (formValues?.videoId) {
     await activateManualBoard(formValues.videoId, formValues.title);
   }
+}
+
+async function finishManualLive() {
+  showDropdown.value = false;
+  const currentVid = systemStore.currentVideoId;
+  if (!currentVid || currentVid === "demo") return;
+
+  const confirmRes = await Swal.fire({
+    icon: "question",
+    title: "🏁 ยืนยันจบไลฟ์สด?",
+    html: `<div style="font-size:0.9rem; color:#cbd5e1;">
+      ระบบจะเปลี่ยนสถานะเป็น <b>ไลฟ์จบแล้ว</b>, เปิดหน้าสรุปยอด และ<b>อ่านรายชื่อลูกค้าที่แจ้งจัดส่ง</b> บนทุกเครื่องอัตโนมัติใน 5 วินาที
+    </div>`,
+    showCancelButton: true,
+    confirmButtonText: "🏁 จบไลฟ์เลย",
+    cancelButtonText: "ยังไลฟ์ต่อ",
+    confirmButtonColor: "#e11d48",
+  });
+  if (!confirmRes.isConfirmed) return;
+
+  if (systemStore.isConnected) {
+    disconnect();
+    systemStore.isConnected = false;
+    systemStore.statusChat = "idle";
+    systemStore.statusApi = "idle";
+  }
+
+  systemStore.isLiveFinished = true;
+  try {
+    await update(dbRef(db), {
+      "system/isLiveFinished": true,
+    });
+  } catch (err) {
+    logger.error("Finish manual live Firebase sync error:", err);
+  }
+
+  openLiveSummary();
 }
 
 async function toggleConnection() {

@@ -130,6 +130,24 @@ describe("Chrome Extension Chat Bridge utilities", () => {
         expect(fs.existsSync(path.join(extRoot, jsFile))).toBe(true);
       }
     }
+
+    // Regression guards for real-live audit findings (#1-#4)
+    const headerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/Header.vue"),
+      "utf8",
+    );
+    expect(headerSrc).toContain('"system/activeVideoTitle": finalTitle');
+    expect(headerSrc).toContain("async function finishManualLive()");
+
+    const readerSrc = fs.readFileSync(path.join(extRoot, "youtube-chat-reader.js"), "utf8");
+    expect(readerSrc).toContain("function isStreamMismatched()");
+    expect(readerSrc).toContain("if (isStreamMismatched()) return false;");
+
+    const webBridgeSrc = fs.readFileSync(path.join(extRoot, "manowzab-bridge.js"), "utf8");
+    expect(webBridgeSrc).toContain("shipping|history|address|photos|banner");
+
+    const bgSrc = fs.readFileSync(path.join(extRoot, "background.js"), "utf8");
+    expect(bgSrc).toContain("return mainTabs.length > 0 ? mainTabs[0] : null;");
   });
 });
 

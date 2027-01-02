@@ -4,6 +4,10 @@
  * lightweight Port so Cross-Profile Relay long-polling stays instant (< 5ms).
  */
 (function () {
+  // Never run bridge on standalone subpages (only the main Command Center has App.vue chat processor)
+  if (/\/(shipping|history|address|photos|banner)(\/|\?|$)/i.test(window.location.pathname || "")) {
+    return;
+  }
   if (window.__manowzabWebBridgeLoaded) return;
   window.__manowzabWebBridgeLoaded = true;
 

@@ -102,3 +102,73 @@ export function normalizeBridgeChatPayload(payload, { nowMs = Date.now() } = {})
     },
   };
 }
+
+const YT_ELEVEN_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
+const GENERIC_TITLES = new Set(["youtube", "youtube studio", "รอกระแสข้อมูล..."]);
+
+/**
+ * Parses Thai/English viewer count text (e.g. "กำลังดูอยู่ 92 คน", "1,234 watching now",
+ * "1.5K watching", "1.2 พัน คนกำลังดู") into a non-negative integer. Returns null if unparseable.
+ */
+export function parseViewerCountText(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) {
+    return Math.floor(raw);
+  }
+  const text = String(raw || "").trim();
+  if (!text) return null;
+
+  const match = text.match(/(\d[\d,]*(?:\.\d+)?)\s*(k|m|พัน|หมื่น|แสน|ล้าน)?/i);
+  if (!match) return null;
+  const num = parseFloat(match[1].replace(/,/g, ""));
+  if (!Number.isFinite(num) || num < 0) return null;
+
+  const unit = (match[2] || "").toLowerCase();
+  const multipliers = {
+    k: 1000,
+    พัน: 1000,
+    หมื่น: 10000,
+    แสน: 100000,
+    m: 1000000,
+    ล้าน: 1000000,
+  };
+  const mult = multipliers[unit] || 1;
+  return Math.round(num * mult);
+}
+
+/**
+ * Validates incoming YouTube DOM live metadata (title + concurrent viewers).
+ * Strictly defers to official YouTube API whenever `isYouTubeApiConnected === true`.
+ */
+export function shouldAcceptBridgeMeta({
+  payload,
+  currentVideoId = "",
+  isYouTubeApiConnected = false,
+  isAuthenticated = false,
+} = {}) {
+  if (!isAuthenticated) return { ok: false, reason: "unauthenticated" };
+  // Keep official YouTube API as primary whenever connected!
+  if (isYouTubeApiConnected) return { ok: false, reason: "youtube_api_active" };
+
+  const boardId = String(currentVideoId || "").trim();
+  if (!boardId || boardId === "demo") return { ok: false, reason: "no_active_board" };
+  if (!payload || typeof payload !== "object") return { ok: false, reason: "invalid_payload" };
+
+  const metaVid = String(payload.videoId || "").trim();
+  if (YT_ELEVEN_ID_REGEX.test(metaVid) && YT_ELEVEN_ID_REGEX.test(boardId) && metaVid !== boardId) {
+    return { ok: false, reason: "video_id_mismatch" };
+  }
+  return { ok: true, reason: "ok" };
+}
+
+/**
+ * Decides if a real YouTube title from Extension DOM should replace the current board title.
+ * Replaces auto-generated fallback titles (e.g. "... (โหมดสำรอง)") without clobbering custom titles.
+ */
+export function shouldApplyBridgeLiveTitle(currentTitle, incomingTitle, currentVideoId = "") {
+  const next = String(incomingTitle || "").trim();
+  if (!next || GENERIC_TITLES.has(next.toLowerCase())) return false;
+  const cur = String(currentTitle || "").trim();
+  if (!cur || cur === currentVideoId || GENERIC_TITLES.has(cur.toLowerCase())) return true;
+  if (cur.includes("(โหมดสำรอง)")) return true;
+  return false;
+}

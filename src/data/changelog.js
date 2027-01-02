@@ -17,6 +17,15 @@
 
 export const changelog = [
   {
+    version: '27.1.3',
+    date: '2027-01-02',
+    changes: {
+      added: [
+        'เพิ่มระบบ **ดึงชื่อไลฟ์จริง + จำนวนคนดูสด (Concurrent & Peak Viewers) ผ่าน Chrome Extension `v1.2.0`** (`youtube-meta-reader.js`, `relay-server.mjs`, `background.js`, `manowzab-bridge.js`, `chatBridgeUtils.js`, `App.vue`) — รองรับทั้งหน้า YouTube Watch/Live และ YouTube Studio (รวม URL `/channel/.../livestreaming`), ทำงานเบาพิเศษทุก `10 วิ` ไร้ `MutationObserver`, ซิงค์ขึ้น Firebase (`system/activeVideoTitle`, `system/viewerStats`, `history/{vid}/peakViewers`) ให้เครื่องแม่ค้าเห็นตรงกันทุกเครื่องแบบ deduplicated, และ **คง YouTube Data API เป็นระบบหลัก 100%** (ข้ามข้อมูลจาก Extension ทันทีเมื่อ API หลักเชื่อมต่ออยู่ — ผ่านครบ **67 ไฟล์ / 1,311 tests**)',
+      ],
+    },
+  },
+  {
     version: '27.1.2',
     date: '2027-01-02',
     changes: {
@@ -205,15 +214,6 @@ export const changelog = [
     changes: {
       fixed: [
         'แก้บั๊ก **Manowzab Live Price AI (`v1.6.7`) สร้างรายการผีทะลุถึง `#70` ระหว่างวนรีแคปของเดิม** (จากไลฟ์ 24 ธ.ค. ที่ขายจริง 50 ตัวแต่เกิดลูกโซ่ `#56 → #70 → #66` จนแคปรูปเกินและขยายกระดานเป็น 70 ช่อง) — ขยาย `_merge_cued_spaced_code` แปลง `"รายการที่ 5 6 4 8 5 10 ยาว 28"` เป็น `#5 (อก 48-50 ยาว 28)` แทน `#56`, ห้ามเชื่อมข้ามท่อน `"รายการที่ 7"` + `"0 บาท"` และขยาย guard `"รายการที่ <ราคา> บาท"` ตรวจทั้ง `norm_text`/`norm_combined` (กัน `#70`), เพิ่ม `_merge_stuttered_spaced_code_price` แปลง `"4 6 6 60"` เป็น `46 60` (กัน `#66`), เพิ่มเกราะ `is_in_recap_phase` บล็อกกระโดดเกิน `max_item_seen + 3` ช่วงวนรีแคป, พร้อมอุดเคสโบนัส 18/23 ธ.ค. (`"รอบ + 54 ค่ะ"` → `รอบอก 54`, `"55 บาท f"` ไม่เปิด `#55`) — รีเพลย์จริง 18/23/24 ธ.ค. ครบ **50/50** ทุกรอบ 0 รายการผี (AI `167/167` tests + Web `61 ไฟล์ / 1,260 tests`)',
-      ],
-    },
-  },
-  {
-    version: '26.12.5',
-    date: '2026-12-24',
-    changes: {
-      added: [
-        'เพิ่มความสามารถ **ลบชื่อเล่นที่ตั้งผิด** ในหน้าแก้ไขข้อมูลลูกค้า (`CustomerQuickEditModal.vue`, `chat.js`) — กดปุ่ม **`🗑️ ลบชื่อเล่น`** หรือลบช่องชื่อเล่นให้ว่างแล้วกดบันทึก ระบบจะลบชื่อเล่นใน Firebase (`nicknames/`), อัปเดตแถวแชทใน `chats/{videoId}` + รายการสินค้า/คิว + หน้าจัดส่งกลับเป็นชื่อจริง YouTube ทันทีโดยไม่สร้างรายการว่างในสมุดที่อยู่ (ผ่านครบ **61 ไฟล์ / 1,260 tests**)',
       ],
     },
   },

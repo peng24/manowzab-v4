@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Manowzab Live Chat Bridge",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "ส่งแชทสดจากหน้าต่าง YouTube Live Chat เข้า Manowzab Command Center โดยตรง ไม่ใช้โควตา YouTube API (รองรับทั้งโหมด Auto และคลิกส่ง)",
   "permissions": [
     "storage"
@@ -56,6 +56,18 @@
       "run_at": "document_idle",
       "js": [
         "youtube-chat-reader.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/watch*",
+        "https://www.youtube.com/live/*",
+        "https://studio.youtube.com/*"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle",
+      "js": [
+        "youtube-meta-reader.js"
       ]
     },
     {

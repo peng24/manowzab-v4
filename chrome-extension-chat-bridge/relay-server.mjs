@@ -9,6 +9,7 @@ const LONG_POLL_TIMEOUT_MS = 15000;
 
 export function createChatBridgeRelayServer() {
   let nextSeq = 1;
+  let nextMetaSeq = 0;
   const messages = []; // [{ seq, payload, receivedAt }]
   const waiters = new Set(); // Set<{ since, res, timer }>
   let state = {
@@ -16,6 +17,7 @@ export function createChatBridgeRelayServer() {
     sentCount: 0,
     lastWebappAck: null,
     lastMessage: null, // { authorName, text, at }
+    latestMeta: null, // { seq, videoId, title, concurrent, isLive, source, updatedAt }
     manowzabLastSeenAt: 0,
     ytLastSeenAt: 0,
   };
@@ -40,6 +42,7 @@ export function createChatBridgeRelayServer() {
       ytOnline: isYoutubeOnline(now),
       lastWebappAck: manowzabOnline ? state.lastWebappAck : null,
       lastMessage: state.lastMessage,
+      latestMeta: state.latestMeta,
       latestSeq: nextSeq - 1,
     };
   }
@@ -223,6 +226,38 @@ export function createChatBridgeRelayServer() {
           ...(body?.payload || body || {}),
           updatedAt: Date.now(),
         };
+        sendJson(res, 200, getPublicStatus());
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err?.message || "bad_request" });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/meta") {
+      try {
+        const body = await readJsonBody(req);
+        const payload = body?.payload || body;
+        if (!payload || typeof payload !== "object") {
+          sendJson(res, 400, { ok: false, error: "invalid_meta" });
+          return;
+        }
+        state.ytLastSeenAt = Date.now();
+        state.latestMeta = {
+          ...payload,
+          seq: ++nextMetaSeq,
+          updatedAt: Date.now(),
+        };
+        // Wake waiting Manowzab /poll so viewer stats & live title update immediately
+        for (const waiter of Array.from(waiters)) {
+          clearTimeout(waiter.timer);
+          waiters.delete(waiter);
+          sendJson(waiter.res, 200, {
+            ok: true,
+            messages: messages.filter((m) => m.seq > waiter.since),
+            latestSeq: nextSeq - 1,
+            status: getPublicStatus(),
+          });
+        }
         sendJson(res, 200, getPublicStatus());
       } catch (err) {
         sendJson(res, 400, { ok: false, error: err?.message || "bad_request" });

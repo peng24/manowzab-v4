@@ -123,6 +123,9 @@ import {
   BRIDGE_WEB_SOURCE,
   shouldAcceptBridgeMessage,
   normalizeBridgeChatPayload,
+  parseViewerCountText,
+  shouldAcceptBridgeMeta,
+  shouldApplyBridgeLiveTitle,
 } from "./utils/chatBridgeUtils";
 import { useAudio } from "./composables/useAudio"; // ✅ Import useAudio
 import Header from "./components/Header.vue";
@@ -439,6 +442,8 @@ function startAppListeners() {
 
 }
 
+let lastBridgeMetaWriteSig = "";
+
 function postBridgeAck(extra = {}) {
   try {
     window.postMessage(
@@ -475,6 +480,64 @@ async function handleChatBridgeMessage(event) {
       ytTabCount: Number(p.ytTabCount) || 0,
     });
     postBridgeAck();
+    return;
+  }
+
+  if (msg.type === "YT_LIVE_META") {
+    const payload = msg.payload || {};
+    const targetVideoId = systemStore.currentVideoId;
+    const decision = shouldAcceptBridgeMeta({
+      payload,
+      currentVideoId: targetVideoId,
+      isYouTubeApiConnected: systemStore.isConnected,
+      isAuthenticated: authStore.isAuthenticated,
+    });
+    if (!decision.ok) return;
+
+    const fbUpdates = {};
+    const cleanTitle = String(payload.title || "").trim();
+    if (shouldApplyBridgeLiveTitle(systemStore.liveTitle, cleanTitle, targetVideoId)) {
+      systemStore.liveTitle = cleanTitle;
+      fbUpdates["system/activeVideoTitle"] = cleanTitle;
+      fbUpdates[`history/${targetVideoId}/title`] = cleanTitle;
+    }
+
+    const parsedConcurrent = parseViewerCountText(payload.concurrent);
+    if (parsedConcurrent !== null && !systemStore.isLiveFinished) {
+      const prevPeak = systemStore.viewerStatsVideoId === targetVideoId ? systemStore.peakViewerCount : 0;
+      const nextPeak = Math.max(prevPeak, parsedConcurrent);
+      const prevViews = systemStore.viewerStatsVideoId === targetVideoId ? systemStore.totalViewCount : 0;
+
+      systemStore.applyViewerStats(targetVideoId, {
+        concurrent: parsedConcurrent,
+        peak: nextPeak,
+        totalViews: prevViews,
+      });
+
+      fbUpdates["system/viewerStats"] = {
+        videoId: targetVideoId,
+        concurrent: parsedConcurrent,
+        peak: nextPeak,
+        totalViews: prevViews,
+        isLive: true,
+        source: "extension-bridge",
+        updatedAt: Date.now(),
+      };
+      if (nextPeak > 0) {
+        fbUpdates[`history/${targetVideoId}/peakViewers`] = nextPeak;
+        fbUpdates[`history/${targetVideoId}/lastViewers`] = parsedConcurrent;
+      }
+    }
+
+    if (Object.keys(fbUpdates).length > 0) {
+      const writeSig = `${targetVideoId}|${fbUpdates["system/activeVideoTitle"] || ""}|${parsedConcurrent ?? ""}|${fbUpdates[`history/${targetVideoId}/peakViewers`] ?? ""}`;
+      if (writeSig !== lastBridgeMetaWriteSig) {
+        lastBridgeMetaWriteSig = writeSig;
+        update(dbRef(db), fbUpdates).catch((err) =>
+          logger.warn("Bridge live meta sync warning:", err),
+        );
+      }
+    }
     return;
   }
 

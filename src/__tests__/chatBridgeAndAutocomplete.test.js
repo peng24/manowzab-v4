@@ -5,6 +5,9 @@ import { setActivePinia, createPinia } from "pinia";
 import {
   shouldAcceptBridgeMessage,
   normalizeBridgeChatPayload,
+  parseViewerCountText,
+  shouldAcceptBridgeMeta,
+  shouldApplyBridgeLiveTitle,
 } from "../utils/chatBridgeUtils";
 import {
   buildCustomerDirectory,
@@ -319,8 +322,84 @@ describe("Cross-Profile Local Relay Server (relay-server.mjs)", () => {
       const pollData = await pollPromise;
       expect(pollData.messages.map((m) => m.payload.id)).toEqual(["m1", "m2", "m3", "m4", "m5"]);
       expect(pollData.messages.map((m) => m.seq)).toEqual([1, 2, 3, 4, 5]);
+
+      // 6. Test POST /meta instant wakeup for live title & concurrent viewers
+      const metaPollPromise = fetch(`${base}/poll?since=5&timeout=3000`).then((r) => r.json());
+      const metaRes = await fetch(`${base}/meta`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          payload: {
+            videoId: "GACOlp6MsQY",
+            title: "🔴 ไลฟ์สดมะนาวแซ่บคืนนี้",
+            concurrent: 94,
+            isLive: true,
+            source: "youtube-studio",
+          },
+        }),
+      }).then((r) => r.json());
+      expect(metaRes.latestMeta.concurrent).toBe(94);
+      expect(metaRes.latestMeta.title).toBe("🔴 ไลฟ์สดมะนาวแซ่บคืนนี้");
+
+      const metaPoll = await metaPollPromise;
+      expect(metaPoll.status.latestMeta.concurrent).toBe(94);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+});
+
+describe("Bridge Live Metadata (Viewers + Real Title, API stays primary)", () => {
+  it("parses Thai and English concurrent viewer strings accurately", () => {
+    expect(parseViewerCountText("กำลังดูอยู่ 92 คน")).toBe(92);
+    expect(parseViewerCountText("1,234 watching now")).toBe(1234);
+    expect(parseViewerCountText("1.5K watching")).toBe(1500);
+    expect(parseViewerCountText("1.2 พัน คนกำลังดู")).toBe(1200);
+    expect(parseViewerCountText(87)).toBe(87);
+    expect(parseViewerCountText("ไม่มีตัวเลข")).toBeNull();
+  });
+
+  it("defers strictly to official YouTube API when connected and enforces Video ID lock", () => {
+    expect(
+      shouldAcceptBridgeMeta({
+        payload: { videoId: "GACOlp6MsQY", concurrent: 88 },
+        currentVideoId: "GACOlp6MsQY",
+        isYouTubeApiConnected: true,
+        isAuthenticated: true,
+      }),
+    ).toEqual({ ok: false, reason: "youtube_api_active" });
+
+    expect(
+      shouldAcceptBridgeMeta({
+        payload: { videoId: "OTHER123456", concurrent: 88 },
+        currentVideoId: "GACOlp6MsQY",
+        isYouTubeApiConnected: false,
+        isAuthenticated: true,
+      }),
+    ).toEqual({ ok: false, reason: "video_id_mismatch" });
+
+    expect(
+      shouldAcceptBridgeMeta({
+        payload: { videoId: "GACOlp6MsQY", concurrent: 88 },
+        currentVideoId: "GACOlp6MsQY",
+        isYouTubeApiConnected: false,
+        isAuthenticated: true,
+      }),
+    ).toEqual({ ok: true, reason: "ok" });
+  });
+
+  it("replaces placeholder manual title with real YouTube title without overwriting custom titles", () => {
+    expect(
+      shouldApplyBridgeLiveTitle("ไลฟ์สด 2 ม.ค. 70 (โหมดสำรอง)", "🔴 ไลฟ์สดมะนาวแซ่บคืนนี้", "GACOlp6MsQY"),
+    ).toBe(true);
+    expect(
+      shouldApplyBridgeLiveTitle("รอกระแสข้อมูล...", "🔴 ไลฟ์สดมะนาวแซ่บคืนนี้", "GACOlp6MsQY"),
+    ).toBe(true);
+    expect(
+      shouldApplyBridgeLiveTitle("ไลฟ์สด 2 ม.ค. 70 (โหมดสำรอง)", "YouTube Studio", "GACOlp6MsQY"),
+    ).toBe(false);
+    expect(
+      shouldApplyBridgeLiveTitle("ชื่อที่แอดมินตั้งเอง", "🔴 ไลฟ์สดมะนาวแซ่บคืนนี้", "GACOlp6MsQY"),
+    ).toBe(false);
   });
 });

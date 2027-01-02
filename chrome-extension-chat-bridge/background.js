@@ -26,6 +26,7 @@ const MAX_ROUTED_IDS = 1500;
 const activeManowzabPorts = new Set();
 let relayPollRunning = false;
 let lastRelaySeq = -1;
+let lastRelayMetaSeq = 0;
 let lastKnownRelayStatus = null;
 let lastLocalMessage = null;
 let relayBackoffUntil = 0;
@@ -115,6 +116,34 @@ async function relayFetch(
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function deliverMetaToLocalManowzab(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  const manowzabTabs = await queryTabsSafe(MANOWZAB_TAB_PATTERNS);
+  const target = pickPrimaryManowzabTab(manowzabTabs);
+  if (!target || !target.id) return false;
+  try {
+    await chrome.tabs.sendMessage(target.id, {
+      type: "YT_LIVE_META",
+      payload,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function routeLiveMetaToManowzab(payload) {
+  if (!payload || typeof payload !== "object") return { delivered: false };
+  const localOk = await deliverMetaToLocalManowzab(payload);
+  if (localOk) return { delivered: true, via: "local" };
+  const relayRes = await relayFetch("/meta", {
+    method: "POST",
+    body: { payload },
+    timeoutMs: 1500,
+  });
+  return { delivered: Boolean(relayRes?.ok), via: "relay" };
 }
 
 async function deliverBatchToLocalManowzab(payloads) {
@@ -312,8 +341,9 @@ async function ensureRelayPollLoop() {
       });
 
       if (!data || !data.ok) {
-        // Relay server isn't running — back off quietly for 5s and reset seq so ACK re-sends on reconnect
+        // Relay server isn't running — back off quietly for 5s and reset seq so ACK & meta resume on reconnect
         lastRelaySeq = -1;
+        lastRelayMetaSeq = 0;
         await sleep(5000);
         continue;
       }
@@ -341,6 +371,11 @@ async function ensureRelayPollLoop() {
           patchState({ mode: data.status.mode });
           scheduleStatusBroadcast();
         }
+      }
+
+      if (data.status?.latestMeta && (data.status.latestMeta.seq || 0) > lastRelayMetaSeq) {
+        lastRelayMetaSeq = data.status.latestMeta.seq;
+        await deliverMetaToLocalManowzab(data.status.latestMeta);
       }
 
       if (Array.isArray(data.messages) && data.messages.length > 0) {
@@ -456,6 +491,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     enqueueOutboundSend(() => routeChatBatchToManowzab(message.payloads || [])).then((result) =>
       sendResponse(result),
     );
+    return true;
+  }
+
+  if (message.type === "YT_LIVE_META") {
+    routeLiveMetaToManowzab(message.payload || {}).then((result) => sendResponse(result));
     return true;
   }
 

@@ -85,7 +85,11 @@
         sendResponse({ ok: true });
         return true;
       }
-      if (message.type === "YT_CHAT_MESSAGE" || message.type === "BRIDGE_STATUS") {
+      if (
+        message.type === "YT_CHAT_MESSAGE" ||
+        message.type === "YT_LIVE_META" ||
+        message.type === "BRIDGE_STATUS"
+      ) {
         postToPage(message.type, message.payload);
         sendResponse({ ok: true });
         return true;

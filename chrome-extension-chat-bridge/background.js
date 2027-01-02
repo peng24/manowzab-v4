@@ -27,6 +27,7 @@ const activeManowzabPorts = new Set();
 let relayPollRunning = false;
 let lastRelaySeq = -1;
 let lastKnownRelayStatus = null;
+let lastLocalMessage = null;
 let relayBackoffUntil = 0;
 let broadcastTimer = null;
 // Strict FIFO serial queue so consecutive chat batches NEVER overtake each other
@@ -175,6 +176,11 @@ async function buildStatusSnapshot({ probeRelay = true, bypassCooldown = false }
     patchState({ mode: effectiveMode });
   }
 
+  const effectiveLastMessage =
+    relayOnline && relayStatus?.lastMessage
+      ? relayStatus.lastMessage
+      : lastLocalMessage;
+
   return {
     connected: true,
     mode: effectiveMode,
@@ -182,6 +188,7 @@ async function buildStatusSnapshot({ probeRelay = true, bypassCooldown = false }
     manowzabTabCount: effectiveManowzabCount,
     ytTabCount: effectiveYtCount,
     lastWebappAck: effectiveAck,
+    lastMessage: effectiveLastMessage,
     relayOnline,
     crossProfile: hasRemoteManowzab || (hasLocalManowzab && relayOnline && Boolean(relayStatus?.ytOnline)),
   };
@@ -235,6 +242,14 @@ async function routeChatBatchToManowzab(rawPayloads) {
   const localDelivered = await deliverBatchToLocalManowzab(payloadsToSend);
   if (localDelivered > 0) {
     for (const o of ordered) rememberId(o.dedupeKey);
+    const last = payloadsToSend[payloadsToSend.length - 1];
+    if (last) {
+      lastLocalMessage = {
+        authorName: String(last.authorName || "").slice(0, 40),
+        text: String(last.text || "").slice(0, 80),
+        at: Date.now(),
+      };
+    }
     const nextCount = state.sentCount + localDelivered;
     patchState({ sentCount: nextCount });
     scheduleStatusBroadcast();
@@ -408,6 +423,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "RESET_COUNT") {
+    lastLocalMessage = null;
     patchState({ sentCount: 0 });
     relayFetch("/reset", { method: "POST", timeoutMs: 1200, bypassCooldown: true }).then(() => {
       broadcastStatusNow({ probeRelay: false }).then((status) => sendResponse(status));

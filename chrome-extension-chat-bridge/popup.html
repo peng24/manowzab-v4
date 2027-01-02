@@ -6,60 +6,108 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <div class="card">
-      <header class="hdr">
+    <div class="shell">
+      <!-- Top Header -->
+      <header class="top-bar">
         <div class="brand">
-          <span class="logo">🍋</span>
-          <div>
-            <div class="title">Manowzab Chat Bridge</div>
-            <div class="sub">ไม่ใช้โควตา YouTube API</div>
+          <span class="brand-logo" aria-hidden="true">🍋</span>
+          <div class="brand-text">
+            <div class="brand-title">มะนาวแชท Bridge</div>
+            <div class="brand-sub">ส่งแชทเข้ากระดาน • ไม่ใช้โควตา API</div>
           </div>
         </div>
-        <span id="status-badge" class="badge badge-warn">กำลังตรวจ...</span>
+        <div class="top-actions">
+          <span class="ver-pill">v1.1</span>
+          <button type="button" id="refresh-btn" class="icon-btn" title="รีเฟรชสถานะทันที">↻</button>
+        </div>
       </header>
 
-      <section class="status-grid">
-        <div class="stat-box">
-          <div class="stat-label">กระดาน Manowzab</div>
-          <div id="board-status" class="stat-value">-</div>
+      <!-- Big Traffic-Light Hero Status Card -->
+      <section id="hero-card" class="hero-card state-warn">
+        <div class="hero-row">
+          <span id="hero-icon" class="hero-icon">⏳</span>
+          <div class="hero-copy">
+            <div id="hero-title" class="hero-title">กำลังตรวจการเชื่อมต่อ...</div>
+            <div id="hero-desc" class="hero-desc">กรุณารอสักครู่</div>
+          </div>
         </div>
-        <div class="stat-box">
-          <div class="stat-label">แท็บ YouTube</div>
-          <div id="yt-status" class="stat-value">-</div>
+        <div id="hero-board-pill" class="hero-board-pill hidden">
+          <span class="board-dot"></span>
+          <span id="hero-board-text">-</span>
+        </div>
+        <button type="button" id="hero-cta" class="hero-cta hidden">▶ เปิดส่ง Auto ทันที</button>
+      </section>
+
+      <!-- 3-Step Visual Connection Pipeline -->
+      <section class="pipeline" aria-label="สถานะการเชื่อมต่อ 3 ขั้นตอน">
+        <div id="step-yt" class="pipe-node is-wait">
+          <span class="pipe-dot"></span>
+          <span class="pipe-name">YouTube</span>
+          <span id="step-yt-sub" class="pipe-sub">รอเปิด</span>
+        </div>
+        <span class="pipe-arrow">→</span>
+        <div id="step-relay" class="pipe-node is-wait">
+          <span class="pipe-dot"></span>
+          <span class="pipe-name">Relay</span>
+          <span id="step-relay-sub" class="pipe-sub">ปิดอยู่</span>
+        </div>
+        <span class="pipe-arrow">→</span>
+        <div id="step-web" class="pipe-node is-wait">
+          <span class="pipe-dot"></span>
+          <span class="pipe-name">Manowzab</span>
+          <span id="step-web-sub" class="pipe-sub">รอเปิด</span>
         </div>
       </section>
 
-      <section class="mode-section">
-        <div class="sec-label">เลือกโหมดส่งแชท</div>
-        <div class="mode-group">
-          <button type="button" class="mode-btn" data-mode="auto">
-            <span class="m-icon">🟢</span>
-            <span class="m-title">อัตโนมัติ (Auto)</span>
-            <span class="m-desc">แชทใหม่ไหลเข้ากระดานทันที</span>
+      <!-- Easy 3-Mode Segmented Selector -->
+      <section class="mode-box">
+        <div class="sec-label">โหมดการส่งแชท</div>
+        <div class="mode-segmented" role="radiogroup" aria-label="เลือกโหมดการส่งแชท">
+          <button type="button" class="seg-btn" data-mode="auto">
+            <span class="seg-emoji">🟢</span>
+            <span class="seg-label">อัตโนมัติ</span>
           </button>
-          <button type="button" class="mode-btn" data-mode="click">
-            <span class="m-icon">🟡</span>
-            <span class="m-title">กึ่งอัตโนมัติ (คลิกส่ง)</span>
-            <span class="m-desc">กดปุ่มข้างแชท YouTube เพื่อส่งทีละข้อความ</span>
+          <button type="button" class="seg-btn" data-mode="click">
+            <span class="seg-emoji">🟡</span>
+            <span class="seg-label">คลิกส่ง</span>
           </button>
-          <button type="button" class="mode-btn" data-mode="paused">
-            <span class="m-icon">⏸️</span>
-            <span class="m-title">พักการส่งชั่วคราว</span>
-            <span class="m-desc">หยุดส่งแชทจาก Extension ชั่วคราว</span>
+          <button type="button" class="seg-btn" data-mode="paused">
+            <span class="seg-emoji">⏸️</span>
+            <span class="seg-label">พัก</span>
           </button>
+        </div>
+        <div id="mode-hint" class="mode-hint">แชทใหม่ทุกข้อความจะไหลเข้ากระดานอัตโนมัติทันที</div>
+      </section>
+
+      <!-- Live Activity Counter & Last Message Preview -->
+      <section class="activity-card">
+        <div class="activity-top">
+          <div class="counter-wrap">
+            <span class="counter-label">ส่งเข้ากระดานแล้ว</span>
+            <strong id="sent-count" class="counter-num">0</strong>
+            <span class="counter-unit">ข้อความ</span>
+          </div>
+          <div class="activity-btns">
+            <button type="button" id="reset-btn" class="mini-btn" title="ล้างตัวเลขที่นับไว้">รีเซ็ต</button>
+            <button type="button" id="open-web-btn" class="mini-btn mini-btn-lime" title="เปิดหน้า Manowzab Command Center">เปิดเว็บ ↗</button>
+          </div>
+        </div>
+        <div id="last-msg-box" class="last-msg-box hidden">
+          <span class="last-msg-tag">ล่าสุด</span>
+          <span id="last-msg-author" class="last-msg-author"></span>
+          <span id="last-msg-text" class="last-msg-text"></span>
         </div>
       </section>
 
-      <footer class="ftr">
-        <div class="counter">
-          ส่งเข้ากระดานแล้ว: <strong id="sent-count">0</strong> ข้อความ
-        </div>
-        <button type="button" id="reset-btn" class="reset-btn">รีเซ็ตเลข</button>
-      </footer>
-
-      <div class="tip">
-        💡 <strong>ใช้ข้ามคนละโปรไฟล์ได้:</strong> โหลด Extension นี้ในทั้ง 2 โปรไฟล์ แล้วดับเบิลคลิกไฟล์ <strong>start-chat-bridge-relay.bat</strong> ก่อนไลฟ์ครับ (ถ้าอยู่โปรไฟล์เดียวกันไม่ต้องรัน Relay)
-      </div>
+      <!-- Collapsible Quick Guide -->
+      <details class="guide-box">
+        <summary class="guide-summary">📖 วิธีใช้แบบ 2 โปรไฟล์ (คลิกดูขั้นตอน)</summary>
+        <ol class="guide-steps">
+          <li>ดับเบิลคลิกไฟล์ <strong>start-chat-bridge-relay.bat</strong> แล้วย่อหน้าต่างไว้</li>
+          <li>ใน Manowzab กด <strong>⚡ เครื่องมือ → เปิดกระดานสำรอง</strong> (วางลิงก์ไลฟ์)</li>
+          <li>ใน YouTube สลับมุมซ้ายบนแชทเป็น <strong>Live Chat (แชทสด)</strong></li>
+        </ol>
+      </details>
     </div>
     <script src="popup.js"></script>
   </body>

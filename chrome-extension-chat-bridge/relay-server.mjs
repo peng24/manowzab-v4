@@ -15,6 +15,7 @@ export function createChatBridgeRelayServer() {
     mode: "auto", // "auto" | "click" | "paused"
     sentCount: 0,
     lastWebappAck: null,
+    lastMessage: null, // { authorName, text, at }
     manowzabLastSeenAt: 0,
     ytLastSeenAt: 0,
   };
@@ -38,6 +39,7 @@ export function createChatBridgeRelayServer() {
       manowzabOnline,
       ytOnline: isYoutubeOnline(now),
       lastWebappAck: manowzabOnline ? state.lastWebappAck : null,
+      lastMessage: state.lastMessage,
       latestSeq: nextSeq - 1,
     };
   }
@@ -185,6 +187,11 @@ export function createChatBridgeRelayServer() {
           addedEntries.push(entry);
           if (manowzabOnline) {
             state.sentCount += 1;
+            state.lastMessage = {
+              authorName: String(payload.authorName || "").slice(0, 40),
+              text: String(payload.text || "").slice(0, 80),
+              at: Date.now(),
+            };
           }
         }
 
@@ -239,6 +246,7 @@ export function createChatBridgeRelayServer() {
 
     if (req.method === "POST" && pathname === "/reset") {
       state.sentCount = 0;
+      state.lastMessage = null;
       sendJson(res, 200, getPublicStatus());
       return;
     }

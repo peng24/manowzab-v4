@@ -20,6 +20,7 @@
   let currentStatus = null;
   let itemsContainer = null;
   let lastTrackedBoardId = "";
+  let isBarCollapsed = false;
 
   const YT_ID_REGEX = /^[a-zA-Z0-9_-]{11}$/;
 
@@ -112,39 +113,76 @@
     style.textContent = `
       #mz-bridge-bar {
         position: fixed;
-        top: 6px;
-        right: 10px;
+        top: 8px;
+        right: 44px;
         z-index: 99999;
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         padding: 4px 8px;
         border-radius: 999px;
-        background: rgba(11, 15, 23, 0.94);
+        background: rgba(11, 15, 23, 0.95);
         border: 1px solid rgba(163, 230, 53, 0.55);
         color: #f8fafc;
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        font-family: "Kanit", system-ui, -apple-system, "Segoe UI", sans-serif;
         font-size: 11px;
         font-weight: 700;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
         user-select: none;
+      }
+      #mz-bridge-bar.collapsed .mz-body {
+        display: none;
+      }
+      #mz-bridge-bar .mz-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: transparent;
+        border: none;
+        padding: 0;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #mz-bridge-bar .mz-body {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
       }
       #mz-bridge-bar .mz-dot {
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background: #ef4444;
+        background: #fb7185;
         flex-shrink: 0;
       }
       #mz-bridge-bar .mz-dot.ok { background: #a3e635; }
       #mz-bridge-bar .mz-dot.warn { background: #facc15; }
-      #mz-bridge-bar .mz-brand {
+      #mz-bridge-bar .mz-dot.paused { background: #94a3b8; }
+      #mz-bridge-bar .mz-status-pill {
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 10.5px;
+        font-weight: 700;
+        background: rgba(251, 113, 133, 0.18);
+        color: #fda4af;
+        white-space: nowrap;
+      }
+      #mz-bridge-bar .mz-status-pill.ok {
+        background: rgba(163, 230, 53, 0.18);
         color: #bef264;
-        margin-right: 2px;
+      }
+      #mz-bridge-bar .mz-status-pill.warn {
+        background: rgba(250, 204, 21, 0.2);
+        color: #fde047;
+      }
+      #mz-bridge-bar .mz-status-pill.paused {
+        background: rgba(148, 163, 184, 0.2);
+        color: #cbd5e1;
       }
       #mz-bridge-bar button.mz-mode-btn {
-        border: 1px solid rgba(148, 163, 184, 0.35);
-        background: rgba(30, 41, 59, 0.9);
+        border: 1px solid rgba(148, 163, 184, 0.32);
+        background: rgba(30, 41, 59, 0.92);
         color: #cbd5e1;
         border-radius: 999px;
         padding: 2px 7px;
@@ -171,43 +209,32 @@
       #mz-bridge-bar .mz-count {
         color: #94a3b8;
         font-variant-numeric: tabular-nums;
-      }
-      #mz-bridge-bar .mz-mismatch {
-        display: none;
-        padding: 1px 6px;
-        border-radius: 999px;
-        background: rgba(245, 158, 11, 0.22);
-        border: 1px solid rgba(251, 191, 36, 0.55);
-        color: #fde68a;
-        font-size: 10px;
-      }
-      #mz-bridge-bar .mz-mismatch.show {
-        display: inline-flex;
+        padding-left: 2px;
       }
       .mz-send-btn {
         display: inline-flex;
         align-items: center;
         gap: 3px;
         margin-left: 6px;
-        padding: 1px 7px;
+        padding: 1px 8px;
         border-radius: 999px;
-        border: 1px solid rgba(163, 230, 53, 0.65);
-        background: rgba(163, 230, 53, 0.18);
-        color: #bef264;
-        font-family: system-ui, -apple-system, sans-serif;
+        border: 1px solid rgba(163, 230, 53, 0.72);
+        background: rgba(163, 230, 53, 0.2);
+        color: #ecfccb;
+        font-family: "Kanit", system-ui, -apple-system, sans-serif;
         font-size: 11px;
         font-weight: 700;
         cursor: pointer;
         vertical-align: middle;
-        line-height: 1.4;
+        line-height: 1.45;
       }
       .mz-send-btn:hover {
         background: #a3e635;
         color: #0b0f17;
       }
       .mz-send-btn.sent {
-        border-color: rgba(74, 222, 128, 0.4);
-        background: rgba(22, 101, 52, 0.45);
+        border-color: rgba(74, 222, 128, 0.45);
+        background: rgba(22, 101, 52, 0.52);
         color: #86efac;
       }
     `;
@@ -221,15 +248,24 @@
       bar = document.createElement("div");
       bar.id = "mz-bridge-bar";
       bar.innerHTML = `
-        <span class="mz-dot" title="สถานะการเชื่อมต่อ Manowzab"></span>
-        <span class="mz-brand">🍋 มะนาว</span>
-        <span class="mz-mismatch" title="รหัสไลฟ์ของแท็บนี้ไม่ตรงกับกระดาน Manowzab — บล็อก Auto กันแชทปน">คนละไลฟ์</span>
-        <button type="button" class="mz-mode-btn" data-mode="auto">Auto</button>
-        <button type="button" class="mz-mode-btn" data-mode="click">คลิกส่ง</button>
-        <button type="button" class="mz-mode-btn" data-mode="paused">พัก</button>
-        <span class="mz-count">0</span>
+        <button type="button" class="mz-toggle" title="คลิกเพื่อย่อ/ขยายแถบมะนาว">
+          <span class="mz-dot"></span>
+          <span>🍋</span>
+        </button>
+        <div class="mz-body">
+          <span class="mz-status-pill">รอเชื่อม</span>
+          <button type="button" class="mz-mode-btn" data-mode="auto">Auto</button>
+          <button type="button" class="mz-mode-btn" data-mode="click">คลิกส่ง</button>
+          <button type="button" class="mz-mode-btn" data-mode="paused">พัก</button>
+          <span class="mz-count" title="จำนวนข้อความที่ส่งเข้ากระดานแล้ว">0</span>
+        </div>
       `;
       bar.addEventListener("click", (e) => {
+        if (e.target.closest(".mz-toggle")) {
+          isBarCollapsed = !isBarCollapsed;
+          bar.classList.toggle("collapsed", isBarCollapsed);
+          return;
+        }
         const btn = e.target.closest("button[data-mode]");
         if (!btn) return;
         const mode = btn.getAttribute("data-mode");
@@ -240,30 +276,46 @@
       document.body.appendChild(bar);
     }
 
+    bar.classList.toggle("collapsed", isBarCollapsed);
+
     const dot = bar.querySelector(".mz-dot");
-    const mismatchEl = bar.querySelector(".mz-mismatch");
+    const statusPill = bar.querySelector(".mz-status-pill");
     const ack = currentStatus?.lastWebappAck;
     const hasTab = (currentStatus?.manowzabTabCount || 0) > 0;
     const relayTag = currentStatus?.crossProfile ? " (ข้ามโปรไฟล์)" : "";
     const mismatched = isStreamMismatched();
-    if (mismatchEl) {
-      mismatchEl.classList.toggle("show", mismatched);
-    }
-    dot.classList.remove("ok", "warn");
-    if (mismatched) {
+
+    dot.classList.remove("ok", "warn", "paused");
+    statusPill.classList.remove("ok", "warn", "paused");
+
+    if (currentMode === "paused") {
+      dot.classList.add("paused");
+      statusPill.classList.add("paused");
+      statusPill.textContent = "พัก";
+      statusPill.title = "พักการส่งแชทชั่วคราว";
+    } else if (mismatched) {
       dot.classList.add("warn");
-      dot.title = `คนละไลฟ์! แท็บนี้คือ ${getFrameVideoId()} แต่กระดาน Manowzab เปิด ${ack?.currentVideoId} (บล็อก Auto กันแชทปน)`;
+      statusPill.classList.add("warn");
+      statusPill.textContent = "คนละไลฟ์";
+      statusPill.title = `แท็บนี้คือ ${getFrameVideoId()} แต่กระดาน Manowzab เปิด ${ack?.currentVideoId} (บล็อก Auto กันแชทปน)`;
     } else if (hasTab && ack && !ack.needsBoard) {
       dot.classList.add("ok");
-      dot.title = `เชื่อมต่อกระดาน ${ack.currentVideoId} แล้ว${relayTag}`;
+      statusPill.classList.add("ok");
+      statusPill.textContent = "พร้อม";
+      statusPill.title = `เชื่อมต่อกระดาน ${ack.currentVideoId} แล้ว${relayTag}`;
     } else if (hasTab) {
       dot.classList.add("warn");
-      dot.title = `เจอแท็บ Manowzab แล้ว${relayTag} — กรุณากดเปิดกระดานสำรองก่อน`;
+      statusPill.classList.add("warn");
+      statusPill.textContent = "เปิดกระดาน";
+      statusPill.title = `เจอแท็บ Manowzab แล้ว${relayTag} — กรุณากดเปิดกระดานสำรองก่อน`;
     } else if (currentStatus?.relayOnline) {
       dot.classList.add("warn");
-      dot.title = "Relay เปิดอยู่แล้ว — กรุณาเปิดแท็บ Manowzab ในอีกโปรไฟล์";
+      statusPill.classList.add("warn");
+      statusPill.textContent = "รอเว็บ";
+      statusPill.title = "Relay เปิดอยู่แล้ว — กรุณาเปิดแท็บ Manowzab ในอีกโปรไฟล์";
     } else {
-      dot.title = "ไม่พบแท็บ Manowzab (หยุดส่งชั่วคราวเพื่อไม่ให้เครื่องช้า — เปิด Relay หากคนละโปรไฟล์)";
+      statusPill.textContent = "รอ Relay";
+      statusPill.title = "ยังไม่พบแท็บ Manowzab — ดับเบิลคลิก start-chat-bridge-relay.bat หากคนละโปรไฟล์";
     }
 
     bar.querySelectorAll("button[data-mode]").forEach((btn) => {
@@ -416,9 +468,9 @@
           btnEl.textContent = "✓ ส่งแล้ว";
         }
       } else if (mode === "click" && btnEl) {
-        btnEl.textContent = "ไม่พบแท็บ!";
+        btnEl.textContent = "ยังไม่เชื่อม!";
         setTimeout(() => {
-          btnEl.textContent = "ส่งเข้ากระดาน";
+          btnEl.textContent = "+ ส่ง";
         }, 1800);
       }
     });
@@ -430,7 +482,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "mz-send-btn";
-    btn.textContent = "ส่งเข้ากระดาน";
+    btn.textContent = "+ ส่ง";
     btn.title = "คลิกส่งข้อความ + ชื่อลูกค้านี้เข้า Manowzab Command Center";
     btn.addEventListener("click", (e) => {
       e.preventDefault();
